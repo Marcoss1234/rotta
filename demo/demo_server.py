@@ -56,7 +56,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # Las cuentas con las que se entra en la demo (botones de la pantalla de entrada).
 ACCOUNTS = {
-    "demo-coordinacion": ("Laura Martín", ADMIN_EMAIL, "admin", None, []),
+    # Las notas solo las pone quien entrena el equipo (ser admin no basta): la coordinadora entrena todos en la demo.
+    "demo-coordinacion": ("Laura Martín", ADMIN_EMAIL, "admin", None, ["femenino", "masculino", "escuela-lm", "escuela-mj", "playa"]),
     "demo-entrenador": ("Javier Ortega", "entrenador@demo.test", "entrenador", "femenino", ["femenino", "masculino"]),
     "demo-jugadora": ("Carmen López", "jugadora@demo.test", "jugador", "femenino", []),
     "demo-jugador": ("Daniel Sánchez", "jugador@demo.test", "jugador", "masculino", []),
