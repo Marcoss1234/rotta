@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { canvasTexture, createPlayer, disposeObject, posePlayer, studioLighting } from "@/app/character/character3D.js";
+import { canvasTexture, characterModel, createPlayer, disposeObject, posePlayer, studioLighting } from "@/app/character/character3D.js";
+import { characterModelReady } from "@/app/character/modelLoader.js";
 import { gestureDuration, hitFraction } from "@/app/character/gestureTimes.js";
 
 // El personaje en el perfil: se queda solo dando toques, colocándose el balón o mirando a la grada,
@@ -330,7 +331,16 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       swap(rig);
     };
     fallback();
-    return undefined;
+    // Si el personaje modelado aún no ha llegado, se rehace al llegar.
+    let alive = true;
+    if (!characterModel.template) {
+      characterModelReady.then((ok) => {
+        if (alive && ok) fallback();
+      });
+    }
+    return () => {
+      alive = false;
+    };
   }, [look, name, number, position, heightCm, crown]);
 
   // Editando: cámara quieta y encuadre según la pestaña.

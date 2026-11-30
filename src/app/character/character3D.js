@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 // Camisetas del club (local, líbero y rival) y abreviatura de cada posición.
 export const JERSEYS = {
@@ -1427,7 +1428,212 @@ function addHair(head, style, accent, hairColor, hairColor2 = null, split = "ver
 
 // `player.character` es el personaje que ha elegido; si no tiene, sale el de siempre según su ficha.
 // `showLabel`: el nombre flotando encima, como en la pizarra.
+// ---------- Personaje modelado (tools/personaje-nuevo/modelos/maestro.glb, docs/personaje-glb.md) ----------
+// Lo carga `modelLoader.js` al arrancar. Mientras no ha llegado (o si falla) sale el muñeco de piezas de siempre.
+// Provisional (30-11-2026): se mueve con las posturas calculadas (`createPoser` del editor de gestos), aún sin
+// las posturas afinadas para este esqueleto.
+export const characterModel = { template: null, createPoser: null, version: 0 };
+// Alto del modelo hasta lo alto de la cabeza (sin pelo), para que la estatura elegida se respete.
+const MODEL_HEIGHT_M = 1.57;
+const MODEL_INK = new Set(["Body", "HeadMesh", "Ears", "Hand_L", "Hand_R", "Shirt", "Shorts", "KneePad_L", "KneePad_R"]);
+const MODEL_NO_INK = new Set(["M_Face", "M_NumberBack", "M_NumberFront"]);
+
+// Cara del modelo: las mismas capas que la cabeza de siempre (piel, boca, barba, ojos, párpados y cejas), recortadas
+// de su textura panorámica (la cara va en el 75 % del ancho) a la UV de la cara del modelo (1,9 × 1,7 radianes).
+function modelFace(look, female, hairColor, skin, { happy = false, closed = false, mood = "normal" } = {}) {
+  const pxPerRad = 512 / (Math.PI * 2);
+  // Un recorte algo más pequeño que la UV: ojos y boca salen más grandes, como pide el estilo de dibujo.
+  const sw = 1.35 * pxPerRad;
+  const sh = 1.2 * pxPerRad;
+  const base = faceTexture(happy ? { ...look, mouth: "grin" } : look, female, hairColor, skin);
+  const eyes = closed ? null : eyeLayer(look);
+  const lids = closed && look.eyes !== "smiley" ? eyelidTexture(look, skin) : null;
+  const brows = browTexture(female, hairColor, mood);
+  const texture = canvasTexture(512, 256, (context, w, h) => {
+    const crop = (image) => context.drawImage(image, 384 - sw / 2, 128 - sh / 2, sw, sh, 0, 0, w, h);
+    crop(base.image);
+    if (eyes) {
+      // Iris recortado por la máscara (blanco = se ve).
+      const layer = (image) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 512;
+        canvas.height = 256;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0);
+        return { canvas, ctx, data: ctx.getImageData(0, 0, 512, 256) };
+      };
+      const mask = layer(eyes.mask.image);
+      const iris = layer(eyes.iris.image);
+      for (let k = 0; k < iris.data.data.length; k += 4) iris.data.data[k + 3] = Math.min(iris.data.data[k + 3], mask.data.data[k]);
+      iris.ctx.putImageData(iris.data, 0, 0);
+      crop(iris.canvas);
+    }
+    if (lids) crop(lids.image);
+    crop(brows.image);
+  });
+  [base, eyes?.iris, eyes?.mask, lids, brows].forEach((t) => t?.dispose());
+  return texture;
+}
+
+function createModelPlayer(scene, element, player, position, female, { showLabel = true } = {}) {
+  const look = normalizeLook(player?.character) ?? lookFromSeed(player?.id ?? element.player_id ?? element.id, female);
+  const isFemale = look.build === "female";
+  const rival = element.side === "rival";
+  const base = rival ? JERSEYS.rival : element.side === "coach" ? JERSEYS.coach : position === "Líbero" ? JERSEYS.libero : JERSEYS.home;
+  const special = !rival && SPECIAL_SHIRTS[look.shirt] ? look.shirt : null;
+  const jersey = special ? { ...base, ...SPECIAL_SHIRTS[special], stripe: SPECIAL_SHIRTS[special].trim } : { ...base, stripe: rival ? "#FFFFFF" : "#FF3800" };
+  const skinColor = skinHex(look.skin);
+  const hairColor = hairHex(look.hair_color);
+  const shoeColor = accentHex(look.shoes) ?? "#ffffff";
+  const number = player?.number ?? element.label;
+
+  const group = new THREE.Group();
+  // Las posturas dejan el modelo mirando a +z; la app pone a los jugadores mirando a -z: media vuelta por dentro.
+  // (El giro se pone después de crear el `poser`: al crearse apunta hacia dónde mira la cara, y cuenta con +z.)
+  const body = new THREE.Group();
+  group.add(body);
+  const model = cloneSkinned(characterModel.template);
+  body.add(model);
+
+  // Materiales propios de este jugador (uno por nombre, compartido entre sus piezas).
+  const own = new Map();
+  const meshes = [];
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    meshes.push(object);
+    const name = object.material.name;
+    if (!own.has(name)) own.set(name, object.material.clone());
+    object.material = own.get(name);
+  });
+  const paint = (name, color) => own.get(name)?.color.set(color);
+  paint("M_Skin", skinColor);
+  paint("M_Hair", hairColor);
+  paint("M_Hair2", hairHex2(look.hair_color2) ?? hairColor);
+  paint("M_Shirt", special ? "#ffffff" : jersey.shirt);
+  if (special && own.get("M_Shirt")) own.get("M_Shirt").map = shirtPatternTexture(special);
+  paint("M_Trim", jersey.trim);
+  paint("M_Shorts", "#27272a");
+  paint("M_Socks", "#f4f4f5");
+  paint("M_Shoes", shoeColor);
+  paint("M_Sole", rival ? "#18181b" : shoeColor === "#ff3800" ? "#ffffff" : "#ff3800");
+  paint("M_KneePad", accentHex(look.kneepads) ?? "#18181b");
+  paint("M_Wristband", accentHex(look.wristbands) ?? "#ffffff");
+  paint("M_Headband", accentHex(look.headband) ?? "#ff3800");
+  paint("M_Crown", CROWN_METALS[player?.crown] ?? CROWN_METALS.gold);
+  const decal = (name, texture) => {
+    const material = own.get(name);
+    if (!material) return;
+    material.map = texture;
+    material.color.set(0xffffff);
+    material.transparent = true;
+    material.depthWrite = false;
+  };
+  decal("M_NumberBack", shirtTexture({ jersey, number, name: element.name, back: true }));
+  decal("M_NumberFront", shirtTexture({ jersey, number, back: false, crest: !rival, special }));
+  const faces = new Map();
+  const faceOf = (key, options) => {
+    if (!faces.has(key)) faces.set(key, modelFace(look, isFemale, hairColor, skinColor, options));
+    return faces.get(key);
+  };
+  const faceMaterial = own.get("M_Face");
+  if (faceMaterial) {
+    faceMaterial.map = faceOf("normal", {});
+    faceMaterial.color.set(0xffffff);
+    // La cara lleva la piel debajo: opaca y con las mismas bandas que el resto de la cabeza (sin costura).
+    faceMaterial.transparent = false;
+    faceMaterial.opacity = 1;
+  }
+
+  // Qué piezas se ven según lo elegido.
+  const hairStyle = look.hair === "calvo" ? null : look.hair;
+  const hasHair = Boolean(hairStyle && model.getObjectByName(`Hair_${hairStyle}`));
+  model.traverse((object) => {
+    const n = object.name;
+    if (n.startsWith("Hair_")) object.visible = hasHair ? n === `Hair_${hairStyle}` : hairStyle ? n === "Hair_corto" : false;
+    else if (n.startsWith("Wristband_")) object.visible = Boolean(accentHex(look.wristbands));
+    else if (n === "Headband") object.visible = Boolean(accentHex(look.headband));
+    else if (n.startsWith("Glasses_")) object.visible = Boolean(look.glasses && look.glasses !== "none");
+    else if (n.startsWith("Crown_")) object.visible = Boolean(CROWN_METALS[player?.crown]);
+  });
+
+  // Peso y músculo (0-100; 50 es lo normal): solo hacia arriba, el modelo base ya es el normal.
+  const level = (value) => Math.max(0, (Math.min(100, Number.isFinite(value) ? value : 50) - 50) / 50);
+  meshes.forEach((mesh) => {
+    const dictionary = mesh.morphTargetDictionary;
+    if (dictionary?.Weight !== undefined) mesh.morphTargetInfluences[dictionary.Weight] = level(look.weight);
+    if (dictionary?.Muscle !== undefined) mesh.morphTargetInfluences[dictionary.Muscle] = level(look.muscle);
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    // Trazo de las piezas rígidas (pelo, gafas…) con el de siempre; el de las piezas con piel, abajo.
+    if (!mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name)) mesh.userData.ink = true;
+  });
+  const skinnedInk = meshes.filter((mesh) => mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name) && (MODEL_INK.has(mesh.name) || MODEL_INK.has(mesh.name.replace(/_\d+$/, "")) || MODEL_INK.has(mesh.parent?.name)));
+  stylize(model);
+  skinnedInk.forEach((mesh) => {
+    const hull = new THREE.SkinnedMesh(mesh.geometry, OUTLINE_MATERIAL);
+    hull.userData.outline = true;
+    hull.morphTargetInfluences = mesh.morphTargetInfluences;
+    hull.morphTargetDictionary = mesh.morphTargetDictionary;
+    hull.frustumCulled = false;
+    hull.position.copy(mesh.position);
+    hull.quaternion.copy(mesh.quaternion);
+    hull.scale.copy(mesh.scale);
+    mesh.parent.add(hull);
+    hull.bind(mesh.skeleton, mesh.bindMatrix);
+  });
+  // stylize cambió los materiales: la cara se busca de nuevo para poder cambiarle la expresión.
+  let face = null;
+  meshes.forEach((mesh) => {
+    if (faceMaterial && mesh.material.map === faceMaterial.map) face = mesh.material;
+  });
+
+  const poser = characterModel.createPoser(body, model, { useSavedPoses: false });
+  body.rotation.y = Math.PI;
+
+  let name = null;
+  if (showLabel) {
+    const firstName = (element.name ?? "").trim().split(/\s+/)[0];
+    name = labelSprite(firstName || element.label, { accent: POSITION_SHORT[position] ?? "", width: firstName ? 1.1 : 0.6 });
+    name.position.set(0, 2.05, 0);
+    group.add(name);
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32), new THREE.MeshBasicMaterial({ color: 0xff3800, transparent: true, opacity: 0.8 }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.012;
+  ring.visible = Boolean(element.highlight);
+  group.add(ring);
+  scene.add(group);
+
+  const rig = {
+    model: true, real: true, group, body, head: poser.bones.Head, name, ring, rival, look, build: { height: 1 },
+    scale: figureScale(player?.height_cm, isFemale) * (FIGURE_HEIGHT_M / MODEL_HEIGHT_M),
+    joints: { hands: [0, 1].map((index) => ({ getWorldPosition: (target) => target.copy(poser.handPoint(index)) })) },
+    handPoint: poser.handPoint, platformPoint: poser.platformPoint,
+    tag: null, tagKey: "", motion: null, smooth: new Map(), yaw: rival ? Math.PI : 0, nextBlink: 0,
+  };
+  rig.pose = (options) => {
+    const strike = poser.pose(options);
+    const now = options.time ?? performance.now();
+    const actionName = typeof options.action === "string" ? options.action : options.action?.action ?? null;
+    if (!rig.nextBlink) rig.nextBlink = now + 1500 + Math.random() * 3000;
+    const closed = now >= rig.nextBlink && now < rig.nextBlink + 120;
+    if (now >= rig.nextBlink + 120) rig.nextBlink = now + 2500 + Math.random() * 3500;
+    const happy = CELEBRATION_ACTIONS.has(actionName);
+    const mood = happy ? "up" : actionName && FOCUS_ACTIONS.has(actionName) ? "focus" : "normal";
+    if (face) {
+      const wanted = faceOf(`${happy ? "h" : ""}${closed ? "c" : ""}${mood}`, { happy, closed, mood });
+      if (face.map !== wanted) {
+        face.map = wanted;
+        face.needsUpdate = true;
+      }
+    }
+    return strike;
+  };
+  return rig;
+}
+
 export function createPlayer(scene, element, player, position, female = false, { showLabel = true } = {}) {
+  if (characterModel.template) return createModelPlayer(scene, element, player, position, female, { showLabel });
   const look = normalizeLook(player?.character) ?? lookFromSeed(player?.id ?? element.player_id ?? element.id, female);
   const isFemale = look.build === "female";
   const shape = bodyShape(look);
@@ -2083,6 +2289,7 @@ const CELEBRATION_ACTIONS = new Set(["brazos", "puno", "baile", "avion", "giro"]
 const FOCUS_ACTIONS = new Set(["remate", "saque", "bloqueo", "recepcion", "defensa", "colocacion", "fuerte", "free"]);
 
 export function posePlayer(rig, options) {
+  if (rig.model) return rig.pose(options);
   const pts = posePoints(rig.smooth, options, rig.build);
   const { pelvis, chest, head: headPoint, torsoUp } = pts;
 

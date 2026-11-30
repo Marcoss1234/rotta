@@ -5,7 +5,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
-import { OUTLINE_MATERIAL, UP, canvasTexture, createPlayer, labelSprite, posePlayer, strideAdvance, studioLighting, turnTowards } from "@/app/character/character3D.js";
+import { OUTLINE_MATERIAL, UP, canvasTexture, characterModel, createPlayer, labelSprite, posePlayer, strideAdvance, studioLighting, turnTowards } from "@/app/character/character3D.js";
+// Empieza a cargar el personaje modelado; al llegar, los jugadores se rehacen (la versión entra en su clave).
+import "@/app/character/modelLoader.js";
 import { isFemaleTeam } from "@/app/teams.js";
 import { clubColor, contactShadowTexture } from "@/app/components/board/courtTextures.js";
 import { buildArena } from "@/app/components/board/arena3D.js";
@@ -1129,7 +1131,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         const position = tokenPosition(element, player);
         // Complexión femenina en los equipos femeninos (y las rivales en una jugada de un equipo femenino).
         const female = isFemaleTeam(player ? player.team_id : current.teamId);
-        const key = `${element.name}|${element.label}|${position}|${player?.number}|${player?.picture}|${element.side}|${female}|${player?.height_cm}|${JSON.stringify(player?.character ?? null)}`;
+        const key = `${element.name}|${element.label}|${position}|${player?.number}|${player?.picture}|${element.side}|${female}|${player?.height_cm}|${JSON.stringify(player?.character ?? null)}|m${characterModel.version}`;
         let rig = state.players.get(element.id);
         if (rig && rig.key !== key) {
           scene.remove(rig.group);
