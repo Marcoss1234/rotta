@@ -310,3 +310,4 @@ Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar
 - El modelo `maestro.glb` queda apagado (`USE_MODEL = false` en `src/app/character/modelLoader.js`); la app usa el muñeco de piezas. Para retomar el modelo, ponerlo a `true`.
 - Trazo negro más grueso (`OUTLINE_MATERIAL`, 0,0075 + 0,0019·distancia) y la cabeza acompaña al balón como mucho ~15°.
 - Sin verificar en pantalla: Marcos debe mirar trazo y cabeza en el móvil.
+- Corrección (30-11-2026): me equivoqué al apagar el modelo; lo que Marcos quería (primera foto) era el modelo de Blender con la cabeza grande. Restaurados `maestro.glb` y `modelar_maestro.py` a 1b6f82e (`MODEL_HEIGHT_M` 1,57) y `USE_MODEL = true`. Se mantienen el trazo más grueso y la cabeza al 15 % hacia el balón. Comprobado en `tools/personaje-nuevo` (recepción con manos abajo, colocación con manos al balón); sin comprobar en el Perfil de la app.

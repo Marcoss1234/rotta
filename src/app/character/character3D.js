@@ -1434,7 +1434,7 @@ function addHair(head, style, accent, hairColor, hairColor2 = null, split = "ver
 // las posturas afinadas para este esqueleto.
 export const characterModel = { template: null, createPoser: null, version: 0 };
 // Alto del modelo hasta lo alto de la cabeza (sin pelo), para que la estatura elegida se respete.
-const MODEL_HEIGHT_M = 1.49;
+const MODEL_HEIGHT_M = 1.57;
 const MODEL_INK = new Set(["Body", "HeadMesh", "Ears", "Hand_L", "Hand_R", "Wristband_L", "Wristband_R", "Shirt", "Shorts", "KneePad_L", "KneePad_R"]);
 const MODEL_NO_INK = new Set(["M_Face", "M_NumberBack", "M_NumberFront", "M_GlassesLens"]);
 // Trazo negro del modelo, más grueso que el del muñeco (estilo de dibujo). Se apaga con el de siempre (calidad baja).

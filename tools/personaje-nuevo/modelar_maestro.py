@@ -935,24 +935,6 @@ def render(folder):
     shot("accesorios", (1.6, -3, 1.5), (0, 0, 1.38), 0.85, 500, 500)
 
 
-# Tamaño de la cabeza (y de todo lo que lleva encima). 1 = la de la maqueta (~0,47 m); Marcos la pidió algo
-# más pequeña (30-11-2026). Se encoge hacia la base de la cabeza, así la barbilla sigue pegada al cuello.
-HEAD_SCALE = 0.87
-HEAD_PIVOT = Vector((0, 0, 1.085))
-HEAD_PIECES = ("HeadMesh", "Ears", "Hair_", "Headband", "Glasses_", "Crown_")
-
-
-def shrink_head():
-    for o in bpy.data.objects:
-        if o.type != "MESH":
-            continue
-        holder = o.parent.name if o.parent and o.parent.type == "EMPTY" else o.name
-        if not holder.startswith(HEAD_PIECES):
-            continue
-        for v in o.data.vertices:
-            v.co = HEAD_PIVOT + (v.co - HEAD_PIVOT) * HEAD_SCALE
-
-
 # ---------------------------------------------------------------- todo
 build_head()
 build_shirt()
@@ -965,7 +947,6 @@ build_hair()
 build_headband()
 build_glasses()
 build_crown()
-shrink_head()
 
 bpy.ops.export_scene.gltf(
     filepath=OUT,
