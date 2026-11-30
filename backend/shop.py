@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from accessories import ACCESSORY_CATALOG, ACCESSORY_FIELDS
-from auth import require_main_admin
+from auth import require_people_manager
 from database import get_db
 from honors import balance_of, give_coins
 from players import require_approved
@@ -138,8 +138,8 @@ async def claim(body: Purchase, user=Depends(require_approved), db=Depends(get_d
 
 
 @router.post("/gifts")
-async def give_gift(body: Gift, admin=Depends(require_main_admin), db=Depends(get_db)):
-    """El administrador principal deja un paquete de objetos para que una persona los reclame gratis en la tienda."""
+async def give_gift(body: Gift, admin=Depends(require_people_manager), db=Depends(get_db)):
+    """Un administrador (ahora todos; con GIFTS_ONLY_MAIN_ADMIN=1, solo el principal) deja un paquete de objetos para que una persona los reclame gratis en la tienda."""
     ids = GIFT_PACKS.get(body.pack)
     if not ids:
         raise HTTPException(status_code=422, detail="Ese paquete no existe")

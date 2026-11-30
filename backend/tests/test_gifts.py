@@ -61,7 +61,21 @@ def test_no_se_puede_reclamar_lo_que_no_es_un_regalo(main_admin):
     assert ana.post("/api/shop/buy", json={"item_id": "shirt:estrellas"}).status_code == 422
 
 
-def test_solo_el_administrador_principal_puede_regalar(main_admin):
+def test_por_ahora_todos_los_administradores_pueden_regalar_y_cambiar_nombres(main_admin):
+    # Modo temporal (sin GIFTS_ONLY_MAIN_ADMIN): cualquier administrador, sea o no el principal.
+    dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
+    luis, luis_id = approve(main_admin, "token-luis")
+    assert dreah.get("/api/auth/me").json()["can_manage"] is True
+    assert dreah.get("/api/auth/me").json()["main_admin"] is False
+    assert gift(dreah, luis_id).status_code == 200
+    assert dreah.patch(f"/api/users/{luis_id}", json={"name": "Luis Nuevo"}).status_code == 200
+    # Un jugador sigue sin poder.
+    assert gift(luis, luis_id).status_code == 403
+    assert luis.get("/api/auth/me").json()["can_manage"] is False
+
+
+def test_solo_el_administrador_principal_puede_regalar(main_admin, monkeypatch):
+    monkeypatch.setenv("GIFTS_ONLY_MAIN_ADMIN", "1")
     # Una administradora hecha desde la app (no está en ADMIN_EMAILS) no puede regalar, ni a sí misma ni a otros.
     dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
     luis, luis_id = approve(main_admin, "token-luis")
@@ -83,7 +97,8 @@ def test_el_regalo_no_repite_lo_que_ya_tiene_y_valida_el_paquete(main_admin):
     assert gift(main_admin, "no-existe").status_code == 404
 
 
-def test_solo_el_principal_cambia_nombres_y_se_actualiza_la_ficha(main_admin):
+def test_solo_el_principal_cambia_nombres_y_se_actualiza_la_ficha(main_admin, monkeypatch):
+    monkeypatch.setenv("GIFTS_ONLY_MAIN_ADMIN", "1")
     dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
     luis, luis_id = approve(main_admin, "token-luis")
     # El principal renombra: cambia en la cuenta y en la ficha de la plantilla.
@@ -98,4 +113,20 @@ def test_solo_el_principal_cambia_nombres_y_se_actualiza_la_ficha(main_admin):
     assert main_admin.patch(f"/api/users/{luis_id}", json={"name": " "}).status_code == 422
     # Quien es el principal lo sabe la app: solo él lo ve como tal.
     assert main_admin.get("/api/auth/me").json()["main_admin"] is True
+    assert main_admin.get("/api/auth/me").json()["can_manage"] is True
     assert dreah.get("/api/auth/me").json()["main_admin"] is False
+    assert dreah.get("/api/auth/me").json()["can_manage"] is False
+
+
+def test_el_principal_tambien_puede_serlo_por_usuario(monkeypatch):
+    import auth
+
+    # Quien entra con usuario y contraseña (sin correo) es principal si su usuario está en MAIN_ADMIN_USERNAMES.
+    monkeypatch.setenv("ADMIN_EMAILS", "otro@club.es")
+    monkeypatch.setenv("MAIN_ADMIN_USERNAMES", "Marcos, jefe")
+    assert auth.is_main_admin({"role": "admin", "username": "marcos"})
+    assert auth.is_main_admin({"role": "admin", "username": "JEFE"})
+    assert not auth.is_main_admin({"role": "admin", "username": "dreah"})
+    # Ser el usuario no basta: tiene que seguir siendo administrador.
+    assert not auth.is_main_admin({"role": "jugador", "username": "marcos"})
+    assert auth.is_main_admin({"role": "admin", "email": "OTRO@club.es"})

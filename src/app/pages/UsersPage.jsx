@@ -227,7 +227,7 @@ export default function UsersPage({ currentUser, onAccessLost }) {
           key={selected.id}
           user={selected}
           isSelf={selected.id === currentUser.id}
-          canManage={Boolean(currentUser?.main_admin)}
+          canManage={Boolean(currentUser?.can_manage)}
           onGift={(pack) => giveGift(selected.id, pack)}
           teams={teams}
           onSave={save}

@@ -71,7 +71,8 @@ function TemporaryPassword({ user, onCreate }) {
   );
 }
 
-// `canManage`: solo el administrador principal (cambiar el nombre y regalar objetos de la tienda).
+// `canManage`: quien puede cambiar el nombre y regalar objetos de la tienda (ahora todos los administradores; con
+// GIFTS_ONLY_MAIN_ADMIN=1, solo el principal).
 export default function UserDialog({ user, isSelf, teams, onSave, onCreateTemporaryPassword, onClose, canManage = false, onGift }) {
   const dialogRef = useRef(null);
   const [role, setRole] = useState(user.role ?? "");
@@ -181,7 +182,7 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
           <div>
             <label htmlFor="user-name" className={labelClass}>Nombre</label>
             <input id="user-name" value={name} maxLength={120} disabled={busy} onChange={(event) => setName(event.target.value)} className={selectClass} />
-            <p className="mt-1 text-xs text-zinc-400">Solo tú, como administrador principal, puedes cambiarlo. Se cambia también en la plantilla.</p>
+            <p className="mt-1 text-xs text-zinc-400">Se cambia también en la plantilla.</p>
           </div>
         )}
         {isSelf ? (
@@ -203,6 +204,12 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
             {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
+
+        {!canManage && isApproved && (
+          <p className="text-xs text-zinc-400" data-testid="manage-note">
+            Cambiar nombres y regalar objetos de la tienda solo lo puede hacer el administrador principal (el de la configuración del servidor).
+          </p>
+        )}
 
         {canManage && isApproved && (
           <div className="space-y-2 rounded-xl border border-white/10 p-3" data-testid="gifts">

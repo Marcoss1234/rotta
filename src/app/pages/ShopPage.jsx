@@ -1,9 +1,11 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Cat, Check, Coins, Crown, Flame, Gem, Gift, Glasses, Lock, Orbit, Shield, Shirt, ShoppingBag, Smile, Snowflake, Sparkles, Star, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { buyShopItem, claimShopItem, getProfile, getShop, saveCharacter } from "@/app/api.js";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import CoinBurst from "@/app/components/CoinBurst.jsx";
+import PurchaseCelebration from "@/app/components/PurchaseCelebration.jsx";
+import { playChime } from "@/app/chime.js";
 import { Notice } from "@/app/ui/index.js";
 import { publishCoins } from "@/app/coins.js";
 import { isFemaleTeam } from "@/app/teams.js";
@@ -143,7 +145,23 @@ export default function ShopPage({ onAccessLost }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [burst, setBurst] = useState(null);
+  // Celebración al conseguir algo (comprado o regalo) y el gesto del personaje.
+  const [celebration, setCelebration] = useState(null);
+  const playRef = useRef(null);
   const with3D = useMemo(canDraw3D, []);
+
+  useEffect(() => {
+    if (!celebration) return undefined;
+    const timer = setTimeout(() => setCelebration(null), 2700);
+    return () => clearTimeout(timer);
+  }, [celebration]);
+
+  // Lo que pasa al conseguir un objeto: estrellas, el nombre en grande, un sonido y el personaje celebra.
+  const celebrate = (item, gift) => {
+    setCelebration({ key: Date.now(), name: item.name, star: item.id.includes("estrella"), gift });
+    playChime({ star: item.id.includes("estrella") });
+    playRef.current?.(true);
+  };
 
   const handleError = useCallback((requestError) => {
     if (requestError.status === 401) onAccessLost();
@@ -178,6 +196,7 @@ export default function ShopPage({ onAccessLost }) {
       publishCoins({ balance: result.balance });
       setBurst({ amount: -selected.price, status: "buy", key: Date.now() });
       setMessage(`¡${selected.name} ya es tuyo!`);
+      celebrate(selected, false);
     } catch (requestError) {
       handleError(requestError);
     } finally {
@@ -193,8 +212,8 @@ export default function ShopPage({ onAccessLost }) {
     try {
       await claimShopItem(selected.id);
       setShop((current) => ({ ...current, items: current.items.map((item) => (item.id === selected.id ? { ...item, owned: true, gift: false } : item)) }));
-      setBurst({ amount: 0, status: "gift", key: Date.now() });
       setMessage(`¡${selected.name} ya es tuyo! Era un regalo.`);
+      celebrate(selected, true);
     } catch (requestError) {
       handleError(requestError);
     } finally {
@@ -250,12 +269,13 @@ export default function ShopPage({ onAccessLost }) {
             </Suspense>
           ) : with3D ? (
             <Suspense fallback={<p role="status" className="flex h-full items-center justify-center text-sm text-zinc-400">Cargando tu personaje…</p>}>
-              <AvatarStage look={preview} name={profile.user.name.split(" ")[0]} number={profile.player?.number} position={profile.player?.position} heightCm={profile.height_cm} focus={CATEGORIES.find((item) => item.id === category)?.focus} />
+              <AvatarStage look={preview} name={profile.user.name.split(" ")[0]} number={profile.player?.number} position={profile.player?.position} heightCm={profile.height_cm} playRef={playRef} focus={CATEGORIES.find((item) => item.id === category)?.focus} />
             </Suspense>
           ) : (
             <p className="flex h-full items-center justify-center text-sm text-zinc-400">Tu móvil no puede mostrar el personaje en 3D.</p>
           )}
         </div>
+        <PurchaseCelebration celebration={celebration} />
       </section>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3">

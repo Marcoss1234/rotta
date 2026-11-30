@@ -1,0 +1,34 @@
+// Un sonido corto y alegre al conseguir algo (sin archivos: se genera). Respeta el interruptor de sonido del personaje.
+import { isVoiceOn } from "@/app/speech.js";
+
+// Notas en Hz: un arpegio que sube; si es de estrellas, termina con una nota aguda más.
+const NOTES = [523.25, 659.25, 783.99, 1046.5];
+const STAR_NOTES = [...NOTES, 1318.5];
+
+export function playChime({ star = false } = {}) {
+  if (!isVoiceOn()) return;
+  try {
+    const AudioContextClass = window.AudioContext ?? window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const notes = star ? STAR_NOTES : NOTES;
+    notes.forEach((frequency, index) => {
+      const start = context.currentTime + index * 0.09;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "triangle";
+      oscillator.frequency.value = frequency;
+      // Entra y sale suave y bajito: que anime, no que moleste.
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.09, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.4);
+    });
+    // Se libera el sonido cuando ha terminado.
+    setTimeout(() => context.close?.(), 1200);
+  } catch {
+    // Sin sonido no pasa nada: la animación sigue.
+  }
+}

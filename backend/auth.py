@@ -79,10 +79,28 @@ def _admin_emails():
     return {email.strip().casefold() for email in raw.split(",") if email.strip()}
 
 
+def _main_admin_usernames():
+    raw = os.environ.get("MAIN_ADMIN_USERNAMES", "")
+    return {name.strip().casefold() for name in raw.split(",") if name.strip()}
+
+
 def is_main_admin(user):
-    """El administrador principal: quien está en ADMIN_EMAILS (la configuración del servidor). Otros administradores
-    se hacen desde la app y no lo son."""
-    return user.get("role") == "admin" and (user.get("email") or "").casefold() in _admin_emails()
+    """El administrador principal: quien está en la configuración del servidor, por correo (ADMIN_EMAILS) o, si entra con
+    usuario y contraseña, por usuario (MAIN_ADMIN_USERNAMES). Otros administradores se hacen desde la app y no lo son."""
+    if user.get("role") != "admin":
+        return False
+    return (user.get("email") or "").casefold() in _admin_emails() or (user.get("username") or "").casefold() in _main_admin_usernames()
+
+
+def gifts_only_main_admin():
+    """TEMPORAL: de momento regalar objetos y cambiar nombres lo puede hacer cualquier administrador. Con la variable
+    GIFTS_ONLY_MAIN_ADMIN=1 vuelve a ser solo del administrador principal."""
+    return os.environ.get("GIFTS_ONLY_MAIN_ADMIN", "").strip().casefold() in ("1", "true", "si", "sí")
+
+
+def can_manage_people(user):
+    """Quién puede regalar objetos de la tienda y cambiar el nombre de otras personas."""
+    return user.get("role") == "admin" and (not gifts_only_main_admin() or is_main_admin(user))
 
 
 def _hash_token(token):
@@ -144,6 +162,7 @@ def _public_user(user):
         "match_editor": bool(user.get("match_editor")),
         # Solo el administrador principal puede regalar objetos y cambiar nombres (la app lo usa para enseñar esas opciones).
         "main_admin": is_main_admin(user),
+        "can_manage": can_manage_people(user),
         "consent": _public_consent(user.get("consent")),
     }
 
@@ -229,8 +248,8 @@ async def require_admin(user=Depends(current_user)):
     return user
 
 
-async def require_main_admin(user=Depends(require_admin)):
-    if not is_main_admin(user):
+async def require_people_manager(user=Depends(require_admin)):
+    if not can_manage_people(user):
         raise HTTPException(status_code=403, detail="Solo para el administrador principal")
     return user
 
@@ -371,7 +390,7 @@ async def update_user(
 
     # Cambiar el nombre (también en su ficha de la plantilla): solo el administrador principal.
     if body.name is not None and body.name != target["name"]:
-        if not is_main_admin(admin):
+        if not can_manage_people(admin):
             raise HTTPException(status_code=403, detail="Solo el administrador principal puede cambiar nombres")
         await db.users.update_one({"id": user_id}, {"$set": {"name": body.name}})
         await db.players.update_one({"user_id": user_id}, {"$set": {"name": body.name, "updated_at": _now()}})
