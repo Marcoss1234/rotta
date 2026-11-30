@@ -77,7 +77,7 @@ const juggle = (progress, contact, height) => {
   return 4 * height * since * (1 - since);
 };
 
-export default function AvatarStage({ look, name, number, position, heightCm = null, crown = null, playRef, focus = null, className = "" }) {
+export default function AvatarStage({ look, name, number, position, heightCm = null, crown = null, playRef, focus = null, speaking = false, emotion = null, className = "" }) {
   const mountRef = useRef(null);
   const stateRef = useRef(null);
 
@@ -258,7 +258,12 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       const move = currentMove(now);
       // Sigue el balón con la mirada; si no hay balón, mira a quien le está viendo.
       const lookAt = ball.visible ? ball.position.clone() : camera.position.clone();
-      const options = { stride: 0, run: 0, amount: 0, action: move.name ? { action: move.name, progress: move.progress } : null, time: now, lookAt };
+      // En el Inicio, de vez en cuando mira de reojo hacia su bocadillo (a la izquierda) y vuelve a mirarte.
+      if (state.focus === "busto" && !ball.visible) {
+        const phase = (now / 1000) % 7;
+        if (phase > 5.2 && phase < 6.3) lookAt.add(new THREE.Vector3(-1.4, 0.3, 0));
+      }
+      const options = { stride: 0, run: 0, amount: 0, action: move.name ? { action: move.name, progress: move.progress } : null, time: now, lookAt, speaking: state.speaking, emotion: state.emotion };
       if (state.rig.real) state.rig.pose(options);
       else posePlayer(state.rig, options);
       state.rig.group.updateMatrixWorld(true);
@@ -375,6 +380,14 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       alive = false;
     };
   }, [look, name, number, position, heightCm, crown]);
+
+  // Si está hablando y con qué cara (lo usa la tarjeta del Inicio).
+  useEffect(() => {
+    const state = stateRef.current;
+    if (!state) return;
+    state.speaking = speaking;
+    state.emotion = emotion;
+  }, [speaking, emotion]);
 
   // Editando: cámara quieta y encuadre según la pestaña.
   useEffect(() => {

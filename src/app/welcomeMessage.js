@@ -41,9 +41,10 @@ const IMPATIENT = ["Eh, ¿te aclaras?", "¡Decídete ya, tío!", "Me estás mare
 // `taps`: los momentos (ms) de tus últimas respuestas, contando la de ahora. Con 3 o más en 25 s se impacienta.
 export function reactionFor(kind, taps = [], pick = 0, now = Date.now()) {
   const recent = taps.filter((time) => now - time <= 25000).length;
-  if (recent >= 3) return { text: IMPATIENT[Math.min(recent - 3, IMPATIENT.length - 1)], gesture: false };
+  if (recent >= 3) return { text: IMPATIENT[Math.min(recent - 3, IMPATIENT.length - 1)], gesture: false, emotion: "annoyed" };
   const options = REACTIONS[kind] ?? REACTIONS.going;
-  return { text: options[pick % options.length], gesture: ["going", "both", "match_going"].includes(kind) };
+  const happy = ["going", "both", "match_going"].includes(kind);
+  return { text: options[pick % options.length], gesture: happy, emotion: happy ? "happy" : "sad" };
 }
 
 // El tutorial: el personaje (tú) te enseña la app paso a paso, en primera persona.

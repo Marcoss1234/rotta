@@ -1690,12 +1690,12 @@ const MODEL_OUTLINE = (() => {
 
 // Cara del modelo: las mismas capas que la cabeza de siempre (piel, boca, barba, ojos, párpados y cejas), recortadas
 // de su textura panorámica (la cara va en el 75 % del ancho) a la UV de la cara del modelo (1,9 × 1,7 radianes).
-function modelFace(look, female, hairColor, skin, { happy = false, closed = false, mood = "normal" } = {}) {
+function modelFace(look, female, hairColor, skin, { happy = false, closed = false, mood = "normal", mouth = null } = {}) {
   const pxPerRad = 512 / (Math.PI * 2);
   // Un recorte algo más pequeño que la UV: ojos y boca salen más grandes, como pide el estilo de dibujo.
   const sw = 1.35 * pxPerRad;
   const sh = 1.2 * pxPerRad;
-  const base = faceTexture(happy ? { ...look, mouth: "grin" } : look, female, hairColor, skin);
+  const base = faceTexture(mouth ? { ...look, mouth } : happy ? { ...look, mouth: "grin" } : look, female, hairColor, skin);
   const lids = closed && look.eyes !== "smiley" ? eyelidTexture(look, skin) : null;
   const brows = browTexture(female, hairColor, mood, look.eyebrows);
   // El iris no va aquí: va en su propia capa (`modelEyes`) para que pueda seguir al balón.
@@ -1950,6 +1950,17 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
     const strike = poser.pose({ ...options, lookAt });
     MODEL_OUTLINE.visible = OUTLINE_MATERIAL.visible;
     const now = options.time ?? performance.now();
+    // Con vida al hablar: asiente, se ladea y mueve los hombros (entra y sale con suavidad).
+    const t = now / 1000;
+    rig.talkAmount = (rig.talkAmount ?? 0) + ((options.speaking ? 1 : 0) - (rig.talkAmount ?? 0)) * 0.15;
+    const talk = rig.talkAmount;
+    if (talk > 0.01) {
+      poser.bones.Head.rotateX((Math.sin(t * 9.1) * 0.045 + Math.sin(t * 3.3) * 0.03) * talk);
+      poser.bones.Head.rotateZ(Math.sin(t * 2.4) * 0.07 * talk);
+      poser.bones.Head.rotateY(Math.sin(t * 1.7) * 0.06 * talk);
+      poser.bones.spine_03.rotateY(Math.sin(t * 2.1) * 0.05 * talk);
+      poser.bones.spine_03.rotateX(Math.sin(t * 6) * 0.02 * talk);
+    }
     if (eyeMesh) {
       // Los ojos siguen el punto con rapidez, dentro del blanco del ojo.
       let eyeX = 0;
@@ -1972,10 +1983,17 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
     const closed = now >= rig.nextBlink && now < rig.nextBlink + 120;
     if (eyeMesh) eyeMesh.visible = !closed;
     if (now >= rig.nextBlink + 120) rig.nextBlink = now + 2500 + Math.random() * 3500;
-    const happy = CELEBRATION_ACTIONS.has(actionName);
-    const mood = happy ? "up" : actionName && FOCUS_ACTIONS.has(actionName) ? "focus" : "normal";
+    const emotion = options.emotion ?? null;
+    const happy = CELEBRATION_ACTIONS.has(actionName) || emotion === "happy";
+    const mood = happy ? "up" : emotion === "annoyed" || (actionName && FOCUS_ACTIONS.has(actionName)) ? "focus" : "normal";
+    // Al hablar, la boca se abre y se cierra al ritmo de las sílabas (cambia cada ~0,11 s); triste, la boca baja.
+    let mouth = null;
+    if (options.speaking) {
+      const shapes = emotion === "sad" ? ["triste", "soft", "triste", "asombro"] : happy ? ["open", "grin", "smile", "open"] : ["open", "soft", look.mouth, "asombro"];
+      mouth = shapes[(Math.imul(Math.floor(now / 110), 2654435761) >>> 0) % shapes.length];
+    } else if (emotion === "sad") mouth = "triste";
     if (face) {
-      const wanted = faceOf(`${happy ? "h" : ""}${closed ? "c" : ""}${mood}`, { happy, closed, mood });
+      const wanted = faceOf(`${happy ? "h" : ""}${closed ? "c" : ""}${mood}${mouth ?? ""}`, { happy, closed, mood, mouth });
       if (face.map !== wanted) {
         face.map = wanted;
         face.needsUpdate = true;

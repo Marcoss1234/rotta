@@ -42,7 +42,7 @@ import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/u
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
-import { canSpeak, isVoiceOn, setVoiceOn, speak, stopSpeaking } from "@/app/speech.js";
+import { canSpeak, isVoiceOn, setVoiceOn, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
 import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 const STORAGE_KEY = "tnt-equipo-visto";
@@ -1137,6 +1137,9 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
   const [voice, setVoice] = useState(isVoiceOn);
   const hasVoice = useMemo(canSpeak, []);
   useEffect(() => stopSpeaking, []);
+  // Habla mientras escribe y mientras suena la voz.
+  const [voiceSpeaking, setVoiceSpeaking] = useState(false);
+  useEffect(() => subscribeSpeaking(setVoiceSpeaking), []);
   const text = touring ? TUTORIAL_STEPS[tour] : reaction?.text ?? full;
   const longestStep = useMemo(() => TUTORIAL_STEPS.reduce((best, step) => (step.length > best.length ? step : best), ""), []);
   const [typed, replay] = useTyped(text, {
@@ -1195,7 +1198,7 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
         </div>
         <div className="relative h-48 md:h-56">
           <Suspense fallback={null}>
-            <AvatarStage look={look} name={name} number={player?.number} position={player?.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" />
+            <AvatarStage look={look} name={name} number={player?.number} position={player?.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" speaking={typed.length < text.length || voiceSpeaking} emotion={touring ? null : reaction?.emotion ?? null} />
           </Suspense>
           {!touring && (
             <button

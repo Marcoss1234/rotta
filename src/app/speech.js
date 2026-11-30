@@ -22,6 +22,8 @@ export function setVoiceOn(on) {
 }
 
 export function stopSpeaking() {
+  current += 1;
+  setSpeaking(false);
   if (canSpeak()) window.speechSynthesis.cancel();
 }
 
@@ -38,6 +40,20 @@ export const spokenText = (text) =>
 function spanishVoice() {
   const voices = window.speechSynthesis.getVoices();
   return voices.find((voice) => voice.lang === "es-ES") ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es")) ?? null;
+}
+
+// Quién quiere saber si está hablando (para mover la boca del personaje mientras suena la voz).
+let speakingNow = false;
+let current = 0;
+const listeners = new Set();
+const setSpeaking = (value) => {
+  if (speakingNow === value) return;
+  speakingNow = value;
+  listeners.forEach((listener) => listener(value));
+};
+export function subscribeSpeaking(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 let waiting = null;
@@ -59,13 +75,17 @@ export function speak(text, { retry = true } = {}) {
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
+    const mine = ++current;
     const utterance = new SpeechSynthesisUtterance(spokenText(text));
     utterance.lang = "es-ES";
     const voice = spanishVoice();
     if (voice) utterance.voice = voice;
     utterance.rate = 1.05;
     utterance.pitch = 1.1;
+    utterance.onstart = () => mine === current && setSpeaking(true);
+    utterance.onend = () => mine === current && setSpeaking(false);
     utterance.onerror = (event) => {
+      if (mine === current) setSpeaking(false);
       if (retry && event.error === "not-allowed") speakOnNextTouch(text);
     };
     synth.speak(utterance);

@@ -34,6 +34,12 @@ describe("reactionFor", () => {
     expect(reactionFor("match_going", [1000], 0, 1000).gesture).toBe(true);
   });
 
+  it("pone cara según lo que contestas", () => {
+    expect(reactionFor("going", [1000], 0, 1000).emotion).toBe("happy");
+    expect(reactionFor("not_going", [1000], 0, 1000).emotion).toBe("sad");
+    expect(reactionFor("going", [998, 999, 1000], 0, 1000).emotion).toBe("annoyed");
+  });
+
   it("si contestas muchas veces seguidas, se impacienta cada vez más", () => {
     const now = 100000;
     expect(reactionFor("going", [now - 2000, now - 1000, now], 0, now).text).toBe("Eh, ¿te aclaras?");
