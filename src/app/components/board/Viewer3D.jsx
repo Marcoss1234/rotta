@@ -9,7 +9,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
-import { UP, canvasTexture, createPlayer, labelSprite, posePlayer, studioLighting, turnTowards } from "@/app/character/character3D.js";
+import { OUTLINE_MATERIAL, UP, canvasTexture, createPlayer, labelSprite, posePlayer, studioLighting, turnTowards } from "@/app/character/character3D.js";
 import { isFemaleTeam } from "@/app/teams.js";
 import { courtColors } from "@/app/courtColors.js";
 import { clubColor, contactShadowTexture, freeZoneTexture, parquetTextures, sandTexture } from "@/app/components/board/courtTextures.js";
@@ -374,6 +374,8 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     };
     state.setLow = (low) => {
       quality.low = low;
+      // En calidad baja, sin trazo de tinta (es la mitad de lo que se dibuja de cada jugador).
+      OUTLINE_MATERIAL.visible = !low;
       if (low) setShadowSize(1024);
       renderer.setPixelRatio(fitRatio());
       resize();

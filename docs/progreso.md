@@ -77,4 +77,12 @@ expresión y compartir geometrías y materiales entre jugadores (medir las llama
   (cambia el `map` del material que tenga puesto la cabeza).
 - Coste medido aquí: 707 → 1289 llamadas de dibujo y 9 ms por fotograma (antes 7). Demasiado para un móvil con 12:
   falta trazo solo en piezas grandes y apagado en calidad baja, y compartir geometrías.
-- Pendiente de la respuesta de Marcos sobre la dirección: cuerpo de atleta, cara con cejas y carácter, equipación con detalles.
+- Marcos eligió «cómic de deportes». Hecho: trazo solo en piezas grandes (`userData.ink`) y apagado en calidad baja; cejas
+  con expresión (`browTexture`, `FOCUS_ACTIONS`); cara con luz plana; espalda en V, gemelos y antebrazos; orejas+nariz y
+  palma+pulgar unidas; sin sombra en piezas pequeñas; brazos y piernas con 20 segmentos (antes 28).
+- Medido aquí (12 jugadores, pasada principal): 707 → 964 llamadas de dibujo (por los trazos), pero las piezas que
+  proyectan sombra bajan de ~45 a 26 por jugador (la pasada de sombras no entra en esa cuenta). 413k → 576k triángulos.
+  Calidad baja quita los trazos (vuelve a menos de 707). No medido en un móvil real.
+- Revisado: pizarra (lejos y cerca), tres expresiones de cejas y Perfil con corona y camiseta de fuego.
+- Pendiente de la fase 2: compartir geometrías entre jugadores (memoria, no llamadas de dibujo) y detalles de equipación
+  (ribetes, medias). Siguiente: fase 3 (animaciones).

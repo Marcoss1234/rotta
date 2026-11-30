@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 // Camisetas del club (local, líbero y rival) y abreviatura de cada posición.
 export const JERSEYS = {
@@ -99,8 +100,8 @@ const toonSteps = (levels) => {
   return texture;
 };
 const TOON_STEPS = toonSteps([105, 185, 235, 255]);
-// En la cara, solo un paso suave: con más, la sombra le cruzaba la cara como una mancha.
-const FACE_STEPS = toonSteps([200, 255]);
+// La cara, con luz plana (como en el anime): cualquier banda le cruzaba la cara como una mancha.
+const FACE_STEPS = toonSteps([255]);
 
 function toonOf(material, steps = TOON_STEPS) {
   const toon = new THREE.MeshToonMaterial({
@@ -123,7 +124,8 @@ function toonOf(material, steps = TOON_STEPS) {
   return toon;
 }
 
-// Trazo: la misma pieza un poco hinchada, de espaldas y oscura. Un solo material para todos los jugadores.
+// Trazo: la misma pieza un poco hinchada. Solo en las piezas marcadas con `userData.ink` (las grandes que hacen la
+// silueta: tronco, cabeza, pelo, brazos, piernas, manos y zapatillas); cada trazo es una pieza más que dibujar., de espaldas y oscura. Un solo material para todos los jugadores.
 // El grosor crece algo con la distancia para que en el móvil no desaparezca.
 export const OUTLINE_MATERIAL = (() => {
   const material = new THREE.MeshBasicMaterial({ color: 0x17120f, side: THREE.BackSide });
@@ -151,7 +153,7 @@ export function stylize(root, { outline = true } = {}) {
     if (!material?.isMeshStandardMaterial || material.metalness >= 0.5 || (material.transparent && material.opacity < 0.5)) return;
     if (!converted.has(material)) converted.set(material, toonOf(material, mesh.userData.face ? FACE_STEPS : TOON_STEPS));
     mesh.material = converted.get(material);
-    if (outline && !material.transparent) {
+    if (outline && !material.transparent && mesh.userData.ink) {
       const hull = new THREE.Mesh(mesh.geometry, OUTLINE_MATERIAL);
       hull.userData.outline = true;
       mesh.add(hull);
@@ -162,7 +164,7 @@ export function stylize(root, { outline = true } = {}) {
 
 // Brazo o pierna con músculo: de `start` (radio en el punto de partida) crece hasta `peak` hacia `at`
 // (0 = partida, 1 = llegada) y baja a `end`. Mismo tamaño y orientación que un cilindro de alto 1.
-function muscle(start, peak, end, at, material, segments = 28) {
+function muscle(start, peak, end, at, material, segments = 20) {
   const steps = 16;
   const extra = peak - (start + (end - start) * at);
   const points = [];
@@ -178,7 +180,7 @@ function muscle(start, peak, end, at, material, segments = 28) {
 }
 
 // Un segmento que se estrecha: `start` es el radio en el punto de partida y `end` en el de llegada.
-function taper(start, end, material, segments = 28) {
+function taper(start, end, material, segments = 20) {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(end, start, 1, segments, 1, true), material);
   mesh.castShadow = true;
   return mesh;
@@ -189,11 +191,12 @@ function taper(start, end, material, segments = 28) {
 // y caderas un poco más anchas.
 const BUILDS = {
   male: {
-    torso: [[0.0, 0.17], [0.12, 0.155], [0.32, 0.165], [0.55, 0.19], [0.78, 0.205], [0.92, 0.19], [1.0, 0.11]],
+    // Espalda en V: cintura estrecha y pecho y dorsales anchos.
+    torso: [[0.0, 0.166], [0.12, 0.148], [0.3, 0.152], [0.55, 0.193], [0.78, 0.218], [0.92, 0.2], [1.0, 0.11]],
     depth: 0.72, shoulder: 0.19, hip: 0.1, shorts: 0.38, sleeve: 0.42, height: 1,
   },
   female: {
-    torso: [[0.0, 0.178], [0.1, 0.17], [0.3, 0.138], [0.52, 0.16], [0.7, 0.172], [0.88, 0.168], [1.0, 0.1]],
+    torso: [[0.0, 0.178], [0.1, 0.168], [0.3, 0.134], [0.52, 0.158], [0.7, 0.176], [0.88, 0.172], [1.0, 0.1]],
     depth: 0.76, shoulder: 0.168, hip: 0.108, shorts: 0.22, sleeve: 0.28, height: 0.96,
   },
 };
@@ -919,8 +922,38 @@ function eyelidTexture(look, skin) {
   });
 }
 
+// Cejas de cómic, del color del pelo: gruesas por dentro y afiladas por fuera.
+// normal · focus (concentrado: las puntas de dentro bajan, al atacar o defender) · up (levantadas, al celebrar).
+const BROW_MOODS = {
+  normal: { inner: 0, middle: 0, outer: 0 },
+  focus: { inner: 8, middle: 1, outer: -4 },
+  up: { inner: -4, middle: -5, outer: -2 },
+};
+function browTexture(female, hairColor, mood = "normal") {
+  const weight = female ? 4.5 : 7;
+  const shift = BROW_MOODS[mood] ?? BROW_MOODS.normal;
+  return canvasTexture(512, 256, (context, width) => {
+    const cx = width * 0.75;
+    const top = 122 - 25;
+    context.fillStyle = hairColor;
+    context.strokeStyle = "rgba(20,14,10,0.55)";
+    context.lineWidth = 1;
+    [-1, 1].forEach((side) => {
+      const inner = { x: cx + side * 14, y: top + shift.inner };
+      const middle = { x: cx + side * (EYE_GAP + 2), y: top - 9 + shift.middle };
+      const outer = { x: cx + side * 50, y: top + 2 + shift.outer };
+      context.beginPath();
+      context.moveTo(inner.x, inner.y - weight / 2);
+      context.quadraticCurveTo(middle.x, middle.y - weight * 0.55, outer.x, outer.y);
+      context.quadraticCurveTo(middle.x, middle.y + weight * 0.35, inner.x, inner.y + weight / 2);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    });
+  });
+}
+
 function faceTexture(look, female, hairColor, skin) {
-  const browWeight = female ? 3 : 5;
   return canvasTexture(512, 256, (context, width) => {
     context.fillStyle = skin;
     context.fillRect(0, 0, width, 256);
@@ -996,16 +1029,7 @@ function faceTexture(look, female, hairColor, skin) {
       context.ellipse(cx, 175, 13, 6, 0, 0, Math.PI * 2);
       context.fill();
     }
-    // Cejas del color del pelo.
-    context.strokeStyle = hairColor;
-    context.lineCap = "round";
-    context.lineWidth = browWeight;
-    [-1, 1].forEach((side) => {
-      context.beginPath();
-      context.moveTo(cx + side * 48, eyeY - 24);
-      context.quadraticCurveTo(cx + side * EYE_GAP, eyeY - 33, cx + side * 16, eyeY - 25);
-      context.stroke();
-    });
+    // Las cejas van en su propia capa (browTexture), para moverlas con la expresión.
     // Ojos con blanco, iris de color, pupila y brillo; el párpado de arriba un poco más marcado.
     [-1, 1].forEach((side) => {
       const x = cx + side * EYE_GAP;
@@ -1311,6 +1335,7 @@ function addHair(head, style, accent, hairColor, hairColor2 = null, split = "ver
     mesh.rotation.set(...rotation);
     mesh.scale.set(...scale);
     mesh.castShadow = true;
+    mesh.userData.ink = pieceMaterial === material;
     holder.add(mesh);
     return mesh;
   };
@@ -1445,20 +1470,32 @@ export function createPlayer(scene, element, player, position, female = false, {
     shortLegs: pair(() => taper(0.098, 0.088, shorts)),
     thighs: pair(() => muscle(0.09, 0.104, 0.064, 0.3, skin)),
     kneePads: pair(() => taper(0.074, 0.07, pads)),
-    shins: pair(() => muscle(0.062, 0.082, 0.044, 0.26, skin)),
+    // Gemelo marcado y tobillo fino; antebrazo de deportista.
+    shins: pair(() => muscle(0.062, 0.088, 0.041, 0.24, skin)),
     socks: pair(() => taper(0.054, 0.05, socks)),
     sleeves: pair(() => taper(0.068, 0.062, shirt)),
     upperArms: pair(() => muscle(0.055, 0.066, 0.047, 0.42, skin)),
-    foreArms: pair(() => muscle(0.049, 0.06, 0.037, 0.22, skin)),
+    foreArms: pair(() => muscle(0.05, 0.063, 0.035, 0.22, skin)),
   };
+  // Trazo en lo que hace la silueta; sombra solo en lo que se nota (las piezas pequeñas no la necesitan).
+  ["shortLegs", "thighs", "shins", "sleeves", "upperArms", "foreArms"].forEach((key) => parts[key].forEach((mesh) => {
+    mesh.userData.ink = true;
+  }));
+  [...parts.kneePads, ...parts.socks].forEach((mesh) => {
+    mesh.castShadow = false;
+  });
   const wristColor = accentHex(look.wristbands);
   if (wristColor) {
     const band = fabric(wristColor, 0.9);
     parts.wristbands = pair(() => taper(0.05, 0.047, band));
+    parts.wristbands.forEach((mesh) => {
+      mesh.castShadow = false;
+    });
   }
-  const sphere = (radius, material, girth = 1) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 28, 18), material);
-    mesh.castShadow = true;
+  // Bolas de las articulaciones: casi tapadas por los brazos y piernas, sin sombra propia (y sin trazo, salvo las rodilleras).
+  const sphere = (radius, material, girth = 1, { ink = false } = {}) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 16), material);
+    mesh.userData.ink = ink;
     mesh.scale.setScalar(girth);
     return add(mesh);
   };
@@ -1477,19 +1514,17 @@ export function createPlayer(scene, element, player, position, female = false, {
   // Mano con forma: palma alargada que sigue al antebrazo y el pulgar a un lado.
   const hand = (sign) => {
     const holder = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.044, 24, 16), skin);
-    palm.scale.set(1.0, 1.6, 0.68);
-    palm.position.y = 0.035;
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.03, 4, 10), skin);
-    thumb.position.set(sign * 0.03, 0.022, -0.012);
-    thumb.rotation.z = sign * -0.6;
+    // Palma y pulgar en una sola pieza.
+    const palmGeometry = new THREE.SphereGeometry(0.044, 24, 16).scale(1.0, 1.6, 0.68).translate(0, 0.035, 0);
+    const thumbGeometry = new THREE.CapsuleGeometry(0.013, 0.03, 4, 10).rotateZ(sign * -0.6).translate(sign * 0.03, 0.022, -0.012);
+    const palm = new THREE.Mesh(mergeGeometries([palmGeometry, thumbGeometry]), skin);
     palm.castShadow = true;
-    thumb.castShadow = true;
-    holder.add(palm, thumb);
+    palm.userData.ink = true;
+    holder.add(palm);
     return add(holder);
   };
   const joints = {
-    knees: [sphere(0.074, pads, shape.shin), sphere(0.074, pads, shape.shin)],
+    knees: [sphere(0.074, pads, shape.shin, { ink: true }), sphere(0.074, pads, shape.shin, { ink: true })],
     elbows: [sphere(0.05, skin, shape.foreArm), sphere(0.05, skin, shape.foreArm)],
     hands: [hand(-1), hand(1)],
     shoulders: [sphere(0.074, shirt, shape.upperArm), sphere(0.074, shirt, shape.upperArm)],
@@ -1515,13 +1550,14 @@ export function createPlayer(scene, element, player, position, female = false, {
     const sole = new THREE.Mesh(soleGeometry, new THREE.MeshStandardMaterial({ color: rival ? 0x18181b : shoeColor === "#ff3800" ? 0xffffff : 0xff3800, roughness: 0.6 }));
     sole.position.set(0, 0.028, -0.015);
     upper.castShadow = true;
-    sole.castShadow = true;
+    upper.userData.ink = true;
     shoe.add(upper, sole);
     return add(shoe);
   });
 
   const torso = add(new THREE.Mesh(torsoGeometry(build), shirt));
   torso.castShadow = true;
+  torso.userData.ink = true;
   torso.userData.girth = [shape.torsoWide, shape.torsoDeep];
   const number = player?.number ?? element.label;
   const decal = (texture) => new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.85, depthWrite: false });
@@ -1533,16 +1569,18 @@ export function createPlayer(scene, element, player, position, female = false, {
   collar.rotation.x = Math.PI / 2;
   collar.visible = false;
   const waist = add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.185, 0.16, 18, 1, true), new THREE.MeshStandardMaterial({ map: shortsTexture(jersey), roughness: 0.9, side: THREE.DoubleSide })));
-  waist.castShadow = true;
+  waist.castShadow = false;
   waist.scale.set(shape.torsoWide, 1, shape.torsoDeep);
 
   const neck = add(taper(0.05, 0.046, skin));
+  neck.castShadow = false;
   neck.userData.girth = [shape.neck * 1.3, shape.neck * 1.3];
   const faceMap = faceTexture(look, isFemale, hairColor, skinColor);
   const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.104, 48, 32), withRim(new THREE.MeshPhysicalMaterial({ map: faceMap, roughness: 0.6, sheen: 0.25, sheenRoughness: 0.6, sheenColor: 0xffb49a }), 0xffc9a8, 0.18)));
   head.scale.set(1.16 * HEAD_GROW, 1.34 * HEAD_GROW, 1.2 * HEAD_GROW);
   head.userData.face = true;
   head.castShadow = true;
+  head.userData.ink = true;
   const eyeTextures = eyeLayer(look);
   if (eyeTextures) {
     const eyeShell = new THREE.Mesh(
@@ -1563,20 +1601,36 @@ export function createPlayer(scene, element, player, position, female = false, {
     lids.userData.face = true;
     head.add(lids);
   }
+  const browMaps = { normal: browTexture(isFemale, hairColor) };
+  const browMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.1047, 40, 24),
+    new THREE.MeshStandardMaterial({ map: browMaps.normal, transparent: true, depthWrite: false, roughness: 0.8 }),
+  );
+  browMesh.userData.face = true;
+  head.add(browMesh);
+  const brows = { mesh: browMesh, maps: browMaps, mood: "normal", make: (mood) => browTexture(isFemale, hairColor, mood) };
   const faces = { normal: faceMap, happy: null, make: () => faceTexture({ ...look, mouth: "grin" }, isFemale, hairColor, skinColor) };
   // Para liberar las dos caras al quitar el personaje (solo una está puesta en cada momento).
   head.userData.faces = faces;
+  head.userData.brows = browMaps;
   // Orejas y nariz con volumen: la cabeza deja de ser una bola pintada.
   const headPiece = (geometry, position, scale) => {
     const mesh = new THREE.Mesh(geometry, skin);
     mesh.position.set(...position);
     mesh.scale.set(...scale);
-    mesh.castShadow = true;
     head.add(mesh);
     return mesh;
   };
-  [-1, 1].forEach((sign) => headPiece(new THREE.SphereGeometry(0.026, 20, 14), [sign * 0.099, -0.005, 0.004], [0.42, 0.95, 0.72]));
-  headPiece(new THREE.SphereGeometry(0.017, 20, 14), [0, -0.022, -0.1], [0.85, 1.05, 0.95]);
+  // Orejas y nariz en una sola pieza (una sola cosa que dibujar en vez de tres).
+  const placed = (geometry, position, scale) => geometry.scale(...scale).translate(...position);
+  headPiece(
+    mergeGeometries([
+      ...[-1, 1].map((sign) => placed(new THREE.SphereGeometry(0.026, 20, 14), [sign * 0.099, -0.005, 0.004], [0.42, 0.95, 0.72])),
+      placed(new THREE.SphereGeometry(0.015, 20, 14), [0, -0.022, -0.099], [0.8, 1, 0.7]),
+    ]),
+    [0, 0, 0],
+    [1, 1, 1],
+  );
   const hairSwing = addHair(head, look.hair, rival ? 0xffffff : 0xff3800, hairColor, hairHex2(look.hair_color2), look.hair_split);
   const headbandColor = accentHex(look.headband);
   if (headbandColor) {
@@ -1608,7 +1662,7 @@ export function createPlayer(scene, element, player, position, female = false, {
     group, body, parts, joints, caps, shoes, torso, front, back, collar, waist, neck, head, name, ring, rival, build, look, shape,
     // Tamaño a escala real según lo que mide (o una estatura normal si no la ha puesto).
     scale: figureScale(player?.height_cm, isFemale),
-    eyes: eyeTextures?.iris ?? null, eyeLook: new THREE.Vector2(), lids, faces, nextBlink: 0,
+    eyes: eyeTextures?.iris ?? null, eyeLook: new THREE.Vector2(), lids, faces, brows, nextBlink: 0,
     hair: hairSwing ? { pivot: hairSwing, angle: new THREE.Vector2(), speed: new THREE.Vector2(), last: null, lastVelocity: new THREE.Vector3() } : null,
     tag: null, tagKey: "", motion: null, smooth: new Map(), yaw: rival ? Math.PI : 0,
   };
@@ -1954,6 +2008,8 @@ function swingHair(rig) {
 // Los gestos de celebración: con ellos el personaje pone cara contenta.
 const CELEBRATION_ACTIONS = new Set(["brazos", "puno", "baile", "avion", "giro"]);
 
+const FOCUS_ACTIONS = new Set(["remate", "saque", "bloqueo", "recepcion", "defensa", "colocacion", "fuerte", "free"]);
+
 export function posePlayer(rig, options) {
   const pts = posePoints(rig.smooth, options, rig.build);
   const { pelvis, chest, head: headPoint, torsoUp } = pts;
@@ -2068,6 +2124,16 @@ export function posePlayer(rig, options) {
       rig.head.material.needsUpdate = true;
     }
   }
+  if (rig.brows) {
+    // Cejas: arriba al celebrar, fruncidas (concentrado) al jugar el balón.
+    const mood = CELEBRATION_ACTIONS.has(actionName) ? "up" : actionName && FOCUS_ACTIONS.has(actionName) ? "focus" : "normal";
+    if (mood !== rig.brows.mood) {
+      rig.brows.maps[mood] ??= rig.brows.make(mood);
+      rig.brows.mesh.material.map = rig.brows.maps[mood];
+      rig.brows.mesh.material.needsUpdate = true;
+      rig.brows.mood = mood;
+    }
+  }
   if (rig.eyes) {
     // Los ojos siguen el punto con rapidez, dentro del blanco del ojo.
     let eyeX = 0;
@@ -2112,6 +2178,7 @@ export function disposeObject(object) {
     child.geometry?.dispose?.();
     child.userData?.faces?.normal?.dispose?.();
     child.userData?.faces?.happy?.dispose?.();
+    Object.values(child.userData?.brows ?? {}).forEach((map) => map.dispose());
     const materials = Array.isArray(child.material) ? child.material : child.material ? [child.material] : [];
     materials.forEach((material) => {
       material.map?.dispose?.();
