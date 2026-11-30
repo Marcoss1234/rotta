@@ -42,6 +42,8 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 
 - Antes de un club externo (30-11-2026): A6 aislamiento entre clubs probado en todas las lecturas (`backend/tests/test_clubs.py`); A1 la política enseña el nombre del club y su correo de privacidad (`identity.privacy_contact`, Perfil > Apariencia); A3 manifest por club (`GET /api/club/manifest.webmanifest`, `applyClubManifest` en `clubIdentity.js`); A4 enlace de invitación por equipo (`/app?equipo=...`, `src/app/invite.js`, `PUT /api/auth/requested-team`, `components/InviteDialog.jsx`): la solicitud llega con el equipo puesto y se acepta a mano. Falta el QR (librería `qrcode` sin autorizar).
 
+- Inicio por secciones (30-11-2026, publicado): sin pestañas; `HomeSection` con título para Lo próximo (entreno sin pista, `showGoing={false}`, y próximo partido), Esta semana (`WeekStrip`), Tus números, Quién va al entreno y Partidos (`MatchesSection` con su título de sección). En escritorio, Esta semana y Tus números a la derecha. `?pestana=partidos` baja hasta Partidos.
+
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
