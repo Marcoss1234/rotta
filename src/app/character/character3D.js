@@ -86,6 +86,80 @@ export function withRim(material, color = 0xfff1e6, strength = 0.32) {
   return material;
 }
 
+// ---------- Estilo de dibujo ----------
+// Rotta no quiere muñecos de plástico: sombreado por bandas (como un cómic de deportes) y trazo de tinta.
+// Lo metálico (coronas, monturas de gafas) conserva su brillo de siempre para que se vea lo que se compra.
+const toonSteps = (levels) => {
+  const data = new Uint8Array(levels.flatMap((level) => [level, level, level, 255]));
+  const texture = new THREE.DataTexture(data, levels.length, 1, THREE.RGBAFormat);
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+};
+const TOON_STEPS = toonSteps([105, 185, 235, 255]);
+// En la cara, solo un paso suave: con más, la sombra le cruzaba la cara como una mancha.
+const FACE_STEPS = toonSteps([200, 255]);
+
+function toonOf(material, steps = TOON_STEPS) {
+  const toon = new THREE.MeshToonMaterial({
+    color: material.color,
+    map: material.map,
+    alphaMap: material.alphaMap,
+    transparent: material.transparent,
+    opacity: material.opacity,
+    depthWrite: material.depthWrite,
+    side: material.side,
+    emissive: material.emissive,
+    emissiveIntensity: material.emissiveIntensity,
+    gradientMap: steps,
+  });
+  if (material.onBeforeCompile && material.customProgramCacheKey) {
+    toon.onBeforeCompile = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    toon.customProgramCacheKey = () => `toon-${key}`;
+  }
+  return toon;
+}
+
+// Trazo: la misma pieza un poco hinchada, de espaldas y oscura. Un solo material para todos los jugadores.
+// El grosor crece algo con la distancia para que en el móvil no desaparezca.
+export const OUTLINE_MATERIAL = (() => {
+  const material = new THREE.MeshBasicMaterial({ color: 0x17120f, side: THREE.BackSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+      vec3 outlineNormal = normalize( normalMatrix * normal );
+      mvPosition.xyz += outlineNormal * ( 0.0045 + 0.0011 * -mvPosition.z );
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  material.customProgramCacheKey = () => "rotta-outline";
+  return material;
+})();
+
+export function stylize(root, { outline = true } = {}) {
+  const converted = new Map();
+  const meshes = [];
+  root.traverse((child) => {
+    if (child.isMesh && !child.userData.outline) meshes.push(child);
+  });
+  meshes.forEach((mesh) => {
+    const material = mesh.material;
+    if (!material?.isMeshStandardMaterial || material.metalness >= 0.5 || (material.transparent && material.opacity < 0.5)) return;
+    if (!converted.has(material)) converted.set(material, toonOf(material, mesh.userData.face ? FACE_STEPS : TOON_STEPS));
+    mesh.material = converted.get(material);
+    if (outline && !material.transparent) {
+      const hull = new THREE.Mesh(mesh.geometry, OUTLINE_MATERIAL);
+      hull.userData.outline = true;
+      mesh.add(hull);
+    }
+  });
+  converted.forEach((_, material) => material.dispose());
+}
+
 // Brazo o pierna con músculo: de `start` (radio en el punto de partida) crece hasta `peak` hacia `at`
 // (0 = partida, 1 = llegada) y baja a `end`. Mismo tamaño y orientación que un cilindro de alto 1.
 function muscle(start, peak, end, at, material, segments = 28) {
@@ -1467,6 +1541,7 @@ export function createPlayer(scene, element, player, position, female = false, {
   const faceMap = faceTexture(look, isFemale, hairColor, skinColor);
   const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.104, 48, 32), withRim(new THREE.MeshPhysicalMaterial({ map: faceMap, roughness: 0.6, sheen: 0.25, sheenRoughness: 0.6, sheenColor: 0xffb49a }), 0xffc9a8, 0.18)));
   head.scale.set(1.16 * HEAD_GROW, 1.34 * HEAD_GROW, 1.2 * HEAD_GROW);
+  head.userData.face = true;
   head.castShadow = true;
   const eyeTextures = eyeLayer(look);
   if (eyeTextures) {
@@ -1474,6 +1549,7 @@ export function createPlayer(scene, element, player, position, female = false, {
       new THREE.SphereGeometry(0.1045, 48, 32),
       new THREE.MeshStandardMaterial({ map: eyeTextures.iris, alphaMap: eyeTextures.mask, transparent: true, depthWrite: false, roughness: 0.25 }),
     );
+    eyeShell.userData.face = true;
     head.add(eyeShell);
   }
   // Párpados para parpadear (encima de los ojos) y la cara contenta para celebrar, que se hace al usarla.
@@ -1484,6 +1560,7 @@ export function createPlayer(scene, element, player, position, female = false, {
       new THREE.MeshStandardMaterial({ map: eyelidTexture(look, skinColor), transparent: true, depthWrite: false, roughness: 0.6 }),
     );
     lids.visible = false;
+    lids.userData.face = true;
     head.add(lids);
   }
   const faces = { normal: faceMap, happy: null, make: () => faceTexture({ ...look, mouth: "grin" }, isFemale, hairColor, skinColor) };
@@ -1525,6 +1602,7 @@ export function createPlayer(scene, element, player, position, female = false, {
   ring.visible = Boolean(element.highlight);
   group.add(ring);
 
+  stylize(body);
   scene.add(group);
   return {
     group, body, parts, joints, caps, shoes, torso, front, back, collar, waist, neck, head, name, ring, rival, build, look, shape,

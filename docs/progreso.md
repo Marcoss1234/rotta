@@ -68,3 +68,13 @@ A4 (enlace; QR pendiente de autorizar la librería `qrcode`) y A6.
 ### Próximo paso exacto
 Fase 2 (personajes): en `character3D.js`, segmentos según lo que se ve, contorno apagable en calidad baja, cejas con la
 expresión y compartir geometrías y materiales entre jugadores (medir las llamadas de dibujo antes y después).
+
+### Fase 2: prueba de estilo (30-11-2026, sin aprobar)
+- Marcos: «quiero que no parezcan simples personajes de IA». Propuesta: estilo cómic de deportes.
+- Prueba hecha en `character3D.js`: `stylize()` al final de `createPlayer` convierte los materiales a `MeshToonMaterial`
+  (bandas `TOON_STEPS`; en la cara un solo paso suave, `FACE_STEPS`) y añade trazo de tinta (`OUTLINE_MATERIAL`, casco
+  invertido, un material para todos). Lo metálico (coronas, monturas) no se toca. La cara contenta sigue funcionando
+  (cambia el `map` del material que tenga puesto la cabeza).
+- Coste medido aquí: 707 → 1289 llamadas de dibujo y 9 ms por fotograma (antes 7). Demasiado para un móvil con 12:
+  falta trazo solo en piezas grandes y apagado en calidad baja, y compartir geometrías.
+- Pendiente de la respuesta de Marcos sobre la dirección: cuerpo de atleta, cara con cejas y carácter, equipación con detalles.
