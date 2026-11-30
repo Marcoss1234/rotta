@@ -476,25 +476,26 @@ dialog[open].ui-sheet { animation: ui-sheet-in 260ms cubic-bezier(0.2, 0.8, 0.2,
   --tw-ring-color: rgb(var(--c-stage));
 }
 
-/* ---------- Pista de quien va (components/GoingCourt.jsx): siempre oscura, con el carácter de la identidad ----------
-   No es la pista de Plantilla ni la pizarra: solo enseña quién va. Suelo y líneas en los colores del escenario. */
+/* ---------- Pista de quien va (components/GoingCourt.jsx): una pista de verdad (D27) ----------
+   Parqué naranja, zona libre azul y líneas blancas, como CourtDrawing (src/app/courtColors.js): no sigue el tema.
+   Las chapas y los nombres sí conservan el carácter de cada identidad. */
 .going-court {
-  background-color: rgb(var(--c-stage));
-  box-shadow: inset 0 0 0 1px rgb(var(--c-stage-line));
+  background-color: #2c5f8d;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 }
-.court-floor { fill: rgb(var(--c-stage-ink) / 0.05); }
-.court-front { fill: rgb(var(--c-stage-ink) / 0.035); }
-.court-line { fill: none; stroke: rgb(var(--c-stage-ink) / 0.55); stroke-width: 0.8; }
-.court-net { stroke: rgb(var(--c-stage-ink) / 0.9); stroke-width: 1.4; stroke-linecap: round; }
-.court-post { fill: rgb(var(--c-stage-ink)); }
-.court-zones { fill: rgb(var(--c-stage-ink) / 0.22); }
+.court-floor { fill: #c9793f; }
+.court-front { fill: #d4864a; }
+.court-line { fill: none; stroke: #ffffff; stroke-width: 0.8; }
+.court-net { stroke: #ffffff; stroke-width: 1.4; stroke-linecap: round; }
+.court-post { fill: #ffffff; }
+.court-zones { fill: rgb(255 255 255 / 0.38); }
 .court-chip {
   border-radius: 999px;
   border: 2px solid rgb(var(--c-stage-ink) / 0.85);
   background-color: rgb(var(--c-stage));
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
 }
-/* La tuya, con el aro del color del club (ya legible sobre el escenario) y un halo suave. */
+/* La tuya, con el aro del color del club y un halo suave. */
 /* (Con :root[data-rotta] delante para ganar a los aros de cada identidad, que van más abajo.) */
 :root[data-rotta] .court-chip.court-chip-mine,
 .court-chip.court-chip-mine {
@@ -511,29 +512,19 @@ dialog[open].ui-sheet { animation: ui-sheet-in 260ms cubic-bezier(0.2, 0.8, 0.2,
   background-color: rgb(var(--c-stage-ink));
   color: rgb(var(--c-stage));
 }
-/* Lima, pista técnica: suelo con un toque de su color, líneas finas y nítidas, chapas casi cuadradas. */
-:root[data-rotta="lima"] .court-floor { fill: rgb(var(--c-glow-rotta) / 0.07); }
-:root[data-rotta="lima"] .court-front { fill: rgb(var(--c-glow-rotta) / 0.06); }
-:root[data-rotta="lima"] .court-line { stroke: rgb(var(--c-stage-ink) / 0.7); stroke-width: 0.6; }
+/* Cada identidad, solo en las chapas: Lima casi cuadradas, Naranja aro grueso, Tinta aro fino. */
 :root[data-rotta="lima"] .court-chip,
 :root[data-rotta="lima"] .court-name,
 :root[data-rotta="lima"] .court-number { border-radius: 28%; }
 :root[data-rotta="lima"] .court-chip { border-width: 1.5px; }
-/* Naranja, pabellón: suelo cálido (su color, oscurecido para el escenario), líneas redondeadas, aro grueso. */
-:root[data-rotta="naranja"] .court-floor { fill: rgb(var(--c-glow-rotta) / 0.2); }
-:root[data-rotta="naranja"] .court-front { fill: rgb(var(--c-glow-rotta) / 0.14); }
-:root[data-rotta="naranja"] .court-line { stroke: rgb(var(--c-stage-ink) / 0.75); stroke-width: 1.1; stroke-linecap: round; }
 :root[data-rotta="naranja"] .court-chip { border-width: 3px; }
-/* Tinta, acta: suelo casi invisible y líneas muy finas; chapas con aro fino. */
-:root[data-rotta="tinta"] .court-floor { fill: rgb(var(--c-stage-ink) / 0.035); }
-:root[data-rotta="tinta"] .court-line { stroke: rgb(var(--c-stage-ink) / 0.45); stroke-width: 0.5; }
 :root[data-rotta="tinta"] .court-chip { border-width: 1.5px; border-color: rgb(var(--c-stage-ink) / 0.65); }
-/* Vóley playa: arena, en cualquier identidad. */
-/* (Con :root[data-rotta] delante para ganar al suelo de cada identidad.) */
-:root[data-rotta] .going-court-beach .court-floor,
-.going-court-beach .court-floor { fill: rgb(232 207 149 / 0.22); }
-:root[data-rotta] .going-court-beach .court-line,
-.going-court-beach .court-line { stroke: rgb(var(--c-stage-ink) / 0.7); }
+/* Vóley playa: arena y cintas azules. */
+.going-court.going-court-beach { background-color: #d8bb78; }
+.going-court-beach .court-floor { fill: #e8cf95; }
+.going-court-beach .court-line,
+.going-court-beach .court-net { stroke: #1d4ed8; }
+.going-court-beach .court-post { fill: #1d4ed8; }
 
 /* Transiciones con el ritmo de cada identidad; sin movimiento si la persona lo pide. */
 .transition-ui {

@@ -17,26 +17,26 @@ export const initialsOf = (name) =>
 
 const POSITION_SHORT = { Líbero: "LIB", Colocador: "COL", Receptor: "REC", Central: "CEN", Opuesto: "OPU" };
 
-// La pista de Rotta para quien va (Premium deportivo): no es la de Plantilla ni la pizarra. Suelo, líneas y chapas
-// con el carácter de cada identidad (court-* en index.css): Lima líneas nítidas y chapas casi cuadradas, Naranja
-// suelo cálido y aro grueso, Tinta líneas finas como un acta. En vóley playa, arena y sin líneas de ataque.
-// Medidas de una pista de 18 × 9 m: la red en el centro y la línea de ataque a 3 m.
+// La pista de quien va: una pista de verdad (D27, colores en index.css como CourtDrawing) con su zona libre alrededor,
+// para que se vea entera. Medidas de 18 × 9 m: la red en el centro y la línea de ataque a 3 m. En playa, arena y sin
+// líneas de ataque.
 function MiniCourt({ beach }) {
-  const attack = (178 * 3) / 18;
+  const [left, top, width, height] = [14, 10, 162, 80];
+  const attack = (width * 3) / 18;
   return (
     <svg viewBox="0 0 190 100" aria-hidden="true" className="absolute inset-0 h-full w-full">
-      <rect className="court-floor" x="6" y="6" width="178" height="88" rx="1.5" />
-      {!beach && <rect className="court-front" x={95 - attack} y="6" width={attack * 2} height="88" />}
-      <rect className="court-line" x="6" y="6" width="178" height="88" rx="1.5" />
+      <rect className="court-floor" x={left} y={top} width={width} height={height} />
+      {!beach && <rect className="court-front" x={95 - attack} y={top} width={attack * 2} height={height} />}
+      <rect className="court-line" x={left} y={top} width={width} height={height} />
       {!beach && (
         <g className="court-line">
-          <line x1={95 - attack} y1="6" x2={95 - attack} y2="94" />
-          <line x1={95 + attack} y1="6" x2={95 + attack} y2="94" />
+          <line x1={95 - attack} y1={top} x2={95 - attack} y2={top + height} />
+          <line x1={95 + attack} y1={top} x2={95 + attack} y2={top + height} />
         </g>
       )}
-      <line className="court-net" x1="95" y1="2" x2="95" y2="98" />
-      <circle className="court-post" cx="95" cy="2" r="1.6" />
-      <circle className="court-post" cx="95" cy="98" r="1.6" />
+      <line className="court-net" x1="95" y1={top - 5} x2="95" y2={top + height + 5} />
+      <circle className="court-post" cx="95" cy={top - 5} r="1.6" />
+      <circle className="court-post" cx="95" cy={top + height + 5} r="1.6" />
     </svg>
   );
 }

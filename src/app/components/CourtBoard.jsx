@@ -3,6 +3,7 @@ import { Check, Info } from "lucide-react";
 import CourtStands from "@/app/components/CourtStands.jsx";
 import { positionTone } from "@/app/components/RankingVisuals.jsx";
 import { POSITIONS } from "@/app/roles.js";
+import { courtColors } from "@/app/courtColors.js";
 import { Button, IconButton, cx } from "@/app/ui/index.js";
 
 const DRAG_THRESHOLD = 4;
@@ -19,18 +20,14 @@ const initials = (name) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("");
 
 // `stretch`: llena el hueco aunque la pista quede algo más ancha de lo real (el directo en el móvil).
-// `themed` (Premium deportivo): suelo y líneas con el carácter de la identidad del club (court-* en index.css, como la
-// pista de Inicio), en vez del parqué naranja. Lo usan Plantilla y el directo; la pizarra sigue con la pista realista.
-export function CourtDrawing({ beach, horizontal = false, showZones = true, stretch = false, themed = false }) {
-  if (themed) return <ThemedCourt beach={beach} horizontal={horizontal} showZones={showZones} stretch={stretch} />;
-  const floor = beach ? "#e8cf95" : "#c9793f";
-  const frontZone = beach ? "#e8cf95" : "#d98b4f";
-  const line = beach ? "#1d4ed8" : "#ffffff";
+// Siempre una pista de verdad (D27): antes Plantilla y el directo la pintaban con los colores del tema y se veía rara.
+export function CourtDrawing({ beach, horizontal = false, showZones = true, stretch = false }) {
+  const { surround, floor, front: frontZone, line, zones } = courtColors(beach);
 
   return (
     <svg viewBox={horizontal ? "0 0 190 100" : "0 0 100 190"} preserveAspectRatio={stretch ? "none" : undefined} aria-hidden="true" className="absolute inset-0 h-full w-full">
       <g transform={horizontal ? "translate(0 100) rotate(-90)" : undefined}>
-      <rect x="0" y="0" width="100" height="190" fill={beach ? "#d8bb78" : "#1f2937"} />
+      <rect x="0" y="0" width="100" height="190" fill={surround} />
       <rect x="5" y="5" width="90" height="180" fill={floor} />
       <rect x="5" y="65" width="90" height="60" fill={frontZone} />
       <rect x="5" y="5" width="90" height="180" fill="none" stroke={line} strokeWidth="0.9" />
@@ -42,7 +39,7 @@ export function CourtDrawing({ beach, horizontal = false, showZones = true, stre
       )}
 
       {!beach && showZones && (
-        <g fontSize="7" fontWeight="700" textAnchor="middle" fill="rgba(255,255,255,0.32)">
+        <g fontSize="7" fontWeight="700" textAnchor="middle" fill={zones}>
           <text x="20" y="38">1</text><text x="50" y="38">6</text><text x="80" y="38">5</text>
           <text x="20" y="84">2</text><text x="50" y="84">3</text><text x="80" y="84">4</text>
           <text x="20" y="112">4</text><text x="50" y="112">3</text><text x="80" y="112">2</text>
@@ -53,37 +50,6 @@ export function CourtDrawing({ beach, horizontal = false, showZones = true, stre
       <rect x="2" y="93.4" width="96" height="3.2" fill="rgba(10,10,12,0.6)" stroke="#ffffff" strokeWidth="0.5" />
       <circle cx="2" cy="95" r="1.4" fill="#ffffff" />
       <circle cx="98" cy="95" r="1.4" fill="#ffffff" />
-      </g>
-    </svg>
-  );
-}
-
-// La misma pista (mismas medidas y zonas) dibujada con los colores de la identidad. El contenedor lleva going-court
-// (fondo del escenario) y, en playa, going-court-beach.
-function ThemedCourt({ beach, horizontal, showZones, stretch }) {
-  return (
-    <svg viewBox={horizontal ? "0 0 190 100" : "0 0 100 190"} preserveAspectRatio={stretch ? "none" : undefined} aria-hidden="true" className="absolute inset-0 h-full w-full">
-      <g transform={horizontal ? "translate(0 100) rotate(-90)" : undefined}>
-        <rect className="court-floor" x="5" y="5" width="90" height="180" />
-        {!beach && <rect className="court-front" x="5" y="65" width="90" height="60" />}
-        <rect className="court-line" x="5" y="5" width="90" height="180" />
-        {!beach && (
-          <g className="court-line">
-            <line x1="5" y1="65" x2="95" y2="65" />
-            <line x1="5" y1="125" x2="95" y2="125" />
-          </g>
-        )}
-        {!beach && showZones && (
-          <g className="court-zones" fontSize="7" fontWeight="700" textAnchor="middle">
-            <text x="20" y="38">1</text><text x="50" y="38">6</text><text x="80" y="38">5</text>
-            <text x="20" y="84">2</text><text x="50" y="84">3</text><text x="80" y="84">4</text>
-            <text x="20" y="112">4</text><text x="50" y="112">3</text><text x="80" y="112">2</text>
-            <text x="20" y="158">5</text><text x="50" y="158">6</text><text x="80" y="158">1</text>
-          </g>
-        )}
-        <line className="court-net" x1="2" y1="95" x2="98" y2="95" />
-        <circle className="court-post" cx="2" cy="95" r="1.4" />
-        <circle className="court-post" cx="98" cy="95" r="1.4" />
       </g>
     </svg>
   );
@@ -405,7 +371,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
         // Con fit: 100 de ancho por 190 de largo, del alto que haya, dejando sitio al banquillo (6,5 rem) a la derecha.
         style={fit ? { aspectRatio: "100 / 190", height: "min(100cqh, (100cqw - 7rem) * 190 / 100)" } : { aspectRatio: "100 / 190" }}
       >
-        <CourtDrawing beach={beach} themed />
+        <CourtDrawing beach={beach} />
         {onCourt.map((player) => (
           <div
             key={player.id}

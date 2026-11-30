@@ -814,7 +814,7 @@ export default function LiveMatchPage({ onAccessLost }) {
               >
                 {/* Solo nuestro campo: la pista entera, el doble de alta, y se ve la mitad de abajo (la red arriba). */}
                 <div className="absolute inset-x-0 bottom-0" style={{ height: "200%" }}>
-                  <CourtDrawing beach={isBeachTeam(game.team_id)} showZones={false} themed />
+                  <CourtDrawing beach={isBeachTeam(game.team_id)} showZones={false} />
                 </div>
                 {game.lineup.slice(0, COURT_PLACES).map((player, index) => {
                   const spot = HALF_SPOTS[index];

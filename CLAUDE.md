@@ -37,6 +37,8 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 
 - Sin franjas pequeñas en el móvil (30-11-2026): `ui/PillSelect.jsx` (`PillSelect`, `TeamSelect`: desplegable en pastilla de 44 px). En el móvil el equipo va en la misma fila que las pestañas en Inicio (Entrenos | Partidos), Plantilla/Pizarra (con Añadir/Nueva como icono) y Ranking. `PageHeader` con solo un texto y sin botones no ocupa franja en el móvil. Premios: volver y Tienda dentro del escenario. Usuarios usa `PageHeader`. Sin revisar aún en tableta y escritorio.
 
+- Canchas reales (30-11-2026, D27): parqué naranja, zona libre azul y líneas blancas (playa: arena y cintas azules) en todas las pistas: `src/app/courtColors.js` (CourtDrawing de Plantilla, directo y pizarra) y `.court-*` en `src/index.css` (pista de quien va en Inicio, con zona libre alrededor). Ya no hay pista «del tema» (`themed` y `ThemedCourt` quitados).
+
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
