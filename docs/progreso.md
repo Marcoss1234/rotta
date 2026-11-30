@@ -105,3 +105,6 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 - Publicado en `main` el 30-11-2026 (0866acc), a petición de Marcos, para probarlo en su móvil. GitHub registró el
   despliegue automático; no pude ver en Vercel si terminó bien.
 - Quitado el brillo (bloom) de los efectos el 30-11-2026: a Marcos no le gustaba («se ve raro»).
+- Pabellón real (30-11-2026, pedido por Marcos: «mejora el fondo y las gradas, sin espacio entre gradas y cancha»):
+  `arena3D.js`. Medido aquí: 964 → 975 llamadas de dibujo (las gradas antiguas eran 20 piezas; ahora todo va
+  instanciado), 576k → 720k triángulos por el público. Publicado en `main`.

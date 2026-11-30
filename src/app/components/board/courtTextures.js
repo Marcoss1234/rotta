@@ -5,7 +5,7 @@ import { BEACH, COURT } from "@/app/courtColors.js";
 // Texturas del suelo dibujadas con código (sin archivos de imagen). Mismos colores que las pistas 2D (D27).
 
 // Número aleatorio repetible: así el parqué sale igual cada vez que se abre la pizarra.
-function seeded(seed) {
+export function seeded(seed) {
   let value = seed >>> 0;
   return () => {
     value = (value * 1664525 + 1013904223) >>> 0;

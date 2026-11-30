@@ -7,8 +7,8 @@ import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
 import { OUTLINE_MATERIAL, UP, canvasTexture, createPlayer, labelSprite, posePlayer, strideAdvance, studioLighting, turnTowards } from "@/app/character/character3D.js";
 import { isFemaleTeam } from "@/app/teams.js";
-import { courtColors } from "@/app/courtColors.js";
-import { clubColor, contactShadowTexture, freeZoneTexture, parquetTextures, sandTexture } from "@/app/components/board/courtTextures.js";
+import { clubColor, contactShadowTexture } from "@/app/components/board/courtTextures.js";
+import { buildArena } from "@/app/components/board/arena3D.js";
 
 // Visor 3D de verdad: la misma jugada que en 2D, pero en una pista por la que te puedes mover.
 // Escala: 1 unidad de pista son 10 cm (la pista mide 9 × 18 m), y el muñeco mide 1,75 m.
@@ -141,65 +141,6 @@ function numberTexture(number, jersey) {
   });
 }
 
-// ---------- Pabellón ----------
-function buildArena(scene, beach) {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 70), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  // Suelo con textura dibujada por código: parqué con vetas y barniz (o arena en la playa).
-  const freeMap = freeZoneTexture(beach);
-  const free = new THREE.Mesh(new THREE.PlaneGeometry(15, 24), new THREE.MeshStandardMaterial({ map: freeMap, roughness: beach ? 1 : 0.62 }));
-  free.rotation.x = -Math.PI / 2;
-  free.position.y = 0.002;
-  free.receiveShadow = true;
-  scene.add(free);
-
-  const parquet = beach ? null : parquetTextures();
-  const courtMaterial = beach
-    ? new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1 })
-    : new THREE.MeshStandardMaterial({ map: parquet.map, roughnessMap: parquet.roughnessMap, roughness: 1, envMapIntensity: 1.6 });
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(9, 18), courtMaterial);
-  court.rotation.x = -Math.PI / 2;
-  court.position.y = 0.004;
-  court.receiveShadow = true;
-  scene.add(court);
-
-  const lineMaterial = new THREE.MeshStandardMaterial({ color: courtColors(beach).line, roughness: 0.5 });
-  const line = (width, depth, x, z) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), lineMaterial);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.007, z);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  };
-  line(0.05, 18.05, -4.5, 0);
-  line(0.05, 18.05, 4.5, 0);
-  line(9.05, 0.05, 0, -9);
-  line(9.05, 0.05, 0, 9);
-  line(9, 0.05, 0, 0);
-  if (!beach) {
-    line(9, 0.05, 0, -3);
-    line(9, 0.05, 0, 3);
-  }
-
-  // Gradas a los dos lados largos.
-  const stand = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.9 });
-  const seat = new THREE.MeshStandardMaterial({ color: 0xff3800, roughness: 0.6 });
-  [-1, 1].forEach((side) => {
-    for (let row = 0; row < 5; row += 1) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1, 0.45 * (row + 1), 24), stand);
-      step.position.set(side * (10.5 + row), 0.225 * (row + 1), 0);
-      step.receiveShadow = true;
-      scene.add(step);
-      const seats = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 23), seat);
-      seats.position.set(side * (10.5 + row), 0.45 * (row + 1) + 0.03, 0);
-      scene.add(seats);
-    }
-  });
-}
-
 function buildNet(scene, top) {
   NET_TOP = top;
   const group = new THREE.Group();
@@ -292,9 +233,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0a0a0c);
+    // Interior del pabellón: penumbra azulada al fondo, no negro.
+    scene.background = new THREE.Color(0x14161b);
     const environment = studioLighting(renderer, scene, 0.35);
-    scene.fog = new THREE.Fog(0x0a0a0c, 30, 60);
+    scene.fog = new THREE.Fog(0x14161b, 38, 85);
     const view = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
     const startAspect = mount.clientWidth / Math.max(1, mount.clientHeight);
     const start = showcase ?? cameraPreset(CAMERAS[0].id, startAspect);
@@ -327,7 +269,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
-    buildArena(scene, beach);
+    const arena = buildArena(scene, beach);
     buildNet(scene, netHeight(latest.current.teamId));
 
     const ballMaterial = new THREE.MeshStandardMaterial({ map: moltenTexture(), roughness: 0.45 });
@@ -1629,6 +1571,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         }
       }
       controls.update();
+      arena.update(view);
       // Sacudida de cámara en los golpes fuertes.
       const jolt = new THREE.Vector3();
       if (state.shake > 0.001) {

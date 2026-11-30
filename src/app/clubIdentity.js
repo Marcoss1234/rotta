@@ -41,6 +41,8 @@ const subscribe = (listener) => {
 
 /** { name, crest, custom }: lo que se enseña y, en `custom`, lo que ha puesto el club (sin los de Rotta). */
 export const useClubIdentity = () => useSyncExternalStore(subscribe, () => current);
+// El club que se enseña ahora mismo, fuera de React (para el 3D).
+export const clubIdentityNow = () => current;
 
 // La app instalada en el móvil con el nombre y el escudo del club (A3): el manifest lo da el servidor de cada club.
 function applyClubManifest() {
