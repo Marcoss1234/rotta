@@ -135,7 +135,7 @@ export const OUTLINE_MATERIAL = (() => {
       "#include <project_vertex>",
       `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
       vec3 outlineNormal = normalize( normalMatrix * normal );
-      mvPosition.xyz += outlineNormal * ( 0.0045 + 0.0011 * -mvPosition.z );
+      mvPosition.xyz += outlineNormal * ( 0.0075 + 0.0019 * -mvPosition.z );
       gl_Position = projectionMatrix * mvPosition;`,
     );
   };
@@ -2422,12 +2422,12 @@ export function posePlayer(rig, options) {
   // La cabeza mira hacia donde va el tronco, sin doblarse del todo...
   const headTurn = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), turn, 0.5);
   if (options.lookAt) {
-    // ...y acompaña hacia el balón (como mucho ~30°): el resto lo hacen los ojos.
+    // ...y acompaña hacia el balón (como mucho ~15°): el resto lo hacen los ojos.
     const local = rig.body.worldToLocal(options.lookAt.clone()).sub(rig.head.position);
     if (local.lengthSq() > 1e-6) {
       const wanted = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), local.normalize());
       const angle = headTurn.angleTo(wanted);
-      headTurn.slerp(wanted, angle > 0.001 ? Math.min(0.6, 0.52 / angle) : 0);
+      headTurn.slerp(wanted, angle > 0.001 ? Math.min(0.4, 0.26 / angle) : 0);
     }
   }
   if (!options.lookAt && !options.action) {

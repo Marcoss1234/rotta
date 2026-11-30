@@ -305,3 +305,8 @@ gesto con el modelo nuevo (espera, correr, remate, saque, recepción, colocació
 usarlas en la app (`useSavedPoses`). Pendiente también: un modelo por cada tipo de gafas y de corona (ahora todas
 salen deportivas / con la misma forma), y los peinados que no existen en el modelo salen como «corto».
 Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar).
+
+### 30-11-2026 · vuelve el muñeco de piezas (pedido por Marcos)
+- El modelo `maestro.glb` queda apagado (`USE_MODEL = false` en `src/app/character/modelLoader.js`); la app usa el muñeco de piezas. Para retomar el modelo, ponerlo a `true`.
+- Trazo negro más grueso (`OUTLINE_MATERIAL`, 0,0075 + 0,0019·distancia) y la cabeza acompaña al balón como mucho ~15°.
+- Sin verificar en pantalla: Marcos debe mirar trazo y cabeza en el móvil.
