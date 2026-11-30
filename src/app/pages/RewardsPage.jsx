@@ -229,7 +229,7 @@ export default function RewardsPage({ user, onAccessLost }) {
         <div className="space-y-3">
           {!prizes && !error && <p role="status" className="text-ink-muted">Cargando…</p>}
           {prizes && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-1">
               <PrizeColumn title="Cada semana" when="Por la nota de la semana, cuando el entrenador la publica." prizes={prizes.week} />
               <PrizeColumn title="Cada mes" when="Al empezar el mes, a las mejores medias del mes anterior." prizes={prizes.month} firstTitle={honors.month_title} />
             </div>

@@ -259,7 +259,7 @@ export default function BoardsPage({ user, onAccessLost }) {
                   {key === "mine" && <span className="font-body text-xs font-semibold normal-case not-italic tracking-normal text-zinc-500">· solo las ves tú</span>}
                 </h2>
               )}
-              <ul className="stagger-in grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              <ul className="stagger-in grid gap-2.5 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
                 {list.map((board) => (
                   <BoardCard
                     key={board.id}

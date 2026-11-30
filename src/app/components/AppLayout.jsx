@@ -305,7 +305,7 @@ export default function AppLayout({ isAdmin, user, children }) {
 
       <main
         ref={mainRef}
-        className={`app-main mx-auto min-h-0 w-full ${WIDE_PATHS.has(pathname) ? "max-w-6xl" : "max-w-3xl"} flex-1 overflow-y-auto overscroll-contain px-gutter pt-4 md:overflow-visible md:pb-12 md:pt-10 ${
+        className={`app-main mx-auto min-h-0 w-full ${WIDE_PATHS.has(pathname.replace(/(.)\/$/, "$1")) ? "max-w-6xl" : "max-w-3xl"} flex-1 overflow-y-auto overscroll-contain px-gutter pt-4 md:overflow-visible md:pb-12 md:pt-10 ${
           immersive ? "pb-6" : "app-main-under-nav"
         }`}
       >

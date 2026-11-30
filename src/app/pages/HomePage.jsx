@@ -554,19 +554,19 @@ function TrainingCard({
         </span>
         {editButton}
       </div>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-x-8">
-        <div className="lg:col-start-1">{when}</div>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-8">
+        <div className="xl:col-start-1">{when}</div>
         {attendance?.can_respond && (
-          <div className="lg:col-start-1">
+          <div className="xl:col-start-1">
             <AnswerButtons question={trainingQuestion(training)} mine={attendance.mine} busy={answerBusy} error={answerError} onAnswer={onAnswer} burst={coinBurst} hint={attendance.mine === "going" ? "Vas: +10 coins conseguidos" : attendance.mine === "not_going" ? "Contestado: no pierdes coins" : "Voy: +10 coins · Si no contestas: −10 coins"} />
           </div>
         )}
-        <div className="space-y-3 lg:col-start-2 lg:row-span-4 lg:row-start-1">
+        <div className="space-y-3 xl:col-start-2 xl:row-span-4 xl:row-start-1">
           <GoingCourt teamId={teamId} people={attendance?.going ?? []} currentUserId={currentUserId} />
           {attendance && <WhoIsGoing lists={attendance} currentUserId={currentUserId} />}
         </div>
         {attendance?.can_respond && following && followingAttendance?.can_respond && (
-          <div className="lg:col-start-1">
+          <div className="xl:col-start-1">
             <FollowingTraining
               following={following}
               mine={attendance.mine}
@@ -654,8 +654,10 @@ function MatchCard({ match, teamName, currentUserId, busy, onAnswer, onEdit, onE
     </button>
   );
   // Como el entreno: en escritorio, el primero con la pista grande a la derecha.
-  const wide = featured ? "lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-x-8" : "";
-  const left = featured ? "lg:col-start-1" : "";
+  // En dos columnas solo con sitio de verdad (desde 1280 px): entre 1024 y 1280 la tarjeta va al lado de la columna
+  // de tus números y no cabe partida.
+  const wide = featured ? "xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-8" : "";
+  const left = featured ? "xl:col-start-1" : "";
 
   return (
     <EventCard icon={Trophy} label={`Partido · ${matchKindLabel(match.kind)}`} action={editButton} testId="match-card" featured={featured} labelledBy={titleId}>
@@ -684,7 +686,7 @@ function MatchCard({ match, teamName, currentUserId, busy, onAnswer, onEdit, onE
             />
           </div>
         )}
-        <div className={`space-y-3 ${featured ? "lg:col-start-2 lg:row-span-5 lg:row-start-1" : ""}`}>
+        <div className={`space-y-3 ${featured ? "xl:col-start-2 xl:row-span-5 xl:row-start-1" : ""}`}>
           <GoingCourt teamId={match.team_id} people={match.going} currentUserId={currentUserId} />
           <WhoIsGoing lists={match} currentUserId={currentUserId} />
         </div>
