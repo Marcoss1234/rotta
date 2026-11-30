@@ -959,7 +959,7 @@ const BROW_STYLES = {
   arqueadas: { middle: -6, outer: 5 },
   rectas: { middle: 9, outer: 1 },
   enfadadas: { inner: 9, middle: 2, outer: -5 },
-  tristes: { inner: -9, middle: -2, outer: 6 },
+  tristes: { inner: -5, middle: -1, outer: 6 },
   levantada: { raiseLeft: -9 },
 };
 function browTexture(female, hairColor, mood = "normal", style = "normal") {
@@ -1024,13 +1024,13 @@ function faceTexture(look, female, hairColor, skin) {
     };
     if (fullBeard) {
       context.globalAlpha = beard === "stubble" ? 0.3 : 0.95;
-      jawBeard(108, 138, 158, 214);
+      jawBeard(108, 138, 152, 214);
       context.globalAlpha = 1;
     }
     if (beard === "full") {
       // Barba poblada: más ancha (hasta las orejas), un poco más alta en las mejillas y más larga.
       // Va pintada en la cara, sin piezas que sobresalgan.
-      jawBeard(124, 132, 152, 226);
+      jawBeard(124, 132, 146, 226);
       // Un poco más oscura por el borde de abajo, para que tenga algo de volumen sin salirse.
       context.globalAlpha = 0.25;
       context.fillStyle = "#000";
@@ -1041,16 +1041,18 @@ function faceTexture(look, female, hairColor, skin) {
       context.fillStyle = hairColor;
     }
     if (withGoatee) {
-      // Perilla: del labio de abajo a la punta de la barbilla.
+      // Perilla: del labio de abajo (la boca está más arriba que antes) a la punta de la barbilla.
       context.beginPath();
-      context.moveTo(cx - 13, 180);
-      context.quadraticCurveTo(cx - 15, 206, cx, 214);
-      context.quadraticCurveTo(cx + 15, 206, cx + 13, 180);
-      context.quadraticCurveTo(cx, 186, cx - 13, 180);
+      context.moveTo(cx - 13, 166);
+      context.quadraticCurveTo(cx - 15, 198, cx, 209);
+      context.quadraticCurveTo(cx + 15, 198, cx + 13, 166);
+      context.quadraticCurveTo(cx, 172, cx - 13, 166);
       context.fill();
     }
     if (withMoustache) {
-      // Bigote encima de la boca, un poco caído por los lados.
+      // Bigote encima de la boca (que está más arriba que antes), un poco caído por los lados.
+      context.save();
+      context.translate(0, -13);
       context.beginPath();
       context.moveTo(cx, 162);
       context.quadraticCurveTo(cx - 12, 158, cx - 21, 165);
@@ -1060,12 +1062,13 @@ function faceTexture(look, female, hairColor, skin) {
       context.quadraticCurveTo(cx + 23, 171, cx + 21, 165);
       context.quadraticCurveTo(cx + 12, 158, cx, 162);
       context.fill();
+      context.restore();
     }
     if (beard === "short" || beard === "full") {
       // Un hueco de piel para los labios, para que se vea la boca dentro de la barba.
       context.fillStyle = skin;
       context.beginPath();
-      context.ellipse(cx, 175, 13, 6, 0, 0, Math.PI * 2);
+      context.ellipse(cx, 158, 13, 5.5, 0, 0, Math.PI * 2);
       context.fill();
     }
     // Las cejas van en su propia capa (browTexture), para moverlas con la expresión.
@@ -1250,9 +1253,10 @@ function faceTexture(look, female, hairColor, skin) {
     }
     // Boca: algo por debajo de la nariz, para que la nariz no la tape. Más grande y más arriba que antes
     // (en el modelo se quedaba en el borde de la barbilla y las bocas nuevas se cortaban).
+    // Más arriba y algo más pequeña que antes (casi tocaba la barbilla y los dientes eran enormes).
     context.save();
-    context.translate(cx, 163);
-    context.scale(1.25, 1.25);
+    context.translate(cx, 154);
+    context.scale(1.12, 1.12);
     context.translate(-cx, -171);
     const lip = "#9f3a3a";
     const inside = "#5b1f1f";
@@ -1265,12 +1269,12 @@ function faceTexture(look, female, hairColor, skin) {
       context.arc(cx, 164, 12, Math.PI * 0.2, Math.PI * 0.8);
       context.stroke();
     } else if (look.mouth === "grin" || look.mouth === "open") {
-      context.moveTo(cx - 16, 168);
-      context.quadraticCurveTo(cx, 192, cx + 16, 168);
+      context.moveTo(cx - 14, 168);
+      context.quadraticCurveTo(cx, 190, cx + 14, 168);
       context.closePath();
       context.fill();
       context.fillStyle = "#FFFFFF";
-      context.fillRect(cx - 11, 168, 22, 4);
+      context.fillRect(cx - 10, 168, 20, 4);
     } else if (look.mouth === "soft") {
       context.arc(cx, 168, 7, Math.PI * 0.25, Math.PI * 0.75);
       context.stroke();
@@ -1282,25 +1286,37 @@ function faceTexture(look, female, hairColor, skin) {
       context.arc(cx + 6.5, 167, 6.5, 0.15, Math.PI - 0.15);
       context.stroke();
     } else if (look.mouth === "lengua") {
-      // Sonrisa abierta con la lengua fuera.
-      context.moveTo(cx - 17, 167);
-      context.quadraticCurveTo(cx, 195, cx + 17, 167);
+      // Sonrisa abierta con la lengua rosa asomando dentro de la boca.
+      context.moveTo(cx - 15, 167);
+      context.quadraticCurveTo(cx, 192, cx + 15, 167);
       context.closePath();
       context.fillStyle = inside;
       context.fill();
+      context.save();
+      context.clip();
       context.fillStyle = "#f472a6";
       context.beginPath();
-      context.ellipse(cx, 183, 8.5, 9, 0, 0, Math.PI);
+      context.ellipse(cx, 183, 8, 9, 0, 0, Math.PI * 2);
       context.fill();
+      context.strokeStyle = "#be185d";
+      context.lineWidth = 1.4;
       context.beginPath();
-      context.moveTo(cx - 17, 167);
-      context.lineTo(cx + 17, 167);
+      context.moveTo(cx, 176);
+      context.lineTo(cx, 184);
+      context.stroke();
+      context.restore();
+      context.strokeStyle = lip;
+      context.beginPath();
+      context.moveTo(cx - 15, 167);
+      context.quadraticCurveTo(cx, 192, cx + 15, 167);
+      context.closePath();
       context.stroke();
     } else if (look.mouth === "asombro") {
       context.fillStyle = inside;
       context.beginPath();
-      context.ellipse(cx, 174, 7.5, 10, 0, 0, Math.PI * 2);
+      context.ellipse(cx, 175, 6.5, 8, 0, 0, Math.PI * 2);
       context.fill();
+      context.lineWidth = 2.6;
       context.stroke();
     } else if (look.mouth === "picara") {
       // Sonrisa torcida hacia un lado.
@@ -1316,40 +1332,43 @@ function faceTexture(look, female, hairColor, skin) {
       context.arc(cx, 183, 11, Math.PI * 1.2, Math.PI * 1.8);
       context.stroke();
     } else if (look.mouth === "colmillos") {
-      context.arc(cx, 164, 12, Math.PI * 0.2, Math.PI * 0.8);
-      context.stroke();
+      // Sonrisa con dos colmillos que cuelgan de ella (primero los colmillos, la sonrisa encima).
       context.fillStyle = "#FFFFFF";
       context.strokeStyle = "#7c2d2d";
-      context.lineWidth = 1.4;
+      context.lineWidth = 1.5;
       [-1, 1].forEach((side) => {
         context.beginPath();
-        context.moveTo(cx + side * 8 - 3, 172);
-        context.lineTo(cx + side * 8 + 3, 172);
-        context.lineTo(cx + side * 8, 182);
+        context.moveTo(cx + side * 8 - 3.5, 171);
+        context.lineTo(cx + side * 8 + 3.5, 171);
+        context.lineTo(cx + side * 8, 183);
         context.closePath();
         context.fill();
         context.stroke();
       });
-    } else if (look.mouth === "dientes") {
-      // Sonrisa grande enseñando los dientes.
+      context.strokeStyle = lip;
+      context.lineWidth = 3.5;
       context.beginPath();
-      context.moveTo(cx - 17, 166);
-      context.quadraticCurveTo(cx, 164, cx + 17, 166);
-      context.quadraticCurveTo(cx + 15, 183, cx, 184);
-      context.quadraticCurveTo(cx - 15, 183, cx - 17, 166);
+      context.moveTo(cx - 14, 166);
+      context.quadraticCurveTo(cx, 180, cx + 14, 166);
+      context.stroke();
+    } else if (look.mouth === "dientes") {
+      // Sonrisa enseñando los dientes de arriba: una sola fila, más pequeña y redondeada.
+      context.beginPath();
+      context.moveTo(cx - 13, 167);
+      context.quadraticCurveTo(cx, 172, cx + 13, 167);
+      context.quadraticCurveTo(cx + 11, 180, cx, 181);
+      context.quadraticCurveTo(cx - 11, 180, cx - 13, 167);
       context.closePath();
       context.fillStyle = "#FFFFFF";
       context.fill();
       context.strokeStyle = lip;
-      context.lineWidth = 3;
+      context.lineWidth = 2.6;
       context.stroke();
-      context.lineWidth = 1.4;
+      context.lineWidth = 1.2;
       context.beginPath();
-      context.moveTo(cx - 14, 175);
-      context.lineTo(cx + 14, 175);
-      [-6, 0, 6].forEach((dx) => {
-        context.moveTo(cx + dx, 166);
-        context.lineTo(cx + dx, 184);
+      [-7, 0, 7].forEach((dx) => {
+        context.moveTo(cx + dx, 170);
+        context.lineTo(cx + dx, 178);
       });
       context.stroke();
     } else {
