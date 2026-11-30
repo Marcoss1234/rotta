@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { greeting, publishCoins } from "@/app/coins.js";
-import { BarChart3, CalendarDays, Volume2, VolumeX, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
+import { BarChart3, CalendarDays, Megaphone, Volume2, VolumeX, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   answerAttendance,
@@ -9,11 +9,13 @@ import {
   createMatch,
   enterLiveMatch,
   deleteMatch,
+  dismissAnnouncement,
   getAttendance,
   getCoins,
   getPlayerProfile,
   getProfile,
   listLive,
+  listPendingAnnouncements,
   getSchedules,
   listMatches,
   listTeams,
@@ -21,6 +23,8 @@ import {
   saveSchedule,
   updateMatch,
 } from "@/app/api.js";
+import AnnouncementComposer from "@/app/components/AnnouncementComposer.jsx";
+import AnnouncementPopup from "@/app/components/AnnouncementPopup.jsx";
 import Avatar from "@/app/components/Avatar.jsx";
 import CoinBurst from "@/app/components/CoinBurst.jsx";
 import ConfirmDialog from "@/app/components/board/ConfirmDialog.jsx";
@@ -43,6 +47,7 @@ import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import VoiceDialog from "@/app/components/VoiceDialog.jsx";
+import useTyped from "@/app/useTyped.js";
 import { canSpeak, isVoiceOn, prepareVoice, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
 import { nextTip, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
@@ -1090,37 +1095,6 @@ const markSaid = () => {
   }
 };
 
-function useTyped(text, { instant, speed = 24, onStart, onDone, key = 0 }) {
-  const [count, setCount] = useState(instant ? text.length : 0);
-  const [run, setRun] = useState(0);
-  const handledRun = useRef(0);
-  const startRef = useRef(onStart);
-  startRef.current = onStart;
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-  useEffect(() => {
-    // Ya escrito: se enseña entero, salvo que se pida repetirlo (tocar el bocadillo).
-    if (instant && run === handledRun.current) {
-      setCount(text.length);
-      return undefined;
-    }
-    handledRun.current = run;
-    setCount(0);
-    startRef.current?.();
-    let shown = 0;
-    const timer = setInterval(() => {
-      shown += 1;
-      setCount(shown);
-      if (shown >= text.length) {
-        clearInterval(timer);
-        doneRef.current?.();
-      }
-    }, speed);
-    return () => clearInterval(timer);
-  }, [text, instant, run, speed, key]);
-  return [text.slice(0, count), () => setRun((value) => value + 1)];
-}
-
 // Tu personaje te recibe: te saluda con un gesto y te cuenta, en un bocadillo, el próximo entreno y partido.
 // Sin ficha de jugador (entrenadores, familias) o sin 3D, no sale.
 function PlayerHero({ user, numbers, ready, ...rest }) {
@@ -1129,7 +1103,7 @@ function PlayerHero({ user, numbers, ready, ...rest }) {
   return <PlayerHeroCard user={user} numbers={numbers} {...rest} />;
 }
 
-function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, matchMine, reaction }) {
+function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, matchMine, reaction, quiet = false }) {
   const calm = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const name = user.name.split(" ")[0];
   const lines = welcomeLines({ training, trainingMine, match, matchMine });
@@ -1175,7 +1149,8 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
     speed: spoken ? 16 : 24,
     key: spoken?.key ?? 0,
     // Mientras habla gesticula con los brazos y mueve la boca, pero no hace celebraciones: se mezclaban con la voz.
-    onStart: () => speak(text),
+    // Si hay un mensaje del entrenador abierto, habla él: la bienvenida no le pisa la voz.
+    onStart: () => !quiet && speak(text),
   });
   const { player, look, heightCm } = numbers;
   return (
@@ -1287,11 +1262,31 @@ export default function HomePage({ user, onAccessLost }) {
     publishCoins(coins);
   }, [coins]);
   const [askingHelp, setAskingHelp] = useState(false);
+  // Mensajes del entrenador al equipo: salen en una ventana con su personaje hasta que se cierran.
+  const [announcements, setAnnouncements] = useState([]);
+  const closedAnnouncements = useRef(new Set());
+  const [composing, setComposing] = useState(false);
+  usePolling(async () => {
+    try {
+      const pending = await listPendingAnnouncements();
+      setAnnouncements(pending.filter((item) => !closedAnnouncements.current.has(item.id)));
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) onAccessLost();
+    }
+  }, 60000);
+  const announcement = announcements[0] ?? null;
+  const closeAnnouncement = () => {
+    if (!announcement) return;
+    closedAnnouncements.current.add(announcement.id);
+    dismissAnnouncement(announcement.id).catch(() => {});
+    setAnnouncements((list) => list.filter((item) => item.id !== announcement.id));
+  };
   // Al cambiar de equipo por un partido recién guardado, se sigue en la pestaña de partidos.
   const isAdmin = user.role === "admin";
   // Los jugadores con permiso de editor también pueden crear y cambiar partidos.
   const canManage = isAdmin || user.role === "entrenador" || Boolean(user.match_editor);
   const canReview = isAdmin || user.role === "entrenador";
+  const canAnnounce = canReview;
 
   // Los coins son un extra del saludo: si fallan, el inicio se ve igual.
   const loadCoins = useCallback(() => {
@@ -1429,6 +1424,8 @@ export default function HomePage({ user, onAccessLost }) {
   // arriba del todo y empujaban el entreno hacia abajo). En escritorio, como siempre: la página entera.
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 md:block md:h-auto md:space-y-6">
+      {announcement && <AnnouncementPopup key={announcement.id} announcement={announcement} onClose={closeAnnouncement} />}
+      {composing && <AnnouncementComposer user={user} teams={teams} defaultTeamId={teamId} onClose={() => setComposing(false)} onAccessLost={onAccessLost} />}
       {askingHelp && (
         <ConfirmDialog
           message="Se enviará un mensaje al chat general diciendo que no sois suficientes para este entreno. Quien le dé a «Voy» vendrá a entrenar con vosotros ese día."
@@ -1468,7 +1465,18 @@ export default function HomePage({ user, onAccessLost }) {
           va y Partidos, en ese orden. Escritorio: «Esta semana» y «Tus números» en la columna de la derecha. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-6">
-          <PlayerHero user={user} numbers={numbers} ready={heroReady} crown={coins?.crown ?? null} training={training} trainingMine={attendance?.mine ?? null} match={nextMatch} matchMine={nextMatch?.mine ?? null} reaction={reaction} />
+          <PlayerHero user={user} numbers={numbers} ready={heroReady} quiet={Boolean(announcement)} crown={coins?.crown ?? null} training={training} trainingMine={attendance?.mine ?? null} match={nextMatch} matchMine={nextMatch?.mine ?? null} reaction={reaction} />
+          {canAnnounce && (
+            <button
+              type="button"
+              onClick={() => setComposing(true)}
+              data-testid="announce-button"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-club-soft px-5 text-sm font-bold text-club-ui transition-ui hover:bg-raised"
+            >
+              <Megaphone aria-hidden="true" className="h-5 w-5" />
+              Mensaje al equipo
+            </button>
+          )}
 
           <HomeSection id="next-title" title="Lo próximo" icon={Zap} action={phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}>
             <div className="stagger-in space-y-3">

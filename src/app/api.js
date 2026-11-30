@@ -99,6 +99,12 @@ export const answerAttendance = (teamId, date, status) =>
 export const getTrainingStars = (teamId) => request(`/attendance/stars?team_id=${encodeURIComponent(teamId)}`);
 export const saveTrainingStars = (teamId, date, userIds) =>
   request("/attendance/stars", { method: "PUT", body: { team_id: teamId, date, user_ids: userIds } });
+// Mensajes del entrenador al equipo.
+export const sendAnnouncement = (teamId, text) => request("/announcements", { method: "POST", body: { team_id: teamId, text } });
+export const listPendingAnnouncements = () => request("/announcements/pending");
+export const dismissAnnouncement = (id) => request(`/announcements/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
+export const listSentAnnouncements = () => request("/announcements");
+export const deleteAnnouncement = (id) => request(`/announcements/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const askForHelp = (teamId, date) => request("/attendance/help", { method: "POST", body: { team_id: teamId, date } });
 export const joinHelp = (id) => request(`/attendance/help/${encodeURIComponent(id)}/join`, { method: "POST" });
 export const leaveHelp = (id) => request(`/attendance/help/${encodeURIComponent(id)}/join`, { method: "DELETE" });

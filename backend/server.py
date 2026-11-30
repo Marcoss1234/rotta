@@ -15,6 +15,7 @@ from backup import router as backup_router
 from boards import lineups_router as board_lineups_router, router as boards_router
 from characters import router as characters_router
 from coins import router as coins_router
+from announcements import router as announcements_router
 from help_requests import router as help_router
 from live import router as live_router
 from shop import router as shop_router
@@ -115,6 +116,7 @@ app.include_router(password_auth_router)
 app.include_router(players_router)
 app.include_router(privacy_router)
 app.include_router(attendance_router)
+app.include_router(announcements_router)
 app.include_router(chat_router)
 app.include_router(club_settings_router)
 app.include_router(matches_router)
