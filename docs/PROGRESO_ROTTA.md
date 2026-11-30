@@ -216,3 +216,44 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
      estela y efecto del balón (ya existe) bien sincronizados con el contacto.
 - Fases: F1 contacto limpio (balón llega a la mano 3D sin arrastre, curva continua); F2 saltos espectaculares bien
   hechos (despegue, suspensión y caída); F3 estilo y pegada; F4 comprobar con jugadas a 0,5x y 1x en el móvil.
+
+## Siguiente tarea (3): personaje nuevo de verdad, hecho por código (opción A, elegida por Marcos el 30-11-2026)
+- Marcos: «sigo pensando que parecen mucha IA nuestros personajes» → «quiero la opción A, mejorar nuestro personaje,
+  pero de verdad». Descartado usar su modelo de Mixamo como cuerpo (opción B). Las animaciones de Mixamo se podrán
+  pasar a nuestras posturas más adelante (herramienta parecida a `tools/captura-gestos`).
+- Por qué parece «de IA» (causa, no detalle): está hecho de piezas sueltas: cabeza = bola con la cara pintada; brazos y
+  piernas = tubos con bolas en las articulaciones; manos = palma + pulgar. Con retoques no deja de parecer de plantilla.
+- Reglas: sigue siendo de código (sin archivos de modelo de terceros); no se rompe nada de la tienda ni de lo comprado
+  (piel, peinados, barba, gafas, coronas, rodilleras, muñequeras, cintas, zapatillas, camisetas especiales, efectos);
+  las posturas del editor (`gestures.json`, `gesture-times.json`) y el `Literal` de `backend/characters.py` se
+  respetan; fluido en un móvil con 12 jugadores. Estilo: cómic/anime de deportes, espectacular (no realista).
+
+### Diseño técnico propuesto
+1. **Cuerpo de una sola pieza que se dobla** (`SkinnedMesh`): esqueleto de verdad (cadera, columna, pecho, cuello,
+   cabeza, hombros, brazos, antebrazos, manos con dedos, muslos, piernas, pies). La forma se genera con código a partir
+   de cápsulas fundidas con unión suave (campo de distancias + `MarchingCubes`/superficie), una vez por complexión
+   (chico/chica) y compartida por todos los jugadores; peso y músculo con «morph targets»; estatura con la escala de
+   huesos. Pesos de la piel calculados por distancia a cada hueso.
+2. **Cabeza modelada**: cráneo, mandíbula, pómulos, nariz y orejas fundidos (no una bola); ojos como piezas propias que
+   giran para mirar (no una textura que se desplaza), párpados que parpadean, cejas y boca con expresiones.
+3. **Manos con dedos** y posturas de mano por gesto: colocación (cuenco), recepción (manos juntas), remate (mano
+   abierta firme), bloqueo (dedos abiertos), reposo (relajada) y puño en celebraciones.
+4. **Ropa**: camiseta, pantalón, medias y rodilleras como capas del mismo cuerpo (copias ligeramente hinchadas de su
+   zona), con UV para pintar dorsal, escudo y camisetas especiales de la tienda.
+5. **Movimiento**: las posturas actuales (`posePoints`) mueven los huesos, reutilizando la lógica de
+   `tools/editor-gestos/realPlayer.js` (ya orienta huesos hacia esos puntos). Todo lo hecho en animaciones (fundido,
+   pies sin patinar, espera viva) sigue valiendo.
+6. **Tienda**: cada objeto se engancha a su hueso (cabeza: pelo, corona, gafas, cinta; rodillas; muñecas; pies).
+7. **Rendimiento esperado**: de ~55 piezas por jugador a ~8-10 (cuerpo + ropa + pelo + accesorios); a medir.
+
+### Fases (cada una con capturas antes/después y visto bueno de Marcos antes de seguir)
+- **F0 · Prototipo aparte** (página de prueba o herramienta, sin tocar la app): cuerpo de una pieza + cabeza modelada,
+  movido por las posturas actuales, al lado del muñeco actual. Medir piezas, triángulos y FPS con 12. Punto de decisión.
+- F1 · Cara: ojos, párpados, cejas y boca con expresiones.
+- F2 · Manos con dedos y sus posturas por gesto.
+- F3 · Ropa y equipaciones (casa, líbero, rival, entrenador) y camisetas especiales.
+- F4 · Objetos de la tienda enganchados a los huesos; comprobar uno a uno lo que se vende.
+- F5 · Cambiarlo en la app (pizarra, Perfil, tienda, editor de personaje), medir en el móvil y publicar.
+
+### Para empezar (sesión nueva, recomendado para no arrastrar contexto)
+«Proyecto ROTTA. Lee CLAUDE.md y docs/PROGRESO_ROTTA.md (tarea 3) y empieza la F0 del personaje nuevo.»
