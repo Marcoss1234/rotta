@@ -102,3 +102,5 @@ expresión y compartir geometrías y materiales entre jugadores (medir las llama
 ### Próximo paso exacto
 Que Marcos pruebe la pizarra en su móvil (fluidez con y sin ✨, carrera y espera). Pendiente de la fase 2: ribetes y
 medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de equipo (`netHeight`).
+- Publicado en `main` el 30-11-2026 (0866acc), a petición de Marcos, para probarlo en su móvil. GitHub registró el
+  despliegue automático; no pude ver en Vercel si terminó bien.
