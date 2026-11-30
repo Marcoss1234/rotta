@@ -109,7 +109,7 @@ escudo y colores) y tiene identidad visual propia.
   tres identidades y móvil/tableta/escritorio. Pantallas: Inicio, Plantilla, Pizarra y su editor, Ranking, Notas,
   Eventos, Partidos jugados, Directo e informe, Premios, Tienda, Chat, Perfil (4 pestañas), Entrada y estados,
   Usuarios y Solicitudes, Laboratorio de temas. Es calidad interna: no bloquea nada.
-- [ ] **Tests del servidor pendientes.** En la última sesión no se pudieron ejecutar: `pip install -r
+- [x] **Tests del servidor (A9), resuelto el 30-11-2026:** con un venv y setuptools al día se instala todo y pasan 643. Comando en `CLAUDE.md`. Texto anterior: **Tests del servidor pendientes.** En la última sesión no se pudieron ejecutar: `pip install -r
   requirements.txt` falla al compilar `http-ece` (dependencia de las notificaciones) y sin eso `pytest` no arranca
   (30 errores de importación, `fastapi` no instalado). Último resultado bueno conocido: 643 pasan. Hay que dejar un
   entorno donde `cd backend && python -m pytest -q` corra, y volver a pasarlos, antes de tocar el servidor o abrir.

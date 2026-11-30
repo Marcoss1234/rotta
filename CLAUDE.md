@@ -36,8 +36,8 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
-El plan de trabajo está en `docs/roadmap.md` (referencia principal). Alta de clubs: por ahora con `tools/crear-club.py` y `tools/estructura-club.py`; la pantalla queda en el roadmap.
+El plan de trabajo está en `docs/roadmap.md` (referencia principal, aprobado el 30-11-2026). Alta de clubs: por ahora con `tools/crear-club.py` y `tools/estructura-club.py`; la pantalla queda en el roadmap.
 
 ## Probar
-- Tests: `cd backend && python -m pytest -q` (616 pasan). Web: `npm run build`.
+- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (643 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
 - Coste: MongoDB Atlas gratis aguanta unos 15-18 clubs (límite de colecciones) y 512 MB; las fotos del chat son lo que más ocupa.
