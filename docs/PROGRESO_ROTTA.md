@@ -199,3 +199,20 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 - **F4 · Comprobación.** Jugadas de prueba (recepción-colocación-remate, saque en suspensión, bloqueo, balón desde
   lejos) a 0,5x y 1x, con capturas y medidas; y que en el móvil siga fluido (todo se calcula una vez por jugada).
 - Ojo: `ballStateAt` lo usa también la pizarra 2D y el 3D sin WebGL; habrá que mantenerlos coherentes.
+
+### Corrección de Marcos (30-11-2026): espectacular, no realista
+- «No me preocupa que salte mucho o que se quede suspendido, eso mola. Me preocupa que no estén chulas y queden mal
+  hechas. Quiero que estén guapas visualmente, no que sean realistas.»
+- Estilo: anime de vóley. Se MANTIENEN los saltos altos y el tiempo suspendido en el aire (`hang`). No se pasa a física
+  real ni a alturas de club. Lo que hay que quitar es lo que se ve «mal hecho»:
+  1. El balón arrastrado a la mano (`state.strikes`): el balón debe seguir una curva limpia y llegar él solo a la mano
+     del personaje 3D (contacto calculado con la mano 3D y el salto de verdad, no con el muñeco 2D).
+  2. Balón que acelera, frena o se para raro en el aire: curva suave y continua entre toques (puede ser «de dibujo»,
+     no hace falta gravedad real), sin parones ni desfases de 140 ms.
+  3. Saltos que arrancan o aterrizan de golpe: el `hang` se queda, pero con despegue explosivo (preparación marcada) y
+     caída con amortiguación visible; bloqueo, remate y saque con carácter propio.
+  4. Pies que flotan o resbalan al apoyar, posturas que se cruzan raras en las transiciones.
+  5. Añadir «pegada» de estilo: anticipación más marcada, pausa breve en el golpe (impacto), brazo que se arquea,
+     estela y efecto del balón (ya existe) bien sincronizados con el contacto.
+- Fases: F1 contacto limpio (balón llega a la mano 3D sin arrastre, curva continua); F2 saltos espectaculares bien
+  hechos (despegue, suspensión y caída); F3 estilo y pegada; F4 comprobar con jugadas a 0,5x y 1x en el móvil.
