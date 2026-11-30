@@ -2,10 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Sparkles, Volume2, VolumeX } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
@@ -37,7 +33,7 @@ export const CAMERAS = [
 
 // En pantallas en vertical (móvil) se ve poco de ancho: la cámara sube y el ángulo se abre algo.
 const HINT_KEY = "tnt-pizarra-3d-aviso";
-// Calidad baja elegida a mano en este móvil u ordenador (sin brillo en los efectos ni sombras finas).
+// Calidad baja elegida a mano en este móvil u ordenador (sin trazo de tinta, menos resolución y sombras menos finas).
 const LOW_KEY = "rotta-3d-calidad-baja";
 const readLow = () => {
   try {
@@ -280,7 +276,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     // Calidad que se ajusta sola: empieza con la del dispositivo (sin pasar de unos 2,5 millones de
     // píxeles) y, si el 3D va lento, la baja hasta que vaya fluido.
-    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0, bloom: true, bloomFrames: 0, low: readLow() };
+    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0, low: readLow() };
     const MAX_PIXELS = 2_500_000;
     const fitRatio = () => {
       const area = Math.max(1, mount.clientWidth * mount.clientHeight);
@@ -342,26 +338,6 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     // Solo en el ordenador (npm run dev), para revisar la escena desde la consola.
     if (import.meta.env.DEV) window.__visor3d = state;
 
-    // Posprocesado: brillo (bloom) solo mientras hay efectos en pantalla; el resto del tiempo se pinta directo,
-    // con el antialiasing del propio navegador. El dibujo intermedio lleva su propio antialiasing (4 muestras),
-    // así no hace falta FXAA. Si el móvil va lento, el brillo se apaga solo (adaptQuality).
-    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    composer.addPass(new RenderPass(scene, view));
-    // Umbral alto: sin efectos, lo más claro de la escena (líneas, camisetas blancas) llega a 1,4 (medido);
-    // así solo brillan los efectos que suman luz, que se avivan justo antes de pintar (boostEffects).
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.4, 1.7);
-    const EFFECT_BOOST = 3;
-    const boostEffects = (factor) => {
-      state.effects.forEach((effect) =>
-        effect.object.traverse((child) => {
-          const material = child.material;
-          if (material?.color && material.blending === THREE.AdditiveBlending) material.color.multiplyScalar(factor);
-        }),
-      );
-    };
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-    state.composer = composer;
     state.quality = quality;
     // Sombra de contacto bajo los pies: una textura y una geometría para todos.
     const contactTexture = contactShadowTexture();
@@ -1190,9 +1166,6 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       const height = mount.clientHeight;
       renderer.setPixelRatio(fitRatio());
       renderer.setSize(width, height);
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(width, height);
-      bloom.resolution.set(width / 2, height / 2);
       view.aspect = width / Math.max(1, height);
       view.fov = fovFor(view.aspect);
       view.updateProjectionMatrix();
@@ -1618,15 +1591,8 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       quality.last = now;
       if (quality.frames < 40) return;
       const average = quality.spent / quality.frames;
-      const usedBloom = quality.bloomFrames > quality.frames / 2;
       quality.frames = 0;
       quality.spent = 0;
-      quality.bloomFrames = 0;
-      if (average > 22 && usedBloom) {
-        // Lo primero que se quita si va lento: el brillo de los efectos.
-        quality.bloom = false;
-        return;
-      }
       if (average > 22 && quality.ratio > 0.6) {
         quality.ratio = Math.max(0.6, quality.ratio - 0.25);
         if (quality.ratio <= 1 && sun.castShadow) setShadowSize(1024);
@@ -1670,19 +1636,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         view.position.add(jolt);
         state.shake *= 0.86;
       }
-      // Con efectos en pantalla (y calidad alta), se pinta con brillo.
-      // El primer fotograma se pinta también con brillo, para que el móvil prepare ya sus sombreadores
-      // y no se trabe la primera vez que salta un efecto.
-      const warmUp = !state.warmed && !quality.low;
-      state.warmed = true;
-      if (warmUp || (quality.bloom && !quality.low && state.effects.length > 0)) {
-        boostEffects(EFFECT_BOOST);
-        composer.render(frameDt);
-        boostEffects(1 / EFFECT_BOOST);
-        quality.bloomFrames += 1;
-      } else {
-        renderer.render(scene, view);
-      }
+      renderer.render(scene, view);
       // Si la pestaña estaba oculta, el primer fotograma no cuenta.
       if (document.hidden) quality.last = 0;
       else adaptQuality(now);
@@ -1710,8 +1664,6 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         });
       });
       environment.dispose();
-      composer.dispose();
-      bloom.dispose();
       contactGeometry.dispose();
       renderer.dispose();
       mount.removeChild(renderer.domElement);

@@ -104,3 +104,4 @@ Que Marcos pruebe la pizarra en su móvil (fluidez con y sin ✨, carrera y espe
 medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de equipo (`netHeight`).
 - Publicado en `main` el 30-11-2026 (0866acc), a petición de Marcos, para probarlo en su móvil. GitHub registró el
   despliegue automático; no pude ver en Vercel si terminó bien.
+- Quitado el brillo (bloom) de los efectos el 30-11-2026: a Marcos no le gustaba («se ve raro»).
