@@ -108,3 +108,8 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 - Pabellón real (30-11-2026, pedido por Marcos: «mejora el fondo y las gradas, sin espacio entre gradas y cancha»):
   `arena3D.js`. Medido aquí: 964 → 975 llamadas de dibujo (las gradas antiguas eran 20 piezas; ahora todo va
   instanciado), 576k → 720k triángulos por el público. Publicado en `main`.
+
+## Cierre del 30-11-2026
+- Resumen del día para Marcos en `docs/novedades.md`. Todo publicado en `main`; la rama de la sesión está igual.
+- Para seguir mañana: «Proyecto ROTTA. Lee CLAUDE.md, docs/progreso.md y docs/novedades.md. Seguimos mejorando la
+  cancha 3D (pabellón y personajes) según lo que Marcos haya visto en su móvil».
