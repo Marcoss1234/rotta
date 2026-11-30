@@ -1027,10 +1027,10 @@ function useMyNumbers(user) {
     let cancelled = false;
     getProfile()
       .then(async (profile) => {
-        if (!profile.player) return;
-        const card = await getPlayerProfile(profile.player.id).catch(() => null);
-        const look = normalizeLook(profile.character) ?? lookFromSeed(profile.player.id, isFemaleTeam(profile.user.team_id));
-        if (!cancelled) setNumbers({ stats: profile.stats, ranking: card?.ranking ?? null, player: profile.player, look, heightCm: profile.height_cm ?? null });
+        // Sin ficha de jugador (entrenadores, administradores) también hay personaje, pero no números.
+        const card = profile.player ? await getPlayerProfile(profile.player.id).catch(() => null) : null;
+        const look = normalizeLook(profile.character) ?? lookFromSeed(profile.player?.id ?? profile.user.id, isFemaleTeam(profile.user.team_id));
+        if (!cancelled) setNumbers({ stats: profile.stats, ranking: card?.ranking ?? null, player: profile.player ?? null, look, heightCm: profile.height_cm ?? null });
       })
       .catch(() => {});
     return () => {
@@ -1041,7 +1041,7 @@ function useMyNumbers(user) {
 }
 
 function MyNumbers({ numbers }) {
-  if (!numbers) return null;
+  if (!numbers?.player) return null;
   const { stats, ranking } = numbers;
   const answered = stats.going + stats.not_going;
   const attendance = answered ? Math.round((stats.going / answered) * 100) : null;
@@ -1119,7 +1119,7 @@ function useTyped(text, { instant, speed = 24, onStart, key = 0 }) {
 // Sin ficha de jugador (entrenadores, familias) o sin 3D, no sale.
 function PlayerHero({ user, numbers, ready, ...rest }) {
   const with3D = useMemo(canDraw3D, []);
-  if (!numbers?.player || !with3D || !ready) return null;
+  if (!numbers || !with3D || !ready) return null;
   return <PlayerHeroCard user={user} numbers={numbers} {...rest} />;
 }
 
@@ -1148,7 +1148,7 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
       {/* Foco del club detrás del personaje y el dorsal enorme: es lo que da carácter a la tarjeta. */}
       <span aria-hidden="true" className="pointer-events-none absolute -right-10 top-1/2 -z-10 h-64 w-64 -translate-y-1/2 rounded-full bg-club/30 blur-3xl" />
       <span aria-hidden="true" className="pointer-events-none absolute -right-2 -top-3 -z-10 select-none font-display text-[9rem] font-extrabold leading-none text-ink/[0.07]">
-        {player.number}
+        {player?.number}
       </span>
       <div className="grid grid-cols-[1fr_9rem] items-center md:grid-cols-[1fr_14rem]">
         <div className="min-w-0 p-3 pr-4 md:p-5 md:pr-6">
@@ -1187,7 +1187,7 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
         </div>
         <div className="relative h-48 md:h-56">
           <Suspense fallback={null}>
-            <AvatarStage look={look} name={name} number={player.number} position={player.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" />
+            <AvatarStage look={look} name={name} number={player?.number} position={player?.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" />
           </Suspense>
           {!touring && (
             <button
@@ -1469,7 +1469,7 @@ export default function HomePage({ user, onAccessLost }) {
             <WeekStrip sessions={sessions} matches={matches} onOpenMatches={openMatches} />
           </HomeSection>
 
-          {numbers && (
+          {numbers?.player && (
             <HomeSection id="numbers-title" title="Tus números" icon={BarChart3} className="lg:hidden">
               <MyNumbers numbers={numbers} />
             </HomeSection>
@@ -1520,7 +1520,7 @@ export default function HomePage({ user, onAccessLost }) {
           <HomeSection id="week-title-side" title="Esta semana" icon={CalendarDays}>
             <WeekStrip sessions={sessions} matches={matches} onOpenMatches={openMatches} />
           </HomeSection>
-          {numbers && (
+          {numbers?.player && (
             <HomeSection id="numbers-title-side" title="Tus números" icon={BarChart3}>
               <MyNumbers numbers={numbers} />
             </HomeSection>
