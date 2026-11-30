@@ -34,7 +34,14 @@ Tarea cerrada. Después (30-11-2026) se hicieron: D28/D29 (premios y escala), re
 A4 (enlace; QR pendiente de autorizar la librería `qrcode`) y A6.
 
 ## Siguiente tarea: rediseñar un poco Inicio (pedido por Marcos el 30-11-2026)
-- Estado: pendiente de que Marcos diga qué quiere cambiar.
+- Marcos: «la información está mal organizada y nada separada; necesito un diseño llamativo». Aprobó este orden:
+  avisos, Lo próximo, Esta semana, Tus números, Quién va (y Partidos al final).
+- Hecho (30-11-2026, solo en la rama, NO en `main`): sin pestañas Entrenos/Partidos; secciones con título
+  (`HomeSection`); «Lo próximo» = tarjeta del entreno sin la pista (`showGoing={false}`) + próximo partido; «Esta
+  semana» = `WeekStrip` (7 días, entreno y partido, hoy con el color del club); «Tus números»; «Quién va al entreno»
+  (pista + lista + destacados); «Partidos» (la lista de siempre, con su título de sección). En escritorio, «Esta
+  semana» y «Tus números» a la derecha. `?pestana=partidos` baja hasta Partidos.
+- Próximo paso: que Marcos vea las capturas; si da el visto bueno, publicar en `main`.
 - Inicio es `src/app/pages/HomePage.jsx` (cabecera con saludo y coins, equipo + Entrenos/Partidos en una fila en el
   móvil, tarjeta del próximo entreno con hora grande, Voy/No voy y la pista de quién va, aviso de solicitudes, partido
   en directo, «tus números» y próximo partido en la columna derecha en escritorio).

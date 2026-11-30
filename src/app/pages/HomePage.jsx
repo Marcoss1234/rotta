@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { greeting, publishCoins } from "@/app/coins.js";
-import { Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, X, Zap } from "lucide-react";
+import { BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   answerAttendance,
@@ -36,9 +36,9 @@ import ScheduleDialog from "@/app/components/ScheduleDialog.jsx";
 import { GroupPicker } from "@/app/components/RankingVisuals.jsx";
 import { localToday, matchDayLabel, matchKindLabel, placeInfo } from "@/app/matches.js";
 import { nextTraining, trainingAfter } from "@/app/nextTraining.js";
-import { TEAM_SCHEDULES, defaultTeamId, isBeachTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
+import { TEAM_SCHEDULES, WEEKDAY_NAMES, WEEKDAY_SHORT, defaultTeamId, isBeachTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
 import { TRAINING_VENUE_ADDRESS, TRAINING_VENUE_URL } from "../../../data/groups.js";
-import { Button, EmptyState, Notice, Stage, StatTile, TabPanel, Tabs, TeamSelect } from "@/app/ui/index.js";
+import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/ui/index.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 
@@ -505,6 +505,7 @@ function TrainingCard({
   onEditSchedule,
   coinBurst = null,
   onAskHelp,
+  showGoing = true,
 }) {
   if (!training) return null;
   const helpButton = <HelpButton attendance={attendance} onAsk={onAskHelp} />;
@@ -554,17 +555,19 @@ function TrainingCard({
         </span>
         {editButton}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-8">
+      <div className={`grid gap-5 ${showGoing ? "xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-8" : ""}`}>
         <div className="xl:col-start-1">{when}</div>
         {attendance?.can_respond && (
           <div className="xl:col-start-1">
             <AnswerButtons question={trainingQuestion(training)} mine={attendance.mine} busy={answerBusy} error={answerError} onAnswer={onAnswer} burst={coinBurst} hint={attendance.mine === "going" ? "Vas: +10 coins conseguidos" : attendance.mine === "not_going" ? "Contestado: no pierdes coins" : "Voy: +10 coins · Si no contestas: −10 coins"} />
           </div>
         )}
-        <div className="space-y-3 xl:col-start-2 xl:row-span-4 xl:row-start-1">
-          <GoingCourt teamId={teamId} people={attendance?.going ?? []} currentUserId={currentUserId} />
-          {attendance && <WhoIsGoing lists={attendance} currentUserId={currentUserId} />}
-        </div>
+        {showGoing && (
+          <div className="space-y-3 xl:col-start-2 xl:row-span-4 xl:row-start-1">
+            <GoingCourt teamId={teamId} people={attendance?.going ?? []} currentUserId={currentUserId} />
+            {attendance && <WhoIsGoing lists={attendance} currentUserId={currentUserId} />}
+          </div>
+        )}
         {attendance?.can_respond && following && followingAttendance?.can_respond && (
           <div className="xl:col-start-1">
             <FollowingTraining
@@ -771,15 +774,17 @@ function MatchesSection({ teamId, teams, user, canManage, onAccessLost, onChange
   }
 
   return (
-    <section aria-labelledby="matches-title" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="matches-title" className="font-title text-2xl text-ink">Próximos</h2>
-        {canManage && (
-          <Button variant="secondary" size="sm" icon={Plus} onClick={() => setEditing({ match: null })}>
-            Añadir partido
-          </Button>
-        )}
-      </div>
+    // Una sección más de Inicio, con su título como las demás (y «Añadir partido» a su lado).
+    <HomeSection
+      id="matches-title"
+      title="Partidos"
+      icon={Trophy}
+      action={canManage && (
+        <Button variant="secondary" size="sm" icon={Plus} onClick={() => setEditing({ match: null })}>
+          Añadir partido
+        </Button>
+      )}
+    >
       {error && <Notice tone="error" inline>{error}</Notice>}
       {matches.length === 0 ? (
         <EmptyState>No hay partidos programados para este equipo.</EmptyState>
@@ -816,7 +821,7 @@ function MatchesSection({ teamId, teams, user, canManage, onAccessLost, onChange
           onClose={() => setEditing(null)}
         />
       )}
-    </section>
+    </HomeSection>
   );
 }
 
@@ -920,12 +925,66 @@ const matchStart = (match) => {
   return new Date(year, month - 1, day, hour, minute).getTime();
 };
 
-// Qué pestaña abrir: la de partidos si hay uno antes del próximo entrenamiento (o en juego).
-function firstTab(training, matches, now = Date.now()) {
-  const match = (matches ?? []).find((item) => matchStart(item) > now - MATCH_LENGTH_MS);
-  if (!match) return "training";
-  if (!training?.known) return "matches";
-  return matchStart(match) - now < training.startsAt ? "matches" : "training";
+// Inicio por secciones (rediseño 30-11-2026): cada bloque con su título, para que se vea separado y en orden.
+function HomeSection({ id, title, icon: Icon, action = null, children, className = "" }) {
+  return (
+    <section aria-labelledby={id} className={`space-y-3 ${className}`}>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2 id={id} className="flex items-center gap-2 font-title text-lg leading-tight text-ink">
+          {Icon && (
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-club-soft text-club-ui">
+              <Icon aria-hidden="true" className="h-4 w-4" />
+            </span>
+          )}
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const isoOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+// Los próximos 7 días de un vistazo: qué días hay entreno y cuáles partido. Hoy, resaltado con el color del club.
+function WeekStrip({ sessions, matches, onOpenMatches }) {
+  const today = new Date();
+  const days = Array.from({ length: 7 }, (_, offset) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+    const weekday = (date.getDay() + 6) % 7;
+    const iso = isoOf(date);
+    const session = (sessions ?? []).find((item) => item.days.includes(weekday));
+    const match = (matches ?? []).find((item) => item.date === iso);
+    return { iso, weekday, number: date.getDate(), session, match, today: offset === 0 };
+  });
+  return (
+    <ol className="grid grid-cols-7 gap-1.5" aria-label="Los próximos 7 días">
+      {days.map((day) => {
+        const label = `${WEEKDAY_NAMES[day.weekday]} ${day.number}${day.session ? `: entreno${day.session.start ? ` a las ${day.session.start}` : ""}` : ""}${day.match ? `; partido contra ${day.match.opponent} a las ${day.match.time}` : ""}${!day.session && !day.match ? ": libre" : ""}`;
+        const body = (
+          <>
+            <span className={`text-xs font-bold ${day.today ? "text-on-club" : "text-ink-muted"}`}>{WEEKDAY_SHORT[day.weekday]}</span>
+            <span className={`font-score text-xl leading-none ${day.today ? "text-on-club" : "text-ink"}`}>{day.number}</span>
+            <span className="flex h-4 items-center gap-0.5">
+              {day.session && <Dumbbell aria-hidden="true" className={`h-3.5 w-3.5 ${day.today ? "text-on-club" : "text-club-ui"}`} />}
+              {day.match && <Trophy aria-hidden="true" className="h-3.5 w-3.5 text-gold" />}
+            </span>
+          </>
+        );
+        const box = `flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-inner ring-1 ring-inset transition-ui ${day.today ? "bg-club ring-club" : day.session || day.match ? "bg-raised ring-line" : "ring-line/50 opacity-60"}`;
+        return (
+          <li key={day.iso}>
+            {day.match ? (
+              <button type="button" onClick={onOpenMatches} aria-label={label} className={`${box} w-full hover:ring-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text`}>{body}</button>
+            ) : (
+              <div role="img" aria-label={label} className={box}>{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 // Cabecera de Inicio: el saludo con tu nombre y tus coins. Sin la tarjeta de color: el protagonista es el escenario.
@@ -1034,7 +1093,6 @@ export default function HomePage({ user, onAccessLost }) {
   const [answerBusy, setAnswerBusy] = useState(false);
   const [answerError, setAnswerError] = useState("");
   const [matches, setMatches] = useState(null);
-  const [tab, setTab] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [coins, setCoins] = useState(null);
   // Al entrar, el saldo cuenta desde 0; luego, desde el que había.
@@ -1046,7 +1104,6 @@ export default function HomePage({ user, onAccessLost }) {
   }, [coins]);
   const [askingHelp, setAskingHelp] = useState(false);
   // Al cambiar de equipo por un partido recién guardado, se sigue en la pestaña de partidos.
-  const stayOnMatches = useRef(false);
   const isAdmin = user.role === "admin";
   // Los jugadores con permiso de editor también pueden crear y cambiar partidos.
   const canManage = isAdmin || user.role === "entrenador" || Boolean(user.match_editor);
@@ -1070,8 +1127,6 @@ export default function HomePage({ user, onAccessLost }) {
   useEffect(() => {
     let cancelled = false;
     setMatches(null);
-    setTab(stayOnMatches.current || searchParams.get("pestana") === "partidos" ? "matches" : null);
-    stayOnMatches.current = false;
     setAnswerError("");
     // Solo sirve para elegir la pestaña inicial: la de partidos carga su propia lista.
     listMatches(teamId)
@@ -1086,18 +1141,19 @@ export default function HomePage({ user, onAccessLost }) {
     };
   }, [teamId]);
 
-  const shownTab = tab ?? (matches === null ? null : firstTab(training, matches));
-  const tabsId = useId();
+  // Los partidos ya no van en una pestaña: es una sección más abajo. «Ver partidos» (y ?pestana=partidos) baja hasta ella.
+  const matchesRef = useRef(null);
+  const openMatches = () => matchesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const wantsMatches = searchParams.get("pestana") === "partidos";
+  useEffect(() => {
+    if (wantsMatches && matches !== null) matchesRef.current?.scrollIntoView({ block: "start" });
+  }, [wantsMatches, matches]);
   const phone = useMediaQuery("(max-width: 767px)");
   const numbers = useMyNumbers(user);
   // El próximo partido que aún no ha terminado (para enseñarlo al lado del entreno).
   const nextMatch = (matches ?? []).find((item) => matchStart(item) > Date.now() - MATCH_LENGTH_MS) ?? null;
   // La columna de resumen solo existe si tiene algo: tus números (si tienes ficha) o el próximo partido.
-  const showPeek = shownTab === "training" && Boolean(nextMatch);
-  const hasAside = Boolean(numbers) || showPeek;
-  const matchToday = (matches ?? []).some((item) => matchDayLabel(item.date) === "Hoy");
-  // Aunque se abra en Entrenamientos, la pestaña dice cuántos partidos hay por delante.
-  const matchBadge = matchToday ? "Hoy" : matches?.length ? String(matches.length) : null;
+  const sessions = schedules?.[teamId]?.sessions ?? [];
 
   // Contestar al entreno de después, o a los dos a la vez («Voy a los dos»).
   const answerDays = async (answers) => {
@@ -1203,45 +1259,70 @@ export default function HomePage({ user, onAccessLost }) {
 
       <LiveNow />
 
-      {/* Escritorio: la agenda a la izquierda y tus números y el próximo partido a la derecha. En el móvil, uno debajo
-          de otro (primero la agenda, que es lo que se viene a mirar). */}
-      <div className={`grid gap-6 lg:items-start ${hasAside ? "lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]" : ""}`}>
-      <section aria-label="Agenda del equipo" className="min-w-0 space-y-4">
-        <div className="sticky top-0 z-10 flex items-center gap-2 bg-void shadow-[0_0_0_6px_rgb(var(--c-void))] md:static md:shadow-none">
-          {phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}
-          <Tabs
-            id={tabsId}
-            label="Qué quieres ver"
-            className="min-w-0 flex-1"
-            value={shownTab}
-            onChange={setTab}
-            items={[
-              { id: "training", label: phone ? "Entrenos" : "Entrenamientos", icon: phone ? undefined : Dumbbell },
-              { id: "matches", label: "Partidos", icon: phone ? undefined : Trophy, count: matchBadge },
-            ]}
-          />
-        </div>
+      {/* Por secciones, cada una con su título (rediseño 30-11-2026). Móvil: Lo próximo, Esta semana, Tus números, Quién
+          va y Partidos, en ese orden. Escritorio: «Esta semana» y «Tus números» en la columna de la derecha. */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-6">
+          <HomeSection id="next-title" title="Lo próximo" icon={Zap} action={phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}>
+            <div className="stagger-in space-y-3">
+              {!training && <p role="status" className="text-ink-muted">Cargando…</p>}
+              <TrainingCard
+                teamId={teamId}
+                training={training}
+                attendance={attendance}
+                currentUserId={user.id}
+                answerBusy={answerBusy}
+                answerError={answerError}
+                onAnswer={answerTraining}
+                following={following}
+                followingAttendance={followingAttendance}
+                onAnswerFollowing={answerFollowing}
+                onAnswerBoth={answerBoth}
+                coinBurst={coinBurst}
+                onAskHelp={() => setAskingHelp(true)}
+                onEditSchedule={schedules?.[teamId]?.can_edit ? () => setEditingSchedule(true) : null}
+                showGoing={false}
+              />
+              {nextMatch && <NextMatchPeek match={nextMatch} onOpen={openMatches} />}
+            </div>
+          </HomeSection>
 
-        {shownTab === null && <p role="status" className="px-2 text-ink-muted">Cargando…</p>}
+          <HomeSection id="week-title" title="Esta semana" icon={CalendarDays} className="lg:hidden">
+            <WeekStrip sessions={sessions} matches={matches} onOpenMatches={openMatches} />
+          </HomeSection>
 
-        <TabPanel tabsId={tabsId} tab="training" value={shownTab} className="stagger-in space-y-4">
-          <TrainingCard
-            teamId={teamId}
-            training={training}
-            attendance={attendance}
-            currentUserId={user.id}
-            answerBusy={answerBusy}
-            answerError={answerError}
-            onAnswer={answerTraining}
-            following={following}
-            followingAttendance={followingAttendance}
-            onAnswerFollowing={answerFollowing}
-            onAnswerBoth={answerBoth}
-            coinBurst={coinBurst}
-            onAskHelp={() => setAskingHelp(true)}
-            onEditSchedule={schedules?.[teamId]?.can_edit ? () => setEditingSchedule(true) : null}
-          />
-          <TrainingStars teamId={teamId} onAccessLost={onAccessLost} />
+          {numbers && (
+            <HomeSection id="numbers-title" title="Tus números" icon={BarChart3} className="lg:hidden">
+              <MyNumbers numbers={numbers} />
+            </HomeSection>
+          )}
+
+          {training && (
+            <HomeSection id="going-title" title="Quién va al entreno" icon={Users}>
+              <div className="force-dark space-y-3 rounded-card bg-raised p-3 ring-1 ring-line">
+                <GoingCourt teamId={teamId} people={attendance?.going ?? []} currentUserId={user.id} />
+                {attendance && <WhoIsGoing lists={attendance} currentUserId={user.id} />}
+              </div>
+              <TrainingStars teamId={teamId} onAccessLost={onAccessLost} />
+            </HomeSection>
+          )}
+
+          <div ref={matchesRef} className="scroll-mt-4">
+              <MatchesSection
+                teamId={teamId}
+                teams={teams}
+                user={user}
+                canManage={canManage}
+                onAccessLost={onAccessLost}
+                onChange={setMatches}
+                onCoins={(delta) => {
+                  setCoinBurst({ amount: delta, status: null, key: Date.now() });
+                  setCoins((current) => current && { ...current, balance: current.balance + delta });
+                }}
+                onTeamChange={setTeamId}
+              />
+          </div>
+
           {editingSchedule && schedules?.[teamId] && (
             <ScheduleDialog
               teamName={teams.find((team) => team.id === teamId)?.name ?? ""}
@@ -1254,34 +1335,18 @@ export default function HomePage({ user, onAccessLost }) {
               }}
             />
           )}
-        </TabPanel>
+        </div>
 
-        <TabPanel tabsId={tabsId} tab="matches" value={shownTab} className="stagger-in">
-          <MatchesSection
-            teamId={teamId}
-            teams={teams}
-            user={user}
-            canManage={canManage}
-            onAccessLost={onAccessLost}
-            onChange={setMatches}
-            onCoins={(delta) => {
-              setCoinBurst({ amount: delta, status: null, key: Date.now() });
-              setCoins((current) => current && { ...current, balance: current.balance + delta });
-            }}
-            onTeamChange={(id) => {
-              stayOnMatches.current = true;
-              setTeamId(id);
-            }}
-          />
-        </TabPanel>
-      </section>
-
-      {hasAside && (
-        <aside aria-label="Tu resumen" className="space-y-3 lg:sticky lg:top-8">
-          <MyNumbers numbers={numbers} />
-          {showPeek && <NextMatchPeek match={nextMatch} onOpen={() => setTab("matches")} />}
+        <aside aria-label="Tu resumen" className="hidden space-y-6 lg:sticky lg:top-8 lg:block">
+          <HomeSection id="week-title-side" title="Esta semana" icon={CalendarDays}>
+            <WeekStrip sessions={sessions} matches={matches} onOpenMatches={openMatches} />
+          </HomeSection>
+          {numbers && (
+            <HomeSection id="numbers-title-side" title="Tus números" icon={BarChart3}>
+              <MyNumbers numbers={numbers} />
+            </HomeSection>
+          )}
         </aside>
-      )}
       </div>
 
       <InstallCard variant="banner" />
