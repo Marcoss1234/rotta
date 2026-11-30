@@ -8,7 +8,7 @@ import RosterTabs from "@/app/components/board/RosterTabs.jsx";
 import { GroupPicker } from "@/app/components/RankingVisuals.jsx";
 import { boardKindLabel, emptyBoard, loadClubPlayers } from "@/app/boards.js";
 import { isBeachTeam } from "@/app/teams.js";
-import { Button, Notice, PageHeader } from "@/app/ui/index.js";
+import { Button, IconButton, Notice, PageHeader, TeamSelect } from "@/app/ui/index.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 
 // "Hoy", "Ayer", "Hace 3 días" o la fecha.
@@ -206,13 +206,20 @@ export default function BoardsPage({ user, onAccessLost }) {
       {/* En el móvil, Plantilla | Pizarra van en la línea de la cabecera (el equipo ya se ve en sus botones). */}
       <PageHeader
         title="Pizarra"
-        subtitle={phone ? <RosterTabs compact active="pizarra" teamId={teamId} /> : team?.name}
-        actions={data?.can_create && <Button size="sm" icon={Plus} disabled={busy} onClick={() => create(emptyBoard(teamId))}>Nueva</Button>}
+        subtitle={phone ? (
+          <div className="flex items-center gap-3">
+            <TeamSelect teams={teams} value={teamId} onChange={(id) => setSearchParams({ equipo: id }, { replace: true })} />
+            <RosterTabs compact active="pizarra" teamId={teamId} />
+          </div>
+        ) : team?.name}
+        actions={data?.can_create && (phone
+          ? <IconButton variant="primary" icon={Plus} label="Nueva jugada" disabled={busy} onClick={() => create(emptyBoard(teamId))} className="rounded-full" />
+          : <Button size="sm" icon={Plus} disabled={busy} onClick={() => create(emptyBoard(teamId))}>Nueva</Button>)}
       />
 
       {!phone && <RosterTabs active="pizarra" teamId={teamId} />}
 
-      {teams && <GroupPicker groups={teams} groupId={teamId} onChange={(id) => setSearchParams({ equipo: id }, { replace: true })} />}
+      {teams && !phone && <GroupPicker groups={teams} groupId={teamId} onChange={(id) => setSearchParams({ equipo: id }, { replace: true })} />}
 
       {error && <Notice tone="error">{error}</Notice>}
       {!error && !data && <p role="status" className="text-ink-muted">Cargando…</p>}

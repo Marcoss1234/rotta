@@ -12,7 +12,7 @@ import { GroupPicker, PositionTag, positionTone, RankingHero } from "@/app/compo
 import { isStaff, POSITIONS } from "@/app/roles.js";
 import { isBeachTeam } from "@/app/teams.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
-import { Button, cx, Dialog, EmptyState, Notice, TabPanel, Tabs } from "@/app/ui/index.js";
+import { Button, cx, Dialog, EmptyState, IconButton, Notice, TabPanel, Tabs, TeamSelect } from "@/app/ui/index.js";
 
 // En el ordenador (desde 1024 px) la pista y los jugadores van en dos columnas; en el móvil y la tableta, en dos
 // vistas para no tener que bajar por toda la pista, el banquillo y las gradas hasta llegar a la lista.
@@ -301,13 +301,24 @@ export default function RosterPage({ user, onAccessLost }) {
   return (
     <div className={phone ? "flex h-full min-h-0 flex-col gap-2.5" : "space-y-5"}>
       {/* En el móvil, Plantilla | Pizarra van en la línea de la cabecera (el equipo ya se ve en sus botones). */}
-      <RankingHero title="Plantilla" subtitle={phone && teams ? <RosterTabs compact active="plantilla" teamId={teamId} /> : team ? `${team.name}${players ? ` · ${playersLabel(players.length)}` : ""}` : undefined}>
-        {canEdit && teams && <Button size="sm" icon={UserPlus} onClick={openAdd}>Añadir</Button>}
+      {/* En el móvil, equipo (desplegable), Plantilla | Pizarra y Añadir (icono) en una sola fila. */}
+      <RankingHero
+        title="Plantilla"
+        subtitle={phone && teams ? (
+          <div className="flex items-center gap-3">
+            <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />
+            <RosterTabs compact active="plantilla" teamId={teamId} />
+          </div>
+        ) : team ? `${team.name}${players ? ` · ${playersLabel(players.length)}` : ""}` : undefined}
+      >
+        {canEdit && teams && (phone
+          ? <IconButton variant="primary" icon={UserPlus} label="Añadir jugador" onClick={openAdd} className="rounded-full" />
+          : <Button size="sm" icon={UserPlus} onClick={openAdd}>Añadir</Button>)}
       </RankingHero>
 
       {teams && !phone && <RosterTabs active="plantilla" teamId={teamId} />}
 
-      {teams && <GroupPicker groups={teams} groupId={teamId} onChange={setTeamId} />}
+      {teams && !phone && <GroupPicker groups={teams} groupId={teamId} onChange={setTeamId} />}
 
       {error && <div className="sticky top-2 z-30 rounded-card bg-card"><Notice tone="error">{error}</Notice></div>}
       {!error && (!teams || !players) && (

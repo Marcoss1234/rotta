@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronDown, ChevronRight, Crown, Filter, PenLine, UserRound } from "lucide-react";
+import { ChevronRight, Crown, Filter, PenLine, UserRound } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getPlayerProfile, getPlayerRatings, getRanking, getRankingHonors, listRankingGroups } from "@/app/api.js";
 import HonorsBanner from "@/app/components/HonorsBanner.jsx";
@@ -10,7 +10,7 @@ import { lookOf } from "@/app/components/PlayerProfileDialog.jsx";
 import { CardTitle, MovementPill, OverallNumber, PositionTag } from "@/app/components/RankingVisuals.jsx";
 import { ownGroupOf } from "@/app/teams.js";
 import { formatOverall, weekLabel } from "@/app/ranking.js";
-import { Dialog, LinkButton, Notice, PageHeader, Stage, Tabs } from "@/app/ui/index.js";
+import { Dialog, Notice, PageHeader, PillSelect, Stage, Tabs, TeamSelect } from "@/app/ui/index.js";
 
 const AvatarStage = lazy(() => import("@/app/character/AvatarStage.jsx"));
 
@@ -113,49 +113,20 @@ const PERIODS = [
   { id: "month", label: "Mes" },
 ];
 
-// Un desplegable en forma de pastilla, del alto de las pestañas: para lo que se elige poco (equipo, posición).
-function PillSelect({ label, value, onChange, options, icon: Icon, className = "" }) {
-  return (
-    <span className={`relative inline-flex shrink-0 ${className}`}>
-      {Icon && <Icon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />}
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`min-h-11 max-w-[9.5rem] appearance-none truncate rounded-full bg-raised pr-8 text-sm font-semibold text-ink ring-1 ring-inset ring-control transition-ui focus:outline-none focus:ring-2 focus:ring-rotta-text ${Icon ? "pl-9" : "pl-3.5"}`}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-    </span>
-  );
-}
-
 // Equipo, semana o mes y posición en una sola fila (antes eran tres franjas).
 function RankingToolbar({ groups, groupId, onGroup, period, onPeriod, positions, position, onPosition }) {
   const id = useId();
   return (
     <div className="flex items-center gap-2">
-      {groups.length > 1 && (
-        <PillSelect
-          label="Equipo"
-          value={groupId}
-          onChange={onGroup}
-          options={groups.map((group) => ({ value: group.id, label: group.name.replace(/^Club (Senior )?/, "") }))}
-        />
-      )}
+      <TeamSelect teams={groups} value={groupId} onChange={onGroup} />
       <Tabs id={id} label="Ranking de la semana o mejor del mes" value={period} onChange={onPeriod} hasPanels={false} items={PERIODS} className="min-w-0 flex-1" />
       {positions.length > 1 && (
         <PillSelect
           label="Filtrar por posición"
           icon={Filter}
+          iconOnly
           value={position}
           onChange={onPosition}
-          // Siempre un icono (no se ensancha y no aplasta Semana/Mes); con filtro puesto, se marca con el color del
-          // club y la posición sale en el subtítulo de arriba.
-          className={`[&_select]:w-11 [&_select]:pl-0 [&_select]:pr-0 [&_select]:text-transparent [&>svg:last-child]:hidden ${position ? "[&_select]:bg-club-soft [&_select]:ring-2 [&_select]:ring-club-ui [&>svg:first-child]:text-club-ui" : ""}`}
           options={[{ value: "", label: "Todas las posiciones" }, ...positions.map((item) => ({ value: item, label: item }))]}
         />
       )}

@@ -27,7 +27,8 @@ export default function RosterTabs({ active, teamId, compact = false }) {
               current ? "border-club-ui text-ink" : "border-transparent text-ink-muted hover:border-line hover:text-ink",
             )}
           >
-            <Icon aria-hidden="true" className={cx("h-4 w-4", current && "text-club-ui")} />
+            {/* En la fila compacta del móvil, sin icono: así caben el equipo y el botón de añadir. */}
+            {!compact && <Icon aria-hidden="true" className={cx("h-4 w-4", current && "text-club-ui")} />}
             {label}
           </Link>
         );

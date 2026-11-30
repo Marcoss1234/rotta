@@ -77,7 +77,7 @@ function PrizeColumn({ title, when, prizes, firstTitle }) {
 }
 
 // Las coronas puestas en tu propio personaje: así se ve lo que te llevas antes de ganarlo.
-function CrownShowcase({ profile, prizes, monthTitle }) {
+function CrownShowcase({ profile, prizes, monthTitle, backTo }) {
   const [crown, setCrown] = useState("month");
   const with3D = useMemo(canDraw3D, []);
   const look = useMemo(
@@ -113,7 +113,16 @@ function CrownShowcase({ profile, prizes, monthTitle }) {
             </span>
           </div>
         )}
-        <p className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/45 px-2.5 py-1 text-xs font-extrabold text-amber-200">Pruébatela</p>
+        {/* Volver y Tienda van dentro del escenario (antes, una franja de cabecera solo para ellos). */}
+        <div className="absolute inset-x-3 top-3 flex items-center gap-2">
+          <LinkButton as={Link} size="sm" variant="on-stage" icon={ChevronLeft} className="w-10 px-0" title="Volver al ranking" to={backTo}>
+            <span className="sr-only">Volver al ranking</span>
+          </LinkButton>
+          <p className="pointer-events-none rounded-full bg-black/45 px-2.5 py-1 text-xs font-extrabold text-amber-200">Pruébatela</p>
+          <LinkButton as={Link} size="sm" variant="primary" icon={ShoppingBag} to="/app/tienda" title="Gástalos en la tienda" className="ml-auto">
+            Tienda
+          </LinkButton>
+        </div>
       </div>
 
       <div className="space-y-3 p-4 pt-0">
@@ -183,6 +192,7 @@ export default function RewardsPage({ user, onAccessLost }) {
   }, [groupId, handleError]);
 
   const prizes = honors?.prizes;
+  const backTo = groupId ? `/app/ranking?grupo=${groupId}` : "/app/ranking";
   const holders = honors && (honors.week.length > 0 || honors.month.length > 0);
 
   // Pantalla fija en el móvil (Premium deportivo): la cabecera (con Ranking y Tienda al lado) se queda arriba y lo
@@ -191,17 +201,17 @@ export default function RewardsPage({ user, onAccessLost }) {
     <div className="flex h-full min-h-0 flex-col gap-3 md:h-auto">
       <PageHeader
         title="Premios"
-        subtitle="Lo que te llevas por quedar en el podio"
-        actions={
+        // Sin la tarjeta del personaje (aún cargando o sin ficha), los botones vuelven aquí.
+        actions={!profile && (
           <div className="flex shrink-0 gap-2">
-            <LinkButton as={Link} size="sm" icon={ChevronLeft} className="w-10 px-0" title="Volver al ranking" to={groupId ? `/app/ranking?grupo=${groupId}` : "/app/ranking"}>
+            <LinkButton as={Link} size="sm" icon={ChevronLeft} className="w-10 px-0" title="Volver al ranking" to={backTo}>
               <span className="sr-only">Volver al ranking</span>
             </LinkButton>
             <LinkButton as={Link} size="sm" variant="primary" icon={ShoppingBag} to="/app/tienda" title="Gástalos en la tienda">
               Tienda
             </LinkButton>
           </div>
-        }
+        )}
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -212,7 +222,7 @@ export default function RewardsPage({ user, onAccessLost }) {
       >
         {profile && (
           <div className="lg:sticky lg:top-8">
-            <CrownShowcase profile={profile} prizes={prizes} monthTitle={honors?.month_title} />
+            <CrownShowcase profile={profile} prizes={prizes} monthTitle={honors?.month_title} backTo={backTo} />
           </div>
         )}
 

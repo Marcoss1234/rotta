@@ -5,7 +5,7 @@ import Avatar from "@/app/components/Avatar.jsx";
 import BackupCard from "@/app/components/BackupCard.jsx";
 import UserDialog from "@/app/components/UserDialog.jsx";
 import { ROLES, roleLabel } from "@/app/roles.js";
-import { Notice } from "@/app/ui/index.js";
+import { Notice, PageHeader } from "@/app/ui/index.js";
 
 const ALL = "todos";
 const NO_TEAM = "sin-equipo";
@@ -121,7 +121,7 @@ export default function UsersPage({ currentUser, onAccessLost }) {
   if (!users) {
     return (
       <div className="space-y-4">
-        <h1 className="font-display text-3xl font-extrabold">Usuarios</h1>
+        <PageHeader title="Usuarios" />
         {error ? <Notice tone="error" inline>{error}</Notice> : <p role="status" className="text-zinc-300">Cargando…</p>}
       </div>
     );
@@ -129,10 +129,7 @@ export default function UsersPage({ currentUser, onAccessLost }) {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-baseline justify-between gap-3">
-        <h1 className="font-display text-3xl font-extrabold">Usuarios</h1>
-        <p className="text-sm text-zinc-400">{memberCount === 1 ? "1 miembro" : `${memberCount} miembros`}</p>
-      </header>
+      <PageHeader title="Usuarios" subtitle={memberCount === 1 ? "1 miembro" : `${memberCount} miembros`} />
 
       {error && <Notice tone="error">{error}</Notice>}
 

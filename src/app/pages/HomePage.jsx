@@ -38,7 +38,8 @@ import { localToday, matchDayLabel, matchKindLabel, placeInfo } from "@/app/matc
 import { nextTraining, trainingAfter } from "@/app/nextTraining.js";
 import { TEAM_SCHEDULES, defaultTeamId, isBeachTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
 import { TRAINING_VENUE_ADDRESS, TRAINING_VENUE_URL } from "../../../data/groups.js";
-import { Button, EmptyState, Notice, Stage, StatTile, TabPanel, Tabs } from "@/app/ui/index.js";
+import { Button, EmptyState, Notice, Stage, StatTile, TabPanel, Tabs, TeamSelect } from "@/app/ui/index.js";
+import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 
 const STORAGE_KEY = "tnt-equipo-visto";
@@ -1085,6 +1086,7 @@ export default function HomePage({ user, onAccessLost }) {
 
   const shownTab = tab ?? (matches === null ? null : firstTab(training, matches));
   const tabsId = useId();
+  const phone = useMediaQuery("(max-width: 767px)");
   const numbers = useMyNumbers(user);
   // El próximo partido que aún no ha terminado (para enseñarlo al lado del entreno).
   const nextMatch = (matches ?? []).find((item) => matchStart(item) > Date.now() - MATCH_LENGTH_MS) ?? null;
@@ -1174,7 +1176,8 @@ export default function HomePage({ user, onAccessLost }) {
       )}
       <HomeHeader user={user} coins={coins} shownCoins={shownCoins} coinBurst={coinBurst} />
 
-      <TeamPicker teams={teams} teamId={teamId} onChange={setTeamId} />
+      {/* En el móvil el equipo va en la fila de Entrenos | Partidos (un desplegable): sin franja de pastillas. */}
+      {!phone && <TeamPicker teams={teams} teamId={teamId} onChange={setTeamId} />}
 
       <div className="-mx-gutter min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-gutter pb-2 md:mx-0 md:space-y-6 md:overflow-visible md:px-0" data-testid="home-scroll">
       {pendingCount > 0 && (
@@ -1202,17 +1205,20 @@ export default function HomePage({ user, onAccessLost }) {
           de otro (primero la agenda, que es lo que se viene a mirar). */}
       <div className={`grid gap-6 lg:items-start ${hasAside ? "lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]" : ""}`}>
       <section aria-label="Agenda del equipo" className="min-w-0 space-y-4">
-        <Tabs
-          id={tabsId}
-          label="Qué quieres ver"
-          className="sticky top-0 z-10 shadow-[0_0_0_6px_rgb(var(--c-void))] md:static md:shadow-none"
-          value={shownTab}
-          onChange={setTab}
-          items={[
-            { id: "training", label: "Entrenamientos", icon: Dumbbell },
-            { id: "matches", label: "Partidos", icon: Trophy, count: matchBadge },
-          ]}
-        />
+        <div className="sticky top-0 z-10 flex items-center gap-2 bg-void shadow-[0_0_0_6px_rgb(var(--c-void))] md:static md:shadow-none">
+          {phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}
+          <Tabs
+            id={tabsId}
+            label="Qué quieres ver"
+            className="min-w-0 flex-1"
+            value={shownTab}
+            onChange={setTab}
+            items={[
+              { id: "training", label: phone ? "Entrenos" : "Entrenamientos", icon: phone ? undefined : Dumbbell },
+              { id: "matches", label: "Partidos", icon: phone ? undefined : Trophy, count: matchBadge },
+            ]}
+          />
+        </div>
 
         {shownTab === null && <p role="status" className="px-2 text-ink-muted">Cargando…</p>}
 
