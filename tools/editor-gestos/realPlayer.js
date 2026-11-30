@@ -653,7 +653,15 @@ export async function createRealPlayer(look, { number, name, position } = {}) {
 
   const group = new THREE.Group();
   group.add(root);
+  const poser = createPoser(group, root);
+  return { real: true, group, pose: poser.pose, handPoint: poser.handPoint, platformPoint: poser.platformPoint, look, build: { height: 1 }, editor: poser.editor };
+}
 
+// Mueve un esqueleto estándar (nombres de Unreal: pelvis, spine_01…03, neck_01, Head, clavicle_l, upperarm_l,
+// lowerarm_l, hand_l, dedos, thigh_l, calf_l, foot_l, ball_l…) con las posturas de Rotta. Sirve para cualquier
+// modelo con ese esqueleto (el de Quaternius o el .glb maestro del personaje nuevo). `root` es la escena del modelo
+// (mirando a +z, en metros) y `group` el grupo que lo contiene.
+export function createPoser(group, root, { useSavedPoses = true } = {}) {
   const bones = {};
   root.traverse((object) => {
     if (object.isBone) bones[object.name] = object;
@@ -928,7 +936,8 @@ export async function createRealPlayer(look, { number, name, position } = {}) {
   }
   // El editor puede probar posturas sin guardarlas todavía.
   const overrides = {};
-  const keyPose = (name) => overrides[name] ?? savedGestures[name] ?? computedKeyPose(name);
+  // Las guardadas son giros del esqueleto de Quaternius: en otro esqueleto se calculan (useSavedPoses: false).
+  const keyPose = (name) => overrides[name] ?? (useSavedPoses ? savedGestures[name] : null) ?? computedKeyPose(name);
 
   const qa = new THREE.Quaternion();
   const qb = new THREE.Quaternion();
@@ -1048,5 +1057,5 @@ export async function createRealPlayer(look, { number, name, position } = {}) {
     },
   };
 
-  return { real: true, group, pose, handPoint, platformPoint, look, build: { height: 1 }, editor };
+  return { pose, handPoint, platformPoint, editor, bones };
 }

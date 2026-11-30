@@ -257,3 +257,22 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 
 ### Para empezar (sesión nueva, recomendado para no arrastrar contexto)
 «Proyecto ROTTA. Lee CLAUDE.md y docs/PROGRESO_ROTTA.md (tarea 3) y empieza la F0 del personaje nuevo.»
+
+### Tarea 3 · cambio de rumbo de Marcos (30-11-2026): kit modular en un .glb maestro
+- Marcos: estilo arcade tipo «Just Volleyball» (inspiración, no copia): proporciones estilizadas, colores planos,
+  bandas (toon) y trazo negro; cabeza grande y redonda, cara dibujada, manos redondas flotantes. Nada de anatomía por
+  código ni modelos de IA: un `.glb` maestro hecho en Blender, con esqueleto estándar, cuyas piezas se encienden o
+  colorean por código. El modelo lo hará con un chat de Claude en su ordenador (Blender).
+- Hecho (F0, en la rama de la sesión; no publicado en `main`):
+  - `docs/personaje-glb.md`: especificación exacta (huesos de Unreal, T-pose con palmas abajo, dedos obligatorios
+    como huesos, sub-mallas, materiales, shape keys, exportación y presupuesto para el móvil).
+  - `tools/editor-gestos/realPlayer.js`: la lógica de posturas sale a `createPoser(group, root, { useSavedPoses })`
+    (sin cambiar lo que hace); `createRealPlayer` la usa. Con otro esqueleto, `useSavedPoses: false` (las guardadas
+    del editor son giros del esqueleto de Quaternius).
+  - `tools/personaje-nuevo/` (prototipo, solo con `npm run dev`): carga `modelos/maestro.glb` (o la maqueta), lo
+    comprueba contra la especificación, pone bandas y trazo, lo mueve con las posturas de Rotta, cara dibujada con
+    expresiones automáticas, peinados, accesorios, colores de equipación, dorsal y prueba con 12.
+  - `tools/personaje-nuevo/modelos/maestro.glb`: maqueta que cumple la especificación (plantilla para Blender).
+- Medido aquí (render por software): 1 jugador = 44 dibujos y 27k triángulos.
+- Siguiente: Marcos hace el modelo bueno en Blender sobre la maqueta; luego se prueba aquí con 12, y la F1 lo mete en
+  la pizarra, el Perfil y la tienda (con todo lo comprado).
