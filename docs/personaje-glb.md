@@ -152,6 +152,20 @@ todo puesto, texturas de **512 px** como mucho y el archivo por debajo de **1–
 1,1 MB). Es fea a propósito: sirve de plantilla. En Blender: File → Import → glTF, y sustituir cada pieza por la
 buena **conservando nombres de objetos, materiales y huesos**. Al exportar, se sobrescribe ese mismo archivo.
 
+**Modelo bueno (30-11-2026):** `maestro.glb` ya no es la maqueta. Lo genera
+`tools/personaje-nuevo/modelar_maestro.py` en Blender a partir de la maqueta (la de git, commit 6bb6508), con
+estilo de dibujo deportivo sencillo y diseño propio: cabeza enorme con mofletes y barbilla suaves, tronco en forma
+de judía con hombros redondos, piernas cortas, zapatillas gordas con punta, talón, suela y cordones, manos redondas
+con pulgar y 10 peinados a mechones. Mismos nombres de objetos, materiales y huesos, misma T-pose y escala; añade
+`Ears`, `Wristband_L/R`, `M_Hair2`, `M_Wristband`, `M_GlassesFrame` y las shape keys `Weight`/`Muscle` en `Body`,
+`Shirt` y `Shorts`. Unos 12.000 triángulos por jugador, 0,87 MB. Ojos, boca, nariz, cejas, coloretes y pecas van
+dibujados en `M_Face` (la cabeza es lisa a propósito para que quepan muchas caras). Notas para quien lo toque:
+- Las mallas hijas de `Hair_*`, `Glasses_*`, `Crown_*` y `Headband` no pueden empezar por esos prefijos (la app
+  enciende y apaga por prefijo); el script las llama `MallaA_<pieza>`.
+- `M_Face`, `M_NumberBack` y `M_NumberFront` deben exportarse con alfa (BLEND): si salen opacos, lo transparente del
+  canvas se ve negro. El script les pone alfa 0,999 para que Blender los exporte así.
+- Uso: `blender -b --factory-startup --python tools/personaje-nuevo/modelar_maestro.py -- <maqueta.glb> <salida.glb> [carpeta_de_capturas]`.
+
 ## 8. Probarlo
 
 1. Copiar el archivo a `tools/personaje-nuevo/modelos/maestro.glb`.
