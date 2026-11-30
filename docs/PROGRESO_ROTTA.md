@@ -111,5 +111,36 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 
 ## Cierre del 30-11-2026
 - Resumen del día para Marcos en `docs/novedades.md`. Todo publicado en `main`; la rama de la sesión está igual.
-- Para seguir mañana: «Proyecto ROTTA. Lee CLAUDE.md, docs/progreso.md y docs/novedades.md. Seguimos mejorando la
+- Para seguir mañana: «Proyecto ROTTA. Lee CLAUDE.md, docs/PROGRESO_ROTTA.md y docs/novedades.md. Seguimos mejorando la
   cancha 3D (pabellón y personajes) según lo que Marcos haya visto en su móvil».
+
+## Siguiente tarea: auditoría visual y de experiencia (pedida por Marcos, 30-11-2026). SIN cambiar código.
+(Este documento se llamaba `docs/progreso.md`; Marcos pidió `docs/PROGRESO_ROTTA.md`.)
+
+### Encargo de Marcos (resumen fiel)
+- Objetivo: que Rotta no sea solo correcta (buenos colores, tarjetas redondeadas, piezas consistentes) sino un producto
+  deportivo moderno que sorprenda, agradable y reconocible, y que dé ganas de seguir navegando. Exigencia alta: que una
+  pantalla funcione y pase las pruebas no significa que esté visualmente terminada.
+- Muy importante: intuitiva y fluida. Un entrenador entra, encuentra lo que necesita y hace su tarea sin pasos de más.
+- Pantallas, en móvil y escritorio a la vez:
+  1. Inicio: jerarquía, composición, personalidad y facilidad para encontrar la información.
+  2. Plantilla: presentación de los jugadores, distribución y atractivo.
+  3. Ranking: posiciones, premios, estadísticas y notas.
+  4. Pizarra: impacto visual, calidad del 3D y facilidad de uso.
+- No buscar solo detalles (márgenes, colores, sombras): estudiar si las composiciones atraen, si hay variedad visual,
+  si cada pantalla tiene personalidad y si se aprovecha el diseño moderno.
+- Investigar referencias reales para aprender (no copiar): Strava, Duolingo, Linear, Nike Training Club, Mobbin,
+  Dribbble y Behance.
+- Para cada pantalla: qué funciona; qué es genérico, lineal o poco atractivo; qué cambiaría y por qué; alternativas de
+  composición o presentación; impacto de cada mejora en la experiencia.
+- Normas: no implementar cambios en esta fase; no tocar funciones, lógica, permisos ni navegación; no meter piezas o
+  sistemas de diseño nuevos sin justificarlo; mantener la identidad y los temas de Rotta; conservar el trabajo
+  pendiente y el estado de Git. Resultados de la auditoría en este documento. Después Marcos decide qué se hace.
+
+### Cómo hacerla (plan)
+1. Demo (`PATH=$PWD/.venv/bin:$PATH npm run demo`) y capturas de las 4 pantallas como entrenador y como jugadora,
+   a 390 x 844 y a 1280 x 800 (guion de capturas: Playwright, entrar por el botón «Javier Ortega» / «Carmen López»).
+2. Referencias: buscar en la web cómo resuelven lo mismo Strava (actividad y retos), Duolingo (progreso, ligas y
+   premios), Linear (densidad y fluidez en escritorio) y Nike Training Club (contenido visual y personajes).
+3. Escribir aquí, por pantalla: funciona / genérico / cambios y por qué / alternativas / impacto, con prioridad.
+4. Resumen de propuestas ordenadas por impacto y esfuerzo para que Marcos elija.

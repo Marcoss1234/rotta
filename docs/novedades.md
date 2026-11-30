@@ -1,7 +1,7 @@
 # Novedades de Rotta
 
 Resumen de lo que cambia en la app, día a día, en lenguaje sencillo. El detalle técnico está en `CLAUDE.md` y
-el punto exacto de trabajo en `docs/progreso.md`.
+el punto exacto de trabajo en `docs/PROGRESO_ROTTA.md`.
 
 ## 30-11-2026
 
