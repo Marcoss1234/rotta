@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
+import { TIPS, nextTip, pickTip, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 describe("welcomeLines", () => {
   it("sin datos solo saluda", () => {
@@ -9,7 +9,7 @@ describe("welcomeLines", () => {
   it("dice el entreno y pide respuesta si no has contestado", () => {
     const lines = welcomeLines({ hour: 16, training: { known: true, title: "Mañana, 20:45" } });
     expect(lines[1]).toBe("El próximo entreno es mañana a las 20:45.");
-    expect(lines[2]).toMatch(/¿Voy\?/);
+    expect(lines[2]).toMatch(/Contesta/);
   });
 
   it("reacciona a lo que ya contestaste y al entreno en curso", () => {
@@ -49,10 +49,36 @@ describe("reactionFor", () => {
   });
 });
 
-describe("tutorial", () => {
-  it("tiene pasos cortos, en primera persona y con el último que anima a jugar", () => {
-    expect(TUTORIAL_STEPS.length).toBeGreaterThanOrEqual(5);
-    TUTORIAL_STEPS.forEach((step) => expect(step.length).toBeLessThan(120));
-    expect(TUTORIAL_STEPS.at(-1)).toMatch(/jugar/);
+describe("consejos", () => {
+  it("hay muchos, cortos, distintos y sin hablar por ti en primera persona", () => {
+    expect(TIPS.length).toBeGreaterThanOrEqual(25);
+    expect(new Set(TIPS).size).toBe(TIPS.length);
+    TIPS.forEach((tip) => {
+      expect(tip.length, tip).toBeLessThan(125);
+      // Quien contesta, compra y mira el ranking eres tú, no el personaje.
+      expect(tip, tip).not.toMatch(/\b(contesto|gano|pierdo|me compro|miro mi)\b/);
+    });
+  });
+
+  it("no repite ninguno hasta haberlos dicho todos, y al reiniciar no empieza por el último", () => {
+    const tips = ["a", "b", "c", "d"];
+    let seen = [];
+    const said = [];
+    for (let i = 0; i < 4; i += 1) {
+      const picked = pickTip(tips, seen, () => 0);
+      said.push(picked.tip);
+      seen = picked.seen;
+    }
+    expect([...said].sort()).toEqual(tips);
+    const next = pickTip(tips, seen, () => 0);
+    expect(next.tip).not.toBe(said[3]);
+    expect(next.seen).toEqual([next.tip]);
+  });
+
+  it("recuerda los que ya ha dicho en el móvil", () => {
+    localStorage.removeItem("rotta-consejos-vistos");
+    const first = nextTip(() => 0);
+    const second = nextTip(() => 0);
+    expect(second).not.toBe(first);
   });
 });

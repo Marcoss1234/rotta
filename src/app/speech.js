@@ -1,5 +1,7 @@
-// Voz del personaje: usa la voz del propio móvil (sin servicios externos ni coste).
-// Se puede silenciar con el altavoz de la tarjeta; la elección se guarda en el móvil.
+// Voz del personaje: usa la voz del propio móvil (sin servicios externos ni coste) o, si la persona las ha descargado,
+// una de las voces de Rotta (src/app/piper). Se puede silenciar con el altavoz de la tarjeta; la elección se guarda en el móvil.
+import { installedModels, piperVoice, synthesize } from "@/app/piper/piperEngine.js";
+
 const KEY = "rotta-voz";
 
 export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
@@ -47,6 +49,8 @@ export function getVoiceConfig() {
   const style = VOICE_STYLES.find((item) => item.id === saved.style) ?? VOICE_STYLES[0];
   return {
     voiceURI: typeof saved.voiceURI === "string" ? saved.voiceURI : null,
+    // Voz de Rotta (descargada, mejor calidad) elegida; null = una voz del móvil.
+    piperVoice: typeof saved.piperVoice === "string" ? saved.piperVoice : null,
     style: saved.style === "personalizado" ? "personalizado" : style.id,
     pitch: clamp(saved.pitch, PITCH_RANGE, style.pitch),
     rate: clamp(saved.rate, RATE_RANGE, style.rate),
@@ -64,6 +68,24 @@ export function setVoiceConfig(changes) {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
   } catch {
     // Sin almacenamiento: vale hasta que se cierre la app.
+  }
+}
+
+// Qué modelos de las voces de Rotta están descargados (se apunta al descargar o quitar, y se comprueba al abrir el panel).
+const INSTALLED_KEY = "rotta-piper-instalados";
+export function installedModelFlags() {
+  try {
+    const list = JSON.parse(localStorage.getItem(INSTALLED_KEY) ?? "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+export function setInstalledModelFlags(models) {
+  try {
+    localStorage.setItem(INSTALLED_KEY, JSON.stringify(models));
+  } catch {
+    // Sin almacenamiento: se vuelve a comprobar la próxima vez.
   }
 }
 
@@ -96,9 +118,19 @@ export function onVoicesChanged(listener) {
   return () => window.speechSynthesis.removeEventListener("voiceschanged", listener);
 }
 
+let currentAudio = null;
+function stopAudio() {
+  if (!currentAudio) return;
+  currentAudio.onended = null;
+  currentAudio.onerror = null;
+  currentAudio.pause();
+  currentAudio = null;
+}
+
 export function stopSpeaking() {
   current += 1;
   setSpeaking(false);
+  stopAudio();
   if (canSpeak()) window.speechSynthesis.cancel();
 }
 
@@ -147,30 +179,97 @@ function speakOnNextTouch(text) {
   window.addEventListener("pointerdown", go, { once: true });
 }
 
-export function speak(text, { retry = true } = {}) {
-  if (!canSpeak() || !isVoiceOn() || !text) return;
+// Voz de Rotta (Piper): se genera en el móvil y se reproduce como un audio. Si falla, habla la voz del móvil.
+async function speakWithPiper(text, config, mine, retry) {
+  try {
+    if (!piperVoice(config.piperVoice)) throw new Error("Voz desconocida");
+    const blob = await synthesize(spokenText(text), config.piperVoice);
+    // Mientras se generaba, ha empezado otra frase o se ha silenciado: esta ya no se dice.
+    if (mine !== current || !isVoiceOn()) return;
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.playbackRate = config.rate;
+    const finish = () => {
+      URL.revokeObjectURL(url);
+      if (currentAudio === audio) currentAudio = null;
+      if (mine === current) setSpeaking(false);
+    };
+    audio.onplaying = () => mine === current && setSpeaking(true);
+    audio.onended = finish;
+    audio.onerror = finish;
+    stopAudio();
+    currentAudio = audio;
+    await audio.play();
+  } catch (error) {
+    if (mine !== current) return;
+    if (error?.name === "NotAllowedError") {
+      // El móvil no deja sonar sin tocar nada: se dice en el primer toque.
+      if (retry) speakOnNextTouch(text);
+      return;
+    }
+    // La voz no está o falla: se comprueba qué hay descargado y habla la voz del móvil.
+    installedModels().then(setInstalledModelFlags).catch(() => {});
+    speakWithDevice(text, mine, retry);
+  }
+}
+
+// Calienta la voz de Rotta elegida (carga el modelo y el motor) para que la primera frase no tarde tanto.
+export function prepareVoice() {
+  const config = getVoiceConfig();
+  if (!isVoiceOn() || !config.piperVoice) return;
+  const voice = piperVoice(config.piperVoice);
+  if (voice && installedModelFlags().includes(voice.model)) synthesize("Hola.", voice.id).catch(() => {});
+}
+
+function speakWithDevice(text, mine, retry) {
+  if (!canSpeak()) return;
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
-    const mine = ++current;
+    let started = false;
     const utterance = new SpeechSynthesisUtterance(spokenText(text));
     utterance.lang = "es-ES";
     const voice = chosenVoice();
     if (voice) {
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
+      // Si el móvil no acepta esa voz, habla con la de por defecto en vez de quedarse callado.
+      try {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+      } catch {
+        utterance.lang = "es-ES";
+      }
     }
     const { rate, pitch } = getVoiceConfig();
     utterance.rate = rate;
     utterance.pitch = pitch;
-    utterance.onstart = () => mine === current && setSpeaking(true);
+    utterance.onstart = () => {
+      started = true;
+      if (mine === current) setSpeaking(true);
+    };
     utterance.onend = () => mine === current && setSpeaking(false);
     utterance.onerror = (event) => {
       if (mine === current) setSpeaking(false);
       if (retry && event.error === "not-allowed") speakOnNextTouch(text);
     };
     synth.speak(utterance);
+    // El móvil a veces no avisa de que ha bloqueado la voz (sobre todo al abrir la app, sin tocar nada): si no ha
+    // empezado a sonar, se dice en el primer toque.
+    if (retry) setTimeout(() => !started && mine === current && isVoiceOn() && speakOnNextTouch(text), 1500);
   } catch {
     // Si la voz falla, el texto del bocadillo sigue ahí.
   }
+}
+
+export function speak(text, { retry = true } = {}) {
+  if (!isVoiceOn() || !text) return;
+  const config = getVoiceConfig();
+  const chosen = piperVoice(config.piperVoice);
+  const usePiper = Boolean(chosen) && installedModelFlags().includes(chosen.model);
+  if (!usePiper && !canSpeak()) return;
+  waiting = null;
+  stopAudio();
+  if (canSpeak()) window.speechSynthesis.cancel();
+  const mine = ++current;
+  if (usePiper) speakWithPiper(text, config, mine, retry);
+  else speakWithDevice(text, mine, retry);
 }

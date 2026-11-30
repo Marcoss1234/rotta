@@ -1,0 +1,14 @@
+Voces de Rotta (Rotta Mujer y Rotta Hombre)
+
+Modelo de voz «es_ES-sharvard-medium» del proyecto Piper (https://github.com/rhasspy/piper),
+entrenado con el corpus Sharvard de la Universidad de Edimburgo
+(https://datashare.ed.ac.uk/handle/10283/574), licencia Creative Commons Reconocimiento 3.0 (CC BY 3.0):
+http://creativecommons.org/licenses/by/3.0/
+
+Cambios hechos por Rotta: el modelo se ha comprimido (cuantización de pesos a 8 bits) para pasar de 77 MB a 22 MB.
+El resto de la voz es el original.
+
+Voz Rotta Ligera
+
+Modelo «es_ES-carlfm-x_low» del proyecto Piper, entrenado con datos de dominio público
+(https://github.com/carlfm01/my-speech-datasets). Comprimido por Rotta (pesos a 8 bits) de 28 MB a 15 MB.

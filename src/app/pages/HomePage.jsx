@@ -43,8 +43,8 @@ import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import VoiceDialog from "@/app/components/VoiceDialog.jsx";
-import { canSpeak, isVoiceOn, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
-import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
+import { canSpeak, isVoiceOn, prepareVoice, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
+import { nextTip, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 const STORAGE_KEY = "tnt-equipo-visto";
 
@@ -1071,29 +1071,33 @@ function canDraw3D() {
   }
 }
 
-// Escribe las frases poco a poco, como si hablara. Solo la primera vez que entras en la sesión; después sale ya escrito.
+// Escribe las frases poco a poco, como si hablara. La bienvenida se dice cada vez que entras en el Inicio; si vuelves a
+// entrar a los pocos segundos (por ejemplo al volver de otra pantalla), sale ya escrita y callada para no repetirse.
 const SAID_KEY = "rotta-bienvenida-dicha";
-const alreadySaid = () => {
+const REPEAT_AFTER_MS = 20000;
+const recentlySaid = () => {
   try {
-    return sessionStorage.getItem(SAID_KEY) === "1";
+    return Date.now() - Number(sessionStorage.getItem(SAID_KEY) ?? 0) < REPEAT_AFTER_MS;
   } catch {
     return false;
   }
 };
 const markSaid = () => {
   try {
-    sessionStorage.setItem(SAID_KEY, "1");
+    sessionStorage.setItem(SAID_KEY, String(Date.now()));
   } catch {
     // Sin almacenamiento: simplemente lo repetirá.
   }
 };
 
-function useTyped(text, { instant, speed = 24, onStart, key = 0 }) {
+function useTyped(text, { instant, speed = 24, onStart, onDone, key = 0 }) {
   const [count, setCount] = useState(instant ? text.length : 0);
   const [run, setRun] = useState(0);
   const handledRun = useRef(0);
   const startRef = useRef(onStart);
   startRef.current = onStart;
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   useEffect(() => {
     // Ya escrito: se enseña entero, salvo que se pida repetirlo (tocar el bocadillo).
     if (instant && run === handledRun.current) {
@@ -1109,7 +1113,7 @@ function useTyped(text, { instant, speed = 24, onStart, key = 0 }) {
       setCount(shown);
       if (shown >= text.length) {
         clearInterval(timer);
-        markSaid();
+        doneRef.current?.();
       }
     }, speed);
     return () => clearInterval(timer);
@@ -1126,34 +1130,52 @@ function PlayerHero({ user, numbers, ready, ...rest }) {
 }
 
 function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, matchMine, reaction }) {
-  const playRef = useRef(null);
   const calm = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const name = user.name.split(" ")[0];
   const lines = welcomeLines({ training, trainingMine, match, matchMine });
   const full = lines.join("\n");
   // Si acabas de contestar, dice su reacción (rápido); pasados unos segundos vuelve a lo de siempre.
-  // Tutorial: `tour` es el paso en el que va (null = no está en el tutorial).
-  const [tour, setTour] = useState(null);
-  const touring = tour !== null;
+  // Consejo: lo que dice al pulsar el botón «?» (una frase de la app, sin repetir hasta haberlas oído todas).
+  const [tip, setTip] = useState(null);
+  const tipTimer = useRef(null);
+  const giveTip = () => {
+    const text = nextTip();
+    setTip({ text, key: Date.now() });
+    clearTimeout(tipTimer.current);
+    // Se queda en el bocadillo mientras se escribe y se oye, y luego vuelve a lo de siempre.
+    tipTimer.current = setTimeout(() => setTip(null), 3500 + text.length * 70);
+  };
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  // Contestar a un entreno o partido (reacción) tiene prioridad sobre el consejo.
+  useEffect(() => {
+    if (reaction) setTip(null);
+  }, [reaction]);
+  const spoken = reaction ?? tip;
   const [voice, setVoice] = useState(isVoiceOn);
   const [voiceSettings, setVoiceSettings] = useState(false);
   const hasVoice = useMemo(canSpeak, []);
   useEffect(() => stopSpeaking, []);
+  // Si usa una voz de Rotta, la va preparando en segundo plano para que la primera frase no tarde.
+  useEffect(() => {
+    prepareVoice();
+  }, []);
   // Habla mientras escribe y mientras suena la voz.
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
   useEffect(() => subscribeSpeaking(setVoiceSpeaking), []);
-  const text = touring ? TUTORIAL_STEPS[tour] : reaction?.text ?? full;
-  const longestStep = useMemo(() => TUTORIAL_STEPS.reduce((best, step) => (step.length > best.length ? step : best), ""), []);
+  const text = spoken?.text ?? full;
+  // La bienvenida se dice al entrar (salvo que acabes de oírla) y, una vez dicha, vuelve ya escrita tras cada reacción.
+  const [welcomeSaid, setWelcomeSaid] = useState(() => calm || recentlySaid());
   const [typed, replay] = useTyped(text, {
-    instant: calm || (!reaction && !touring && alreadySaid()),
-    speed: touring ? 14 : reaction ? 16 : 24,
-    key: touring ? tour : reaction?.key ?? 0,
-    // Al empezar a hablar, se mueve (su celebración) una vez; en las reacciones, solo si es una alegría.
-    onStart: () => {
-      // Además de escribirlo, lo dice en voz alta (si no lo has silenciado).
-      speak(text);
-      return (touring ? tour === 0 || tour === TUTORIAL_STEPS.length - 1 : !reaction || reaction.gesture) && setTimeout(() => playRef.current?.(true), reaction || touring ? 150 : 500);
+    instant: calm || (!spoken && welcomeSaid),
+    onDone: () => {
+      if (spoken) return;
+      markSaid();
+      setWelcomeSaid(true);
     },
+    speed: spoken ? 16 : 24,
+    key: spoken?.key ?? 0,
+    // Mientras habla gesticula con los brazos y mueve la boca, pero no hace celebraciones: se mezclaban con la voz.
+    onStart: () => speak(text),
   });
   const { player, look, heightCm } = numbers;
   return (
@@ -1167,12 +1189,11 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
       <div className="grid grid-cols-[1fr_9rem] items-center md:grid-cols-[1fr_14rem]">
         <div className="min-w-0 p-3 pr-4 md:p-5 md:pr-6">
           <button type="button" onClick={replay} aria-label="Volver a oír a tu personaje" className="relative block w-full rounded-2xl rounded-br-sm bg-raised px-3.5 py-3 text-left text-sm font-medium text-ink md:text-base">
-            <span className="sr-only" role="status">{touring ? text : reaction?.text ?? lines.join(" ")}</span>
+            <span className="sr-only" role="status">{spoken?.text ?? lines.join(" ")}</span>
             {/* El texto entero, invisible, reserva el alto: así el bocadillo no salta mientras escribe. */}
             <span aria-hidden="true" className="grid">
               <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{full}</span>
-              {reaction && <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{reaction.text}</span>}
-              {touring && <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{longestStep}</span>}
+              {spoken && <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{spoken.text}</span>}
               <span className="col-start-1 row-start-1 whitespace-pre-line">
                 {typed.split("\n").map((line, index) => (
                   <span key={index} className={`block ${index === 0 ? "font-bold" : ""} ${index > 0 ? "mt-1" : ""}`}>
@@ -1183,36 +1204,19 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
             </span>
             <span aria-hidden="true" className="absolute -right-1.5 bottom-5 h-3.5 w-3.5 rotate-45 rounded-sm bg-raised" />
           </button>
-          {touring && (
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => (tour >= TUTORIAL_STEPS.length - 1 ? setTour(null) : setTour(tour + 1))}
-                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-club px-4 text-sm font-bold text-on-club transition-ui hover:opacity-90"
-              >
-                {tour >= TUTORIAL_STEPS.length - 1 ? "¡Entendido!" : "Siguiente"}
-              </button>
-              <button type="button" onClick={() => setTour(null)} className="min-h-9 rounded-full px-3 text-sm font-semibold text-ink-muted transition-ui hover:text-ink">
-                Salir
-              </button>
-              <span className="ml-auto text-xs font-semibold text-ink-muted">{tour + 1}/{TUTORIAL_STEPS.length}</span>
-            </div>
-          )}
         </div>
         <div className="relative h-48 md:h-56">
           <Suspense fallback={null}>
-            <AvatarStage look={look} name={name} number={player?.number} position={player?.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" speaking={typed.length < text.length || voiceSpeaking} emotion={touring ? null : reaction?.emotion ?? null} />
+            <AvatarStage look={look} name={name} number={player?.number} position={player?.position} heightCm={heightCm} crown={crown} focus="busto" speaking={typed.length < text.length || voiceSpeaking} emotion={reaction?.emotion ?? null} />
           </Suspense>
-          {!touring && (
-            <button
-              type="button"
-              onClick={() => setTour(0)}
-              aria-label="Que mi personaje me enseñe cómo funciona la app"
-              className="absolute left-0 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
-            >
-              <CircleHelp aria-hidden="true" className="h-5 w-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={giveTip}
+            aria-label="Que mi personaje me dé un consejo sobre la app"
+            className="absolute left-0 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
+          >
+            <CircleHelp aria-hidden="true" className="h-5 w-5" />
+          </button>
           {hasVoice && (
             <button
               type="button"
