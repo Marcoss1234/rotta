@@ -47,6 +47,10 @@ Rotta, abramos los chats que abramos. Reglas:
 | D23 | **Rotta no copia la estructura del TNT.** Qué ven los compañeros del ranking lo decide cada club, por grupo: «nada» (de serie), «podio», «puesto» o «nota» (como mucho la nota global). El detalle, la evolución y los comentarios solo los ven el propio jugador y los entrenadores de su equipo | 30-11 | dada en chat (resuelve Q1, Q2 y Q7 en el servidor) |
 | D24 | **Ser administrador no da permisos sobre las notas**: las ven y las ponen solo los entrenadores de cada equipo (un admin que entrena lo hace como entrenador). Marcos propone además **que no exista el administrador** y sus tareas pasen a los entrenadores: pendiente de estudiar (Q14) | 30-11 | dada en chat (resuelve Q8) |
 
+| D25 | **Equipos a medida de cada club**, sin la estructura del TNT (Masculino/Femenino/Escuela): cada equipo con categoría (escuela… sénior, veteranos), sexo (masculino/femenino/mixto), letra (A/B), playa o pista, horario y entrenadores. Un club nuevo empieza sin equipos. Pantalla «Equipos del club» con modelos de inicio. Orden: fases 1 (datos) y 2 (pantalla) juntas; luego limpieza de lo del TNT | 30-11 | dada en chat |
+| D26 | **Responsable del club** (resuelve Q14): se mantiene una figura solo para organizar el club (equipos, solicitudes, colores, escudo). Las notas, solo los entrenadores (D24) | 30-11 | dada en chat |
+| D27 | **Canchas reales**: las pistas se dibujan con colores de pista de verdad (no los del tema) y completas | 30-11 | dada en chat |
+
 ### Dudas por recuperar (no se han resuelto ni inventado; hay que preguntarlas)
 
 | Id | Duda |
@@ -63,7 +67,7 @@ Rotta, abramos los chats que abramos. Reglas:
 | Q10 | **Playa** no está en ningún grupo (no tiene ranking). ¿Se evalúa o no? ¿Y los equipos nuevos de otros clubs: cuál es la regla por defecto (¿privado, como Masculino/Femenino, y el club activa el ranking público?) |
 | Q11 | **Resto de la ficha del jugador** (estatura, foto, personaje, títulos): hoy la ve cualquier persona aprobada de cualquier equipo, incluidas familias. Mi propuesta anterior de limitar la estatura **no fue una decisión de Marcos**. ¿Qué se enseña de otros jugadores? |
 | Q12 | **El README tiene un «Plan» antiguo** (marca como pendiente lo que ya está hecho). Para que haya una sola fuente de verdad, ¿lo sustituimos por un enlace a este archivo? |
-| Q14 | **¿Quitar el papel de administrador?** Hoy el administrador aprueba solicitudes, cambia roles, colores, nombre y escudo, descarga copias y gestiona la tienda. ¿Todo eso pasa a los entrenadores (¿a todos o a uno «responsable»?), o se queda un administrador solo para esas tareas? |
+| Q14 | (Resuelta con D26.) **¿Quitar el papel de administrador?** Hoy el administrador aprueba solicitudes, cambia roles, colores, nombre y escudo, descarga copias y gestiona la tienda. ¿Todo eso pasa a los entrenadores (¿a todos o a uno «responsable»?), o se queda un administrador solo para esas tareas? |
 | Q13 | **Decisiones de chats anteriores que no estén aquí** y que Marcos recuerde (por ejemplo sobre precios, marca, módulos o diseño): hay que apuntarlas cuando salgan. |
 
 ---
