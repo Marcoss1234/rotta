@@ -53,6 +53,71 @@ const dome = (color, radius, { y = 0.235, squash = 1.02, cover = 1.12 } = {}) =>
 const tube = (points, radius, color, segments = 24) =>
   piece(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments, radius, 10, false), color);
 
+
+// Estrella de cinco puntas con las puntas y los valles redondeados (que parezca de pegatina o de juguete, no un recorte).
+// `outer`: radio hasta la punta; `inner`: radio de los valles; `round`: cuánto se redondea (0 = esquinas vivas).
+export const starShape = (outer, inner = outer * 0.47, round = 0.2, points = 5) => {
+  const vertices = Array.from({ length: points * 2 }, (_, index) => {
+    const radius = index % 2 ? inner : outer;
+    const angle = Math.PI / 2 + (index / (points * 2)) * Math.PI * 2;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  });
+  const towards = (from, to, amount) => [from[0] + (to[0] - from[0]) * amount, from[1] + (to[1] - from[1]) * amount];
+  const shape = new THREE.Shape();
+  vertices.forEach((vertex, index) => {
+    const before = towards(vertex, vertices[(index + vertices.length - 1) % vertices.length], round);
+    const after = towards(vertex, vertices[(index + 1) % vertices.length], round);
+    if (index === 0) shape.moveTo(before[0], before[1]);
+    else shape.lineTo(before[0], before[1]);
+    shape.quadraticCurveTo(vertex[0], vertex[1], after[0], after[1]);
+  });
+  shape.closePath();
+  return shape;
+};
+
+// Estrella con grosor (en metros) y los bordes biselados, centrada en el origen y mirando a +z.
+export const starGeometry = (outer, thickness = 0.02, options = {}) => {
+  const bevel = thickness * 0.22;
+  const depth = thickness - bevel * 2;
+  const geometry = new THREE.ExtrudeGeometry(starShape(outer - bevel, (options.inner ?? outer * 0.47) - bevel, options.round ?? 0.2), {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 5,
+  });
+  geometry.translate(0, 0, -depth / 2);
+  return geometry;
+};
+
+// Estrella con contorno: una estrella negra algo mayor y más fina detrás, de modo que se ve un borde limpio como el
+// del resto del dibujo (el trazo automático sale a rayas en las piezas con bisel).
+// `facing`: 1 si se ve desde delante (+z), -1 si se ve desde detrás (mochilas) y 0 si se ve por los dos lados (el contorno
+// va entonces en el centro, más fino): así el contorno va siempre por detrás de la estrella.
+const inkedStar = (outer, thickness, color, material = {}, shape = {}, facing = 1) =>
+  group(
+    piece(starGeometry(outer + 0.006, thickness * 0.7, shape), "#0b0b0e", [0, 0, -facing * thickness * 0.1], [0, 0, 0], [1, 1, 1], { ink: false, rough: 1 }),
+    piece(starGeometry(outer, thickness, shape), color, [0, 0, facing * thickness * 0.05], [0, 0, 0], [1, 1, 1], { ink: false, ...material }),
+  );
+
+const place = (object, position, rotation = [0, 0, 0]) => {
+  object.position.set(...position);
+  object.rotation.set(...rotation);
+  return object;
+};
+
+// Muelle (hélice fina) de abajo a arriba, para antenas con estrellas.
+const spring = (height, radius, turns, tubeRadius, color) => {
+  const steps = turns * 12;
+  const points = Array.from({ length: steps + 1 }, (_, index) => {
+    const t = index / steps;
+    const angle = t * turns * Math.PI * 2;
+    return [Math.cos(angle) * radius, t * height, Math.sin(angle) * radius];
+  });
+  return tube(points, tubeRadius, color, steps * 2);
+};
+
 const HEAD = {
   "orejas-gato": () =>
     group(
@@ -102,6 +167,29 @@ const HEAD = {
       piece(cylinder(0.006, 0.006, 0.22, 6), "#27272a", [0.07 * s, 0.57, 0.08], [0.2, 0, -s * 0.2]),
       piece(sphere(0.03), "#4ade80", [0.098 * s, 0.685, 0.1], [0, 0, 0], [1, 1, 1], { emissive: "#22c55e" }),
     ])),
+  // Diadema con dos estrellas en muelles: una grande y una pequeña, que brillan un poco.
+  "diadema-estrellas": () => {
+    const arm = (side, tilt, height, outer) => {
+      const base = [0.085 * side, 0.5, 0];
+      const top = [base[0] + Math.sin(tilt) * side * height, base[1] + Math.cos(tilt) * height];
+      const spiral = spring(height, 0.009, 4, 0.0042, "#facc15");
+      spiral.userData.noInk = true;
+      const holder = group(spiral);
+      holder.position.set(base[0], base[1], base[2]);
+      holder.rotation.z = -side * tilt;
+      // facing 0: se ve igual por delante que por detrás.
+      const star = inkedStar(outer, 0.024, "#fde047", { emissive: "#f59e0b", rough: 0.32 }, {}, 0);
+      star.position.set(top[0], top[1] + outer * 0.62, 0);
+      star.rotation.z = side * 0.2;
+      return [holder, star];
+    };
+    return group(
+      // Por fuera del pelo (la cabeza mide 0,235 de radio y el pelo ocupa unos 3 cm más).
+      piece(torus(0.283, 0.012, Math.PI * 0.86), "#4c3fb1", [0, 0.235, -0.012], [0.12, 0, Math.PI / 2 - (Math.PI * 0.86) / 2], [1, 1, 1], { rough: 0.45 }),
+      arm(-1, 0.3, 0.1, 0.07),
+      arm(1, 0.3, 0.085, 0.048),
+    );
+  },
   "gorro-fiesta": () =>
     group(
       piece(cone(0.12, 0.3, 20), "#f472b6", [0, 0.6, 0.0], [0.12, 0, 0.1]),
@@ -273,6 +361,15 @@ const BACK = {
       piece(box(0.025, 0.3, 0.012), "#9a3412", [0.07, 0.0, -0.125], [0, 0, 0.1]),
       piece(box(0.025, 0.3, 0.012), "#9a3412", [-0.07, 0.0, -0.125], [0, 0, -0.1]),
     ),
+  // Mochila con forma de estrella, con bolsillo, asa y tirantes.
+  "mochila-estrella": () =>
+    group(
+      place(inkedStar(0.135, 0.09, "#facc15", { rough: 0.4 }, { round: 0.2 }, -1), [0, -0.015, -0.187]),
+      place(inkedStar(0.078, 0.018, "#ca8a04", { rough: 0.5 }, { round: 0.22 }, -1), [0, -0.02, -0.241]),
+      piece(torus(0.032, 0.0065, Math.PI), "#a16207", [0, 0.12, -0.187], [0, 0, 0], [1, 1, 1], { ink: false }),
+      piece(box(0.022, 0.28, 0.01), "#a16207", [0.062, 0.0, -0.13], [0, 0, 0.09], [1, 1, 1], { ink: false }),
+      piece(box(0.022, 0.28, 0.01), "#a16207", [-0.062, 0.0, -0.13], [0, 0, -0.09], [1, 1, 1], { ink: false }),
+    ),
   arco: () =>
     slung(
       group(
@@ -285,8 +382,25 @@ const BACK = {
     ),
 };
 
+// Pegatina en el moflete (el izquierdo del personaje): pegada a la cara y mirando hacia fuera. Borde blanco, estrella
+// amarilla y un brillito, sin trazo negro (es una pegatina plana y fina).
+const cheekSticker = () => {
+  const center = new THREE.Vector3(0, 0.235, 0);
+  const normal = new THREE.Vector3(0.42, -0.44, 0.8).normalize();
+  const holder = group(
+    piece(starGeometry(0.052, 0.006, { round: 0.26 }), "#ffffff", [0, 0, 0], [0, 0, 0], [1, 1, 1], { ink: false, rough: 0.3 }),
+    piece(starGeometry(0.041, 0.008, { round: 0.26 }), "#facc15", [0, 0, 0.003], [0, 0, 0], [1, 1, 1], { ink: false, rough: 0.28, emissive: "#f59e0b" }),
+  );
+  // Un poco girada, como si se hubiera pegado a mano.
+  holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  holder.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.16));
+  holder.position.copy(center).addScaledVector(normal, 0.2395);
+  return holder;
+};
+
 // Cara (hueso `Head`). La cara del modelo está en z ≈ +0.22; los ojos, a y ≈ 0.27; la boca, a y ≈ 0.11.
 const FACE = {
+  "pegatina-estrella": cheekSticker,
   "nariz-payaso": () => piece(sphere(0.042), "#ef4444", [0, 0.185, 0.232], [0, 0, 0], [1, 1, 0.9], { rough: 0.35 }),
   "parche-pirata": () =>
     group(
@@ -317,6 +431,13 @@ const NECK = {
       piece(torus(0.09, 0.005), "#dc2626", [0, 0.085, 0.01], [Math.PI / 2 - 0.35, 0, 0], [1, 1, 1], { ink: false }),
       piece(cylinder(0.04, 0.04, 0.012, 18), GOLD, [0, -0.03, 0.12], [Math.PI / 2 - 0.1, 0, 0], [1, 1, 1], { metal: 0.3, rough: 0.3 }),
       piece(sphere(0.014), "#fff3b0", [0, -0.03, 0.128], [0, 0, 0], [1, 1, 0.4], { ink: false }),
+    ),
+  // Cadena fina dorada con una estrella de colgante y un brillito.
+  "collar-estrella": () =>
+    group(
+      piece(torus(0.09, 0.0055), GOLD, [0, 0.085, 0.01], [Math.PI / 2 - 0.35, 0, 0], [1, 1, 1], { ink: false, metal: 0.4, rough: 0.3 }),
+      place(inkedStar(0.064, 0.02, GOLD, { metal: 0.45, rough: 0.28 }, { round: 0.24 }), [0, -0.05, 0.126], [-0.12, 0, 0]),
+      piece(sphere(0.0095), "#fff7c2", [0, -0.047, 0.141], [0, 0, 0], [1, 1, 0.5], { ink: false, emissive: "#fde68a" }),
     ),
   "collar-flores": () =>
     group(

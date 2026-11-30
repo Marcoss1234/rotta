@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Cat, Check, Coins, Crown, Flame, Gem, Glasses, Lock, Orbit, Shield, Shirt, ShoppingBag, Smile, Snowflake, Sparkles, Star, Zap } from "lucide-react";
+import { ArrowLeft, Cat, Check, Coins, Crown, Flame, Gem, Gift, Glasses, Lock, Orbit, Shield, Shirt, ShoppingBag, Smile, Snowflake, Sparkles, Star, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { buyShopItem, getProfile, getShop, saveCharacter } from "@/app/api.js";
+import { buyShopItem, claimShopItem, getProfile, getShop, saveCharacter } from "@/app/api.js";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import CoinBurst from "@/app/components/CoinBurst.jsx";
 import { Notice } from "@/app/ui/index.js";
@@ -71,6 +71,8 @@ const SHIRT_LOOKS = {
   "shirt:fuego": "linear-gradient(0deg, #facc15, #f97316 35%, #b91c1c 70%, #450a0a)",
   "shirt:bomba": "radial-gradient(circle at 50% 45%, #fff7ae, #ff8a00 30%, #ff3800 55%, #0b0b0f 75%)",
   "shirt:oro": "linear-gradient(135deg, #fff3b0, #e8b923 45%, #8a6512)",
+  "shirt:estrellas":
+    "radial-gradient(circle at 22% 28%, #fde68a 0 2px, transparent 3px), radial-gradient(circle at 74% 20%, #fff 0 1.5px, transparent 2.5px), radial-gradient(circle at 60% 62%, #facc15 0 2.5px, transparent 3.5px), radial-gradient(circle at 30% 78%, #f9a8d4 0 2px, transparent 3px), linear-gradient(160deg, #1e1b4b, #4c1d95 70%, #7c3aed)",
   "shirt:telarana":
     "repeating-conic-gradient(from 0deg at 50% 45%, rgba(255,255,255,0.85) 0deg 2deg, transparent 2deg 30deg), repeating-radial-gradient(circle at 50% 45%, transparent 0 9px, rgba(255,255,255,0.8) 9px 10.5px), #0a0a0b",
   "shirt:cuervo": "repeating-conic-gradient(from 0deg at 50% 45%, rgba(255,107,0,0.6) 0deg 4deg, transparent 4deg 16deg), radial-gradient(circle at 50% 45%, #2a2a30 30%, #111113 70%)",
@@ -104,7 +106,8 @@ function ItemArt({ item }) {
     );
   }
   if (ACCESSORY_ICONS[item.category]) {
-    const Icon = ACCESSORY_ICONS[item.category];
+    // Los objetos de estrellas llevan una estrella en su tarjeta.
+    const Icon = item.id.includes("estrella") ? Star : ACCESSORY_ICONS[item.category];
     return (
       <span
         className="flex h-14 w-14 items-center justify-center rounded-2xl shadow-[inset_0_-6px_12px_rgba(0,0,0,0.3),0_4px_14px_rgba(0,0,0,0.4)] ring-2 ring-white/20"
@@ -182,6 +185,23 @@ export default function ShopPage({ onAccessLost }) {
     }
   };
 
+  // Un regalo del administrador principal: se reclama gratis, sin gastar coins.
+  const claim = async () => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await claimShopItem(selected.id);
+      setShop((current) => ({ ...current, items: current.items.map((item) => (item.id === selected.id ? { ...item, owned: true, gift: false } : item)) }));
+      setBurst({ amount: 0, status: "gift", key: Date.now() });
+      setMessage(`¡${selected.name} ya es tuyo! Era un regalo.`);
+    } catch (requestError) {
+      handleError(requestError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const wear = async () => {
     setBusy(true);
     setError("");
@@ -197,7 +217,7 @@ export default function ShopPage({ onAccessLost }) {
     }
   };
 
-  const missing = selected && !selected.owned ? Math.max(0, selected.price - shop.balance) : 0;
+  const missing = selected && !selected.owned && !selected.gift ? Math.max(0, selected.price - shop.balance) : 0;
 
   // Pantalla fija en el móvil (Premium deportivo): arriba el escaparate con tu personaje (siempre a la vista) y las
   // categorías; los artículos se deslizan por dentro y el botón de comprar o ponértelo queda abajo, fijo. En
@@ -281,6 +301,11 @@ export default function ShopPage({ onAccessLost }) {
                     <Check aria-hidden="true" className="h-3.5 w-3.5" />
                     {worn ? "Tuyo · Puesto" : "Tuyo"}
                   </span>
+                ) : item.gift ? (
+                  <span className="flex items-center gap-1 rounded-full bg-voy/15 px-2.5 py-0.5 text-sm font-extrabold text-voy-text">
+                    <Gift aria-hidden="true" className="h-3.5 w-3.5" />
+                    Regalo · Gratis
+                  </span>
                 ) : (
                   <span className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-extrabold tabular-nums ${affordable ? "bg-gold/15 text-gold-text" : "bg-raised text-ink-muted"}`}>
                     {!affordable && <Lock aria-hidden="true" className="h-3 w-3" />}
@@ -308,7 +333,17 @@ export default function ShopPage({ onAccessLost }) {
             <span className="block truncate text-sm font-bold text-ink">{selected.name}</span>
           </p>
           <div className="w-[58%] shrink-0">
-            {!selected.owned ? (
+            {!selected.owned && selected.gift ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={claim}
+                className="ui-btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-control bg-club px-3 font-display text-base font-extrabold text-on-club disabled:opacity-60"
+              >
+                <Gift aria-hidden="true" className="h-5 w-5" />
+                {busy ? "Reclamando…" : "Reclamar gratis"}
+              </button>
+            ) : !selected.owned ? (
               <button
                 type="button"
                 disabled={busy || missing > 0}

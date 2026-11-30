@@ -2,14 +2,14 @@ import hashlib
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pymongo import ASCENDING, ReturnDocument
 
 from clubs import session_cookie, with_club
@@ -29,7 +29,12 @@ class GoogleLogin(BaseModel):
     credential: str = Field(min_length=1, max_length=8192)
 
 
+PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+
+
 class UserUpdate(BaseModel):
+    # Cambiar el nombre de otra persona solo puede el administrador principal (el de la configuración del servidor).
+    name: Optional[PersonName] = None
     status: Optional[Literal["approved", "rejected"]] = None
     role: Optional[Role] = None
     team_id: Optional[TeamId] = None
@@ -39,7 +44,7 @@ class UserUpdate(BaseModel):
 
     @model_validator(mode="after")
     def needs_a_change(self):
-        extras = any(getattr(self, field) is not None for field in ("also_plays", "coached_team_ids", "match_editor"))
+        extras = any(getattr(self, field) is not None for field in ("also_plays", "coached_team_ids", "match_editor", "name"))
         if self.status is None and self.role is None and "team_id" not in self.model_fields_set and not extras:
             raise ValueError("Indica un estado, un rol o un equipo")
         return self
@@ -72,6 +77,12 @@ def _google_client_id():
 def _admin_emails():
     raw = os.environ.get("ADMIN_EMAILS", "")
     return {email.strip().casefold() for email in raw.split(",") if email.strip()}
+
+
+def is_main_admin(user):
+    """El administrador principal: quien está en ADMIN_EMAILS (la configuración del servidor). Otros administradores
+    se hacen desde la app y no lo son."""
+    return user.get("role") == "admin" and (user.get("email") or "").casefold() in _admin_emails()
 
 
 def _hash_token(token):
@@ -131,6 +142,8 @@ def _public_user(user):
         "also_plays": bool(user.get("also_plays")),
         "coached_team_ids": user.get("coached_team_ids", []),
         "match_editor": bool(user.get("match_editor")),
+        # Solo el administrador principal puede regalar objetos y cambiar nombres (la app lo usa para enseñar esas opciones).
+        "main_admin": is_main_admin(user),
         "consent": _public_consent(user.get("consent")),
     }
 
@@ -213,6 +226,12 @@ async def require_admin(user=Depends(current_user)):
     if user["status"] != "approved" or user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Solo para administradores")
     reject_if_password_must_change(user)
+    return user
+
+
+async def require_main_admin(user=Depends(require_admin)):
+    if not is_main_admin(user):
+        raise HTTPException(status_code=403, detail="Solo para el administrador principal")
     return user
 
 
@@ -349,6 +368,14 @@ async def update_user(
     target = await db.users.find_one({"id": user_id})
     if not target:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Cambiar el nombre (también en su ficha de la plantilla): solo el administrador principal.
+    if body.name is not None and body.name != target["name"]:
+        if not is_main_admin(admin):
+            raise HTTPException(status_code=403, detail="Solo el administrador principal puede cambiar nombres")
+        await db.users.update_one({"id": user_id}, {"$set": {"name": body.name}})
+        await db.players.update_one({"user_id": user_id}, {"$set": {"name": body.name, "updated_at": _now()}})
+        target = {**target, "name": body.name}
 
     reviewed = {"reviewed_by": admin["id"], "reviewed_at": _now()}
     team_change = {"team_id": body.team_id} if "team_id" in body.model_fields_set else {}

@@ -71,7 +71,8 @@ function TemporaryPassword({ user, onCreate }) {
   );
 }
 
-export default function UserDialog({ user, isSelf, teams, onSave, onCreateTemporaryPassword, onClose }) {
+// `canManage`: solo el administrador principal (cambiar el nombre y regalar objetos de la tienda).
+export default function UserDialog({ user, isSelf, teams, onSave, onCreateTemporaryPassword, onClose, canManage = false, onGift }) {
   const dialogRef = useRef(null);
   const [role, setRole] = useState(user.role ?? "");
   const [teamId, setTeamId] = useState(user.team_id ?? "");
@@ -81,6 +82,8 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const [name, setName] = useState(user.name);
+  const [giftState, setGiftState] = useState({ busy: false, message: "", error: "" });
 
   const isApproved = user.status === "approved";
   const isPending = user.status === "pending";
@@ -92,7 +95,8 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
   const coachedChanged = [...coached].sort().join() !== [...(user.coached_team_ids ?? [])].sort().join();
   const alsoPlaysChanged = alsoPlays !== Boolean(user.also_plays);
   const matchEditorChanged = matchEditor !== Boolean(user.match_editor);
-  const hasChanges = role !== (user.role ?? "") || team !== (user.team_id ?? null) || coachedChanged || alsoPlaysChanged || matchEditorChanged;
+  const nameChanged = canManage && name.trim() !== user.name && name.trim().length >= 2;
+  const hasChanges = nameChanged || role !== (user.role ?? "") || team !== (user.team_id ?? null) || coachedChanged || alsoPlaysChanged || matchEditorChanged;
 
   const toggleCoached = (id) =>
     setCoached((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -116,6 +120,7 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
 
   const save = () => {
     const changes = {};
+    if (nameChanged) changes.name = name.trim();
     if (role !== (user.role ?? "")) changes.role = role;
     if (team !== (user.team_id ?? null)) changes.team_id = team;
     if (alsoPlaysChanged) changes.also_plays = alsoPlays;
@@ -133,6 +138,20 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
   else if (wasOnRoster && team !== user.team_id) rosterNote = "Pasará a la plantilla del nuevo equipo, en el banquillo.";
   else if (!wasOnRoster && willBeOnRoster) rosterNote = "Entrará en la plantilla de este equipo, en el banquillo.";
   else if (playsNow && !team) rosterNote = "Sin equipo no aparecerá en ninguna plantilla.";
+
+  const gift = async (pack) => {
+    setGiftState({ busy: true, message: "", error: "" });
+    try {
+      const result = await onGift(pack);
+      setGiftState({
+        busy: false,
+        message: result.gifted > 0 ? `Listo: ${result.gifted} objetos para que ${user.name.split(" ")[0]} los reclame gratis en la tienda.` : "Ya tiene todo lo de este paquete.",
+        error: "",
+      });
+    } catch (giftError) {
+      setGiftState({ busy: false, message: "", error: giftError.message });
+    }
+  };
 
   const statusText = isPending ? "Esperando acceso" : isApproved ? roleLabel(user.role) : "Sin acceso";
 
@@ -158,6 +177,13 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
       )}
 
       <div className="mt-4 space-y-4">
+        {canManage && (
+          <div>
+            <label htmlFor="user-name" className={labelClass}>Nombre</label>
+            <input id="user-name" value={name} maxLength={120} disabled={busy} onChange={(event) => setName(event.target.value)} className={selectClass} />
+            <p className="mt-1 text-xs text-zinc-400">Solo tú, como administrador principal, puedes cambiarlo. Se cambia también en la plantilla.</p>
+          </div>
+        )}
         {isSelf ? (
           <p className="text-sm text-zinc-300">Tu acceso solo puede cambiarlo otro administrador. Sí puedes cambiar tu equipo.</p>
         ) : (
@@ -177,6 +203,18 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
             {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
+
+        {canManage && isApproved && (
+          <div className="space-y-2 rounded-xl border border-white/10 p-3" data-testid="gifts">
+            <p className="text-sm font-semibold text-zinc-200">Regalos de la tienda</p>
+            <p className="text-xs text-zinc-400">No se le dan directamente: le salen en la tienda con «Reclamar gratis».</p>
+            <button type="button" disabled={giftState.busy || busy} onClick={() => gift("estrellas")} className={secondaryClass + " w-full"}>
+              {giftState.busy ? "Regalando…" : "Regalar todo lo de estrellas"}
+            </button>
+            {giftState.message && <p role="status" className="text-sm font-semibold text-zinc-100">{giftState.message}</p>}
+            {giftState.error && <p role="alert" className="text-sm font-semibold text-red-200">{giftState.error}</p>}
+          </div>
+        )}
 
         {canBeEditor && !isSelf && (
           <label className="flex min-h-11 items-start gap-3 py-1 text-sm text-zinc-200">

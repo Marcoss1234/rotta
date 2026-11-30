@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight, HeartHandshake, Search } from "lucide-react";
-import { createTemporaryPassword, listTeams, listUsers, updateUser } from "@/app/api.js";
+import { createTemporaryPassword, giveGift, listTeams, listUsers, updateUser } from "@/app/api.js";
 import Avatar from "@/app/components/Avatar.jsx";
 import BackupCard from "@/app/components/BackupCard.jsx";
 import UserDialog from "@/app/components/UserDialog.jsx";
@@ -227,6 +227,8 @@ export default function UsersPage({ currentUser, onAccessLost }) {
           key={selected.id}
           user={selected}
           isSelf={selected.id === currentUser.id}
+          canManage={Boolean(currentUser?.main_admin)}
+          onGift={(pack) => giveGift(selected.id, pack)}
           teams={teams}
           onSave={save}
           onCreateTemporaryPassword={async () => {

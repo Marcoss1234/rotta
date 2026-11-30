@@ -35,7 +35,7 @@ Accent = Literal["none", "blanco", "negro", "naranja", "azul", "rosa", "amarillo
 KneePads = Literal["negro", "blanco", "naranja", "azul", "rosa"]
 Shoes = Literal["blanco", "negro", "naranja", "azul", "rosa", "amarillo", "neon", "oro"]
 Glasses = Literal["none", "redondas", "sol", "deporte"]
-Shirt = Literal["normal", "rayo", "fuego", "bomba", "oro", "telarana", "cuervo"]
+Shirt = Literal["normal", "rayo", "fuego", "bomba", "oro", "telarana", "cuervo", "estrellas"]
 # Efectos en la pizarra 3D al rematar, recibir y colocar (de la tienda).
 FxRemate = Literal["none", "fuego", "rayo", "galaxia", "oro"]
 FxRecepcion = Literal["none", "fuego", "rayo", "galaxia", "oro", "hielo"]

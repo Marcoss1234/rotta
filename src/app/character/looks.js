@@ -169,6 +169,7 @@ export const SHIRTS = [
   { id: "telarana", label: "Club Telaraña", shop: "shirt:telarana" },
   { id: "cuervo", label: "Club Cuervo", shop: "shirt:cuervo" },
   { id: "oro", label: "Club Oro", shop: "shirt:oro" },
+  { id: "estrellas", label: "Club Estrellas", shop: "shirt:estrellas" },
 ];
 
 // Efectos en la pizarra 3D (de la tienda). Deben coincidir con backend/shop.py.

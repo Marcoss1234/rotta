@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { ACCESSORY_SLOTS } from "@/app/character/accessories.js";
-import { ACCESSORY_BUILDERS, attachAccessories } from "@/app/character/accessories3D.js";
+import { ACCESSORY_BUILDERS, attachAccessories, starGeometry } from "@/app/character/accessories3D.js";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 
 describe("accesorios de la tienda", () => {
@@ -38,5 +38,19 @@ describe("accesorios de la tienda", () => {
     const look = normalizeLook({ ...lookFromSeed("x", false), acc_head: undefined });
     ACCESSORY_SLOTS.forEach((slot) => expect(look[slot.field]).toBe("none"));
     expect(attachAccessories(new THREE.Group(), look)).toEqual([]);
+  });
+
+  it("las cosas de estrellas: cinco objetos y la estrella mide lo que se le pide", () => {
+    const stars = ACCESSORY_SLOTS.flatMap((slot) => slot.options.filter((option) => option.id.includes("estrella"))).map((option) => option.id);
+    expect(stars.sort()).toEqual(["collar-estrella", "diadema-estrellas", "mochila-estrella", "pegatina-estrella"]);
+    // Una estrella de radio 0,1 con grosor 0,02: cabe en 0,2 de ancho (sin pasarse) y tiene el grosor pedido.
+    const geometry = starGeometry(0.1, 0.02);
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox.getSize(new THREE.Vector3());
+    expect(size.x).toBeLessThanOrEqual(0.2);
+    expect(size.x).toBeGreaterThan(0.17);
+    expect(size.z).toBeCloseTo(0.02, 3);
+    // Centrada en el origen.
+    expect(Math.abs(geometry.boundingBox.min.z + geometry.boundingBox.max.z)).toBeLessThan(1e-6);
   });
 });

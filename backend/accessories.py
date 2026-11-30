@@ -25,6 +25,7 @@ ACCESSORY_SLOTS = {
             ("sombrero-pirata", "Sombrero pirata", 90, "#18181b"),
             ("casco-vikingo", "Casco vikingo", 100, "#9ca3af"),
             ("corona-real", "Corona real", 150, "#facc15"),
+            ("diadema-estrellas", "Diadema de estrellas", 90, "#6d5bd0"),
         ],
     ),
     "back": (
@@ -43,6 +44,7 @@ ACCESSORY_SLOTS = {
             ("escudo", "Escudo", 80, "#b91c1c"),
             ("mochila", "Mochila", 50, "#f97316"),
             ("arco", "Arco", 70, "#92400e"),
+            ("mochila-estrella", "Mochila de estrella", 70, "#facc15"),
         ],
     ),
     "face": (
@@ -52,6 +54,7 @@ ACCESSORY_SLOTS = {
             ("nariz-payaso", "Nariz de payaso", 30, "#ef4444"),
             ("parche-pirata", "Parche pirata", 40, "#18181b"),
             ("bigote-falso", "Bigote falso", 30, "#27272a"),
+            ("pegatina-estrella", "Pegatina de estrella", 40, "#facc15"),
         ],
     ),
     "neck": (
@@ -63,6 +66,7 @@ ACCESSORY_SLOTS = {
             ("pajarita", "Pajarita", 40, "#dc2626"),
             ("medalla-oro", "Medalla de oro", 70, "#e8b923"),
             ("collar-flores", "Collar de flores", 40, "#f472b6"),
+            ("collar-estrella", "Collar de estrella", 60, "#e8b923"),
         ],
     ),
     "tail": (

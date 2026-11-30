@@ -251,6 +251,7 @@ export const SPECIAL_SHIRTS = {
   oro: { shirt: "#141210", trim: "#e8b923", number: "#f5c542" },
   telarana: { shirt: "#0a0a0b", trim: "#f4f4f5", number: "#ffffff" },
   cuervo: { shirt: "#111113", trim: "#ff6b00", number: "#ff8a1f" },
+  estrellas: { shirt: "#1e1b4b", trim: "#facc15", number: "#fde047" },
 };
 
 // ---------- Estampado de toda la camiseta ----------
@@ -287,7 +288,84 @@ function sidePanels(context, color, width = 34) {
   });
 }
 
+// Estrella redondeada para estampar en la tela (puntas y valles suaves).
+function starPath(context, x, y, outer, rotation = -Math.PI / 2) {
+  const inner = outer * 0.47;
+  const vertices = Array.from({ length: 10 }, (_, index) => {
+    const radius = index % 2 ? inner : outer;
+    const angle = rotation + (index * Math.PI) / 5;
+    return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
+  });
+  const towards = (from, to, amount) => [from[0] + (to[0] - from[0]) * amount, from[1] + (to[1] - from[1]) * amount];
+  context.beginPath();
+  vertices.forEach((vertex, index) => {
+    const before = towards(vertex, vertices[(index + 9) % 10], 0.2);
+    const after = towards(vertex, vertices[(index + 1) % 10], 0.2);
+    if (index === 0) context.moveTo(before[0], before[1]);
+    else context.lineTo(before[0], before[1]);
+    context.quadraticCurveTo(vertex[0], vertex[1], after[0], after[1]);
+  });
+  context.closePath();
+}
+
 const SHIRT_PATTERNS = {
+  // Cielo de noche con estrellas de tres tamaños, destellos y una franja dorada de estrellitas a cada lado.
+  estrellas(context) {
+    const sky = context.createLinearGradient(0, 0, 0, PATTERN_H);
+    sky.addColorStop(0, "#1e1b4b");
+    sky.addColorStop(0.6, "#3b1d7a");
+    sky.addColorStop(1, "#5b21b6");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, PATTERN_W, PATTERN_H);
+    const random = seeded(41);
+    // Polvo de estrellas diminuto.
+    for (let index = 0; index < 150; index += 1) {
+      context.fillStyle = `rgba(255,255,255,${0.2 + random() * 0.6})`;
+      context.beginPath();
+      context.arc(random() * PATTERN_W, random() * PATTERN_H, 0.6 + random() * 1.1, 0, Math.PI * 2);
+      context.fill();
+    }
+    // Estrellas: pocas grandes, más medianas y pequeñas, con un resplandor suave.
+    const colors = ["#facc15", "#fde68a", "#ffffff", "#f9a8d4"];
+    [[7, 10, 14], [10, 6, 9], [16, 3.5, 5.5]].forEach(([count, min, max], tier) => {
+      for (let index = 0; index < count * 3; index += 1) {
+        const x = random() * PATTERN_W;
+        const y = 22 + random() * (PATTERN_H - 58);
+        const size = min + random() * (max - min);
+        context.save();
+        context.shadowColor = tier === 0 ? "#fde047" : "rgba(253,224,71,0.6)";
+        context.shadowBlur = tier === 0 ? 10 : 5;
+        context.fillStyle = colors[Math.floor(random() * (tier === 0 ? 2 : colors.length))];
+        starPath(context, x, y, size, -Math.PI / 2 + (random() - 0.5) * 0.5);
+        context.fill();
+        context.restore();
+      }
+    });
+    // Destellos de cuatro puntas.
+    context.fillStyle = "rgba(255,255,255,0.85)";
+    for (let index = 0; index < 14; index += 1) {
+      const x = random() * PATTERN_W;
+      const y = 20 + random() * (PATTERN_H - 50);
+      const size = 3 + random() * 3;
+      context.beginPath();
+      context.moveTo(x, y - size * 1.6);
+      context.quadraticCurveTo(x, y, x + size * 1.6, y);
+      context.quadraticCurveTo(x, y, x, y + size * 1.6);
+      context.quadraticCurveTo(x, y, x - size * 1.6, y);
+      context.quadraticCurveTo(x, y, x, y - size * 1.6);
+      context.fill();
+    }
+    // Franjas doradas con estrellitas a los lados (bajo los brazos).
+    sidePanels(context, "#facc15", 26);
+    context.fillStyle = "#4c1d95";
+    [0.25, 0.75].forEach((at) => {
+      for (let y = 18; y < PATTERN_H - 16; y += 22) {
+        starPath(context, PATTERN_W * at, y, 6.5);
+        context.fill();
+      }
+    });
+    hems(context, "#facc15", "#fef08a");
+  },
   bomba(context) {
     context.fillStyle = "#0b0b0f";
     context.fillRect(0, 0, PATTERN_W, PATTERN_H);

@@ -18,6 +18,7 @@ const HEAD = [
   { id: "sombrero-pirata", label: "Sombrero pirata", shop: "head:sombrero-pirata" },
   { id: "casco-vikingo", label: "Casco vikingo", shop: "head:casco-vikingo" },
   { id: "corona-real", label: "Corona real", shop: "head:corona-real" },
+  { id: "diadema-estrellas", label: "Diadema de estrellas", shop: "head:diadema-estrellas" },
 ];
 
 const BACK = [
@@ -34,6 +35,7 @@ const BACK = [
   { id: "escudo", label: "Escudo", shop: "back:escudo" },
   { id: "mochila", label: "Mochila", shop: "back:mochila" },
   { id: "arco", label: "Arco", shop: "back:arco" },
+  { id: "mochila-estrella", label: "Mochila de estrella", shop: "back:mochila-estrella" },
 ];
 
 const FACE = [
@@ -41,6 +43,7 @@ const FACE = [
   { id: "nariz-payaso", label: "Nariz de payaso", shop: "face:nariz-payaso" },
   { id: "parche-pirata", label: "Parche pirata", shop: "face:parche-pirata" },
   { id: "bigote-falso", label: "Bigote falso", shop: "face:bigote-falso" },
+  { id: "pegatina-estrella", label: "Pegatina de estrella", shop: "face:pegatina-estrella" },
 ];
 
 const NECK = [
@@ -50,6 +53,7 @@ const NECK = [
   { id: "pajarita", label: "Pajarita", shop: "neck:pajarita" },
   { id: "medalla-oro", label: "Medalla de oro", shop: "neck:medalla-oro" },
   { id: "collar-flores", label: "Collar de flores", shop: "neck:collar-flores" },
+  { id: "collar-estrella", label: "Collar de estrella", shop: "neck:collar-estrella" },
 ];
 
 const TAIL = [

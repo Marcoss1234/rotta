@@ -51,6 +51,9 @@ export const saveCharacter = (look) => request("/profile/character", { method: "
 export const getProfile = () => request("/profile");
 export const getCoins = () => request("/coins");
 export const getShop = () => request("/shop");
+// Regalos: el administrador principal deja un paquete (p. ej. «estrellas») y la persona lo reclama gratis en la tienda.
+export const giveGift = (userId, pack) => request("/shop/gifts", { method: "POST", body: { user_id: userId, pack } });
+export const claimShopItem = (itemId) => request("/shop/claim", { method: "POST", body: { item_id: itemId } });
 export const buyShopItem = (itemId) => request("/shop/buy", { method: "POST", body: { item_id: itemId } });
 export const getRankingHonors = (groupId) => request(`/ranking/honors?group_id=${encodeURIComponent(groupId)}`);
 export const updateProfile = (changes) => request("/profile", { method: "PATCH", body: changes });
