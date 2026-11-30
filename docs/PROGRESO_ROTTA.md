@@ -144,3 +144,58 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
    premios), Linear (densidad y fluidez en escritorio) y Nike Training Club (contenido visual y personajes).
 3. Escribir aquí, por pantalla: funciona / genérico / cambios y por qué / alternativas / impacto, con prioridad.
 4. Resumen de propuestas ordenadas por impacto y esfuerzo para que Marcos elija.
+
+## Siguiente tarea (2): realismo del voleibol 3D — análisis hecho, SIN implementar (30-11-2026)
+
+### Encargo de Marcos (resumen fiel)
+- Remates: secuencia completa (preparación, aproximación, salto, armado, golpeo, aterrizaje); golpeo en la posición
+  real de la pelota; la pelota no se para, no cambia de trayectoria rara ni es atraída a la mano; el jugador adapta el
+  salto a la trayectoria; contacto convincente.
+- Saques: mejor preparación, lanzamiento natural y sincronizado, brazo coordinado con el contacto, mejor salto en
+  suspensión, sin movimientos bruscos.
+- Saltos y aterrizajes (lo que más le importa): preparación, impulso, elevación y aterrizaje naturales; pies que
+  despegan y apoyan con coherencia; cuerpo que acompaña; ni flotantes ni bruscos ni mecánicos; bloqueo, remate y saque
+  distintos.
+- Balón y jugadores como un conjunto: animaciones según trayectoria y velocidad; contacto sincronizado; sin
+  teletransportes, pausas ni correcciones visuales; coherente aunque el balón llegue de sitios difíciles.
+- Peso, anticipación, aceleración y frenada: que parezcan deportistas. Sin trucos que oculten fallos: corregir causas.
+  Sin perder rendimiento en el móvil. Primero explicar causas y solución; después implementar y comprobar con jugadas.
+
+### Causas encontradas (comprobadas en el código)
+1. **Dos cuerpos distintos.** La altura del balón en cada toque (`CONTACT_HEIGHT` en `Board3D.jsx`) sale del muñeco
+   de palitos 2D, no del personaje 3D: no cuenta su estatura (`height_cm`), sus posturas del editor ni su salto real.
+2. **El balón se lleva a la mano.** Para tapar ese desajuste, `Viewer3D` (`state.strikes`, `at.lerp(strike.point,
+   weight)`) arrastra el balón hacia la mano durante ±14 % del gesto: es la «atracción artificial».
+3. **Trayectoria sin física.** En horizontal, el balón sigue el arrastre grabado del entrenador (velocidad irregular);
+   en vertical, una curva de Bézier en el tiempo (`ballStateAt`). No hay gravedad: puede acelerar o frenar en el aire.
+4. **Pausas.** Entre dos vuelos el balón se queda quieto a la altura de contacto (`landed` → `CONTACT_HEIGHT`) si la
+   grabación tiene un parón; y el toque del jugador se empareja con el vuelo con hasta 140 ms de margen
+   (`CONTACT_MATCH_MS`): toques adelantados o atrasados.
+5. **Saltos sin gravedad.** `jumpAt` usa `altura · sen(π·t)^hang`: no es una parábola (despega lento y se queda
+   arriba). Tiempos y alturas de `gesture-times.json` no casan con la gravedad (medido con sus datos):
+   remate 1,20 m en 0,93 s (≈ físico, pero `hang` 0,71 lo hace flotar); saque 0,72 m en 1,19 s (físico: 0,77 s →
+   flota); bloqueo 1,08 m en 0,60 s (físico: 0,94 s → brusco). Además 1,2 m es mucho para un jugador de club.
+6. **El jugador no se adapta al balón.** El gesto empieza cuando se grabó y dura lo mismo siempre; la posición sale de
+   su propia pista. Nada ajusta el salto ni la batida a dónde y cuándo llega el balón.
+7. **Saque.** El lanzamiento es una curva a trozos (62 % subida suave, 38 % caída) sin gravedad, no ligada a la mano
+   que lanza ni al brazo que golpea.
+8. **Pies.** En el aire y al caer, los pies siguen la postura; en el suelo no se «clavan» (no hay bloqueo de pie),
+   y el aterrizaje solo tiene el aplastado visual (`squash`), no la flexión real de rodillas según la velocidad.
+
+### Solución propuesta (por fases, cada una medida con pruebas)
+- **F1 · Balón con física y contacto real.** Un solo cuerpo: el punto de contacto de cada toque se calcula con la mano
+  del personaje 3D (postura del editor + estatura + salto). Vuelos balísticos entre contactos (gravedad real,
+  velocidad horizontal constante) con la duración grabada; el toque del jugador se alinea exacto con el vuelo (sin
+  margen de 140 ms). Se quita el arrastre a la mano. Si un ataque grabado es demasiado lento para ir hacia abajo, se
+  avisa/ajusta el tiempo al grabar (no se dobla la física). Pruebas: mano-balón < 3 cm en cada contacto; en el aire
+  solo actúa la gravedad; sin saltos de posición.
+- **F2 · Saltos físicos y distintos.** Parábola real (tiempo en el aire = 2·√(2h/g)); alturas de club (remate ~0,7 m,
+  bloqueo ~0,5 m, saque en suspensión ~0,6 m); preparación y flexión al caer proporcionales a la velocidad; pies
+  clavados mientras apoyan. Bloqueo vertical con dos pies, remate con batida y avance, saque con lanzamiento y avance.
+  Las posturas del editor se respetan; cambian los tiempos del salto.
+- **F3 · El jugador se adapta al balón.** Antes del despegue, el jugador ajusta (poco) la batida y la altura del salto
+  para que la mano llegue al balón, en vez de mover el balón. Saque: lanzamiento balístico desde la mano y golpeo cuando
+  el balón baja a la altura de la mano. Cabeza y ojos siguiendo la trayectoria.
+- **F4 · Comprobación.** Jugadas de prueba (recepción-colocación-remate, saque en suspensión, bloqueo, balón desde
+  lejos) a 0,5x y 1x, con capturas y medidas; y que en el móvil siga fluido (todo se calcula una vez por jugada).
+- Ojo: `ballStateAt` lo usa también la pizarra 2D y el 3D sin WebGL; habrá que mantenerlos coherentes.
