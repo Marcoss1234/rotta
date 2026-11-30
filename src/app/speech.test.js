@@ -7,3 +7,15 @@ describe("spokenText", () => {
     expect(spokenText("¡Hola!\nEl entreno es mañana…")).toBe("¡Hola! El entreno es mañana...");
   });
 });
+
+describe("voz: ajustes", () => {
+  it("guarda el estilo y la voz elegidos y ignora estilos que no existen", async () => {
+    const { VOICE_STYLES, getVoiceConfig, setVoiceConfig } = await import("@/app/speech.js");
+    expect(VOICE_STYLES.length).toBeGreaterThanOrEqual(4);
+    expect(getVoiceConfig()).toEqual({ voiceURI: null, style: "normal" });
+    setVoiceConfig({ style: "campeon", voiceURI: "es-ES-Natural" });
+    expect(getVoiceConfig()).toEqual({ voiceURI: "es-ES-Natural", style: "campeon" });
+    setVoiceConfig({ style: "inventado" });
+    expect(getVoiceConfig().style).toBe("normal");
+  });
+});

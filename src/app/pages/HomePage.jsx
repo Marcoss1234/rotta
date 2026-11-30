@@ -42,7 +42,8 @@ import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/u
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
-import { canSpeak, isVoiceOn, setVoiceOn, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
+import VoiceDialog from "@/app/components/VoiceDialog.jsx";
+import { canSpeak, isVoiceOn, speak, stopSpeaking, subscribeSpeaking } from "@/app/speech.js";
 import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 const STORAGE_KEY = "tnt-equipo-visto";
@@ -1135,6 +1136,7 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
   const [tour, setTour] = useState(null);
   const touring = tour !== null;
   const [voice, setVoice] = useState(isVoiceOn);
+  const [voiceSettings, setVoiceSettings] = useState(false);
   const hasVoice = useMemo(canSpeak, []);
   useEffect(() => stopSpeaking, []);
   // Habla mientras escribe y mientras suena la voz.
@@ -1156,6 +1158,7 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
   const { player, look, heightCm } = numbers;
   return (
     <section aria-label="Tu personaje" className="ui-card relative isolate overflow-hidden rounded-3xl bg-card" data-testid="player-hero">
+      {voiceSettings && <VoiceDialog onClose={() => setVoiceSettings(false)} onChange={setVoice} />}
       {/* Foco del club detrás del personaje y el dorsal enorme: es lo que da carácter a la tarjeta. */}
       <span aria-hidden="true" className="pointer-events-none absolute -right-10 top-1/2 -z-10 h-64 w-64 -translate-y-1/2 rounded-full bg-club/30 blur-3xl" />
       <span aria-hidden="true" className="pointer-events-none absolute -right-2 -top-3 -z-10 select-none font-display text-[9rem] font-extrabold leading-none text-ink/[0.07]">
@@ -1213,12 +1216,9 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
           {hasVoice && (
             <button
               type="button"
-              onClick={() => {
-                setVoiceOn(!voice);
-                setVoice(!voice);
-              }}
-              aria-label={voice ? "Silenciar la voz de mi personaje" : "Activar la voz de mi personaje"}
-              aria-pressed={voice}
+              onClick={() => setVoiceSettings(true)}
+              aria-label="Ajustes de la voz de mi personaje"
+              aria-haspopup="dialog"
               className="absolute left-0 top-12 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
             >
               {voice ? <Volume2 aria-hidden="true" className="h-5 w-5" /> : <VolumeX aria-hidden="true" className="h-5 w-5" />}

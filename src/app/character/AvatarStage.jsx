@@ -309,7 +309,8 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       down = { x: event.clientX, y: event.clientY };
     };
     const onUp = (event) => {
-      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 8) state.play?.();
+      // En la tarjeta del Inicio (`busto`) tocarlo no hace nada: se mezclaba con lo que está diciendo.
+      if (down && state.focus !== "busto" && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 8) state.play?.();
       down = null;
     };
     renderer.domElement.addEventListener("pointerdown", onDown);

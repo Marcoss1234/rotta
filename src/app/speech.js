@@ -21,6 +21,62 @@ export function setVoiceOn(on) {
   if (!on) stopSpeaking();
 }
 
+// Estilos de voz: la misma voz del móvil con otro tono y ritmo (hay para escoger, y cada móvil trae sus voces).
+export const VOICE_STYLES = [
+  { id: "normal", label: "Normal", rate: 1, pitch: 1 },
+  { id: "divertida", label: "Divertida", rate: 1.12, pitch: 1.5 },
+  { id: "campeon", label: "Campeón/a", rate: 0.95, pitch: 0.7 },
+  { id: "comentarista", label: "Comentarista", rate: 1.3, pitch: 1.05 },
+  { id: "tranquila", label: "Tranquila", rate: 0.88, pitch: 1.1 },
+];
+const CONFIG_KEY = "rotta-voz-config";
+
+export function getVoiceConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    return { voiceURI: typeof saved.voiceURI === "string" ? saved.voiceURI : null, style: VOICE_STYLES.some((item) => item.id === saved.style) ? saved.style : "normal" };
+  } catch {
+    return { voiceURI: null, style: "normal" };
+  }
+}
+
+export function setVoiceConfig(changes) {
+  try {
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({ ...getVoiceConfig(), ...changes }));
+  } catch {
+    // Sin almacenamiento: vale hasta que se cierre la app.
+  }
+}
+
+// Qué tan buena suena una voz: las «naturales», «neuronales» o «mejoradas» ganan a las robóticas de siempre.
+function voiceScore(voice) {
+  const name = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+  let score = 0;
+  if (/natural|neural|premium|enhanced|mejorada|online|wavenet/.test(name)) score += 20;
+  if (/google/.test(name)) score += 8;
+  if (/compact|espeak|robot/.test(name)) score -= 10;
+  if (voice.lang === "es-ES") score += 3;
+  else if (/^es[-_](mx|us|419|ar|co)/i.test(voice.lang)) score += 2;
+  if (voice.localService === false) score += 1;
+  return score;
+}
+
+// Las voces en español del móvil, de mejor a peor.
+export function spanishVoices() {
+  if (!canSpeak()) return [];
+  return window.speechSynthesis
+    .getVoices()
+    .filter((voice) => voice.lang.toLowerCase().startsWith("es"))
+    .sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+
+// Las voces llegan con retraso en algunos móviles: avisa cuando cambian.
+export function onVoicesChanged(listener) {
+  if (!canSpeak()) return () => {};
+  window.speechSynthesis.addEventListener("voiceschanged", listener);
+  return () => window.speechSynthesis.removeEventListener("voiceschanged", listener);
+}
+
 export function stopSpeaking() {
   current += 1;
   setSpeaking(false);
@@ -37,9 +93,11 @@ export const spokenText = (text) =>
     .replace(/\s+/g, " ")
     .trim();
 
-function spanishVoice() {
-  const voices = window.speechSynthesis.getVoices();
-  return voices.find((voice) => voice.lang === "es-ES") ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("es")) ?? null;
+// La que has elegido; si no, la que mejor suena.
+function chosenVoice() {
+  const voices = spanishVoices();
+  const { voiceURI } = getVoiceConfig();
+  return voices.find((voice) => voice.voiceURI === voiceURI) ?? voices[0] ?? null;
 }
 
 // Quién quiere saber si está hablando (para mover la boca del personaje mientras suena la voz).
@@ -78,10 +136,14 @@ export function speak(text, { retry = true } = {}) {
     const mine = ++current;
     const utterance = new SpeechSynthesisUtterance(spokenText(text));
     utterance.lang = "es-ES";
-    const voice = spanishVoice();
-    if (voice) utterance.voice = voice;
-    utterance.rate = 1.05;
-    utterance.pitch = 1.1;
+    const voice = chosenVoice();
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    }
+    const style = VOICE_STYLES.find((item) => item.id === getVoiceConfig().style) ?? VOICE_STYLES[0];
+    utterance.rate = style.rate;
+    utterance.pitch = style.pitch;
     utterance.onstart = () => mine === current && setSpeaking(true);
     utterance.onend = () => mine === current && setSpeaking(false);
     utterance.onerror = (event) => {
