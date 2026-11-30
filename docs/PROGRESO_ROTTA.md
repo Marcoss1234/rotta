@@ -286,3 +286,22 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
   piernas cortas (pelvis 0,68), zapatillas grandes, manos redondas grandes, ojos y cejas grandes, dos tonos y trazo
   grueso. Especificación con las proporciones (apartado 0) y lo que faltaba para que todo sea personalizable:
   shape keys `Weight`/`Muscle` y material `M_Hair2` (pelo de dos colores). Maqueta re-exportada (1,15 MB).
+
+### Tarea 3 · modelo bueno y metido en la app (30-11-2026, publicado en `main`)
+- `maestro.glb` ya es el personaje modelado (estilo dibujo deportivo, diseño propio), generado en Blender por
+  `tools/personaje-nuevo/modelar_maestro.py` sobre la maqueta (commit 6bb6508). Mismos nombres; añade orejas,
+  muñequeras, `M_Hair2`, `M_GlassesFrame` y shape keys `Weight`/`Muscle`. ~12.000 triángulos por jugador, 0,87 MB.
+  Cabeza un 13 % más pequeña que la maqueta (`HEAD_SCALE`, pedido por Marcos). Notas en `docs/personaje-glb.md`.
+- En la app (Perfil, tienda y pizarra 3D): `modelLoader.js` lo carga al arrancar y `createPlayer` lo usa
+  (`createModelPlayer` en `character3D.js`); si no carga, sale el muñeco de piezas. Lo viste con el look de cada
+  uno (piel, pelo y segundo color, peinado, equipación y camisetas especiales, dorsal, rodilleras, muñequeras, cinta,
+  gafas, corona, peso y músculo). Cara: las capas de siempre recortadas a la UV de la cara del modelo; el iris en su
+  propia capa sigue al balón y la cabeza solo acompaña un 15 %. Trazo negro propio, más grueso (`MODEL_OUTLINE`).
+- Provisional: se mueve con las posturas calculadas (`createPoser` del editor de gestos, `useSavedPoses: false`).
+
+### Próximo paso exacto (tarea 3)
+Animaciones de verdad para este esqueleto: afinar en el editor de gestos (`tools/editor-gestos`) las posturas de cada
+gesto con el modelo nuevo (espera, correr, remate, saque, recepción, colocación, bloqueo, defensa y celebraciones) y
+usarlas en la app (`useSavedPoses`). Pendiente también: un modelo por cada tipo de gafas y de corona (ahora todas
+salen deportivas / con la misma forma), y los peinados que no existen en el modelo salen como «corto».
+Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar).
