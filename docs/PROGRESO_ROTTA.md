@@ -145,9 +145,15 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 3. Escribir aquí, por pantalla: funciona / genérico / cambios y por qué / alternativas / impacto, con prioridad.
 4. Resumen de propuestas ordenadas por impacto y esfuerzo para que Marcos elija.
 
-## Siguiente tarea (2): realismo del voleibol 3D — análisis hecho, SIN implementar (30-11-2026)
+## Siguiente tarea (2): mejorar visualmente las animaciones del voleibol 3D — análisis inicial, SIN implementar (30-11-2026)
 
-### Encargo de Marcos (resumen fiel)
+### Criterio visual vigente, aclarado por Marcos
+- El objetivo es que las jugadas se vean chulas, expresivas y bien animadas; no que imiten la física real.
+- Los saltos altos o la suspensión pueden quedarse si aportan estilo. No son fallos por sí solos.
+- La física solo se cambia si ayuda al resultado visual; no es un requisito ni un criterio de aceptación.
+- El análisis y las fases F1–F4 de abajo son hipótesis iniciales sobre realismo, no un plan aprobado. No implementar alturas realistas, parábolas ni otros cambios solo para hacer la jugada más física.
+
+### Aspectos visuales mencionados en el análisis inicial
 - Remates: secuencia completa (preparación, aproximación, salto, armado, golpeo, aterrizaje); golpeo en la posición
   real de la pelota; la pelota no se para, no cambia de trayectoria rara ni es atraída a la mano; el jugador adapta el
   salto a la trayectoria; contacto convincente.
@@ -182,7 +188,7 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 8. **Pies.** En el aire y al caer, los pies siguen la postura; en el suelo no se «clavan» (no hay bloqueo de pie),
    y el aterrizaje solo tiene el aplastado visual (`squash`), no la flexión real de rodillas según la velocidad.
 
-### Solución propuesta (por fases, cada una medida con pruebas)
+### Propuesta técnica inicial (no aprobada; priorizaba realismo)
 - **F1 · Balón con física y contacto real.** Un solo cuerpo: el punto de contacto de cada toque se calcula con la mano
   del personaje 3D (postura del editor + estatura + salto). Vuelos balísticos entre contactos (gravedad real,
   velocidad horizontal constante) con la duración grabada; el toque del jugador se alinea exacto con el vuelo (sin
