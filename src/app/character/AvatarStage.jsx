@@ -72,6 +72,20 @@ const HEAD_OFFSETS = {
 const fitOf = (rig) => Math.max(1, (rig?.scale ?? 1) / 1.065);
 const scaled = (view, fit) => ({ target: view.target.clone().multiplyScalar(fit), camera: view.camera.clone().multiplyScalar(fit) });
 
+// Dónde está el centro de la cabeza con el personaje quieto, de pie y mirando al frente.
+function restingHead(rig) {
+  try {
+    const options = { stride: 0, run: 0, amount: 0, action: null, time: 0, lookAt: new THREE.Vector3(0, 1.4, 5) };
+    if (rig.real) rig.pose(options);
+    else posePlayer(rig, options);
+    rig.group.updateMatrixWorld(true);
+    const at = new THREE.Vector3();
+    return rig.headCenter ? rig.headCenter(at) : rig.head.getWorldPosition(at);
+  } catch {
+    return null;
+  }
+}
+
 const juggle = (progress, contact, height) => {
   const since = (((progress - contact) % 1) + 1) % 1;
   return 4 * height * since * (1 - since);
@@ -146,7 +160,9 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
 
     // Al empezar a mover la cámara con el dedo, deja de encuadrarse sola.
     controls.addEventListener("start", () => {
-      if (stateRef.current) stateRef.current.framing = false;
+      if (!stateRef.current) return;
+      stateRef.current.framing = false;
+      stateRef.current.userMoved = true;
     });
     const state = { renderer, scene, camera, controls, floor, ball, rig: null, frame: 0, visible: true, calm, special: null, step: 0, count: 0, started: performance.now(), shot: null, focus: null, returning: false };
     stateRef.current = state;
@@ -200,7 +216,9 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       if (state.focus) {
         const offset = HEAD_OFFSETS[state.focus];
         const rig = state.rig;
-        const headAt = (target) => (rig.headCenter ? rig.headCenter(target) : rig.head.getWorldPosition(target));
+        // Siempre sobre la cabeza EN REPOSO (se mide al crear al personaje): si se mirara la de ahora mismo, un salto o una
+        // celebración justo cuando la cámara llega la dejaría fija demasiado arriba y luego se vería solo media cabeza.
+        const headAt = (target) => (state.headRest ? target.copy(state.headRest) : rig.headCenter ? rig.headCenter(target) : rig.head.getWorldPosition(target));
         if (state.focus === "busto" && rig?.head) {
           // Cabeza y hombros, para la tarjeta del Inicio: algo ladeado para que se vea el volumen.
           const bust = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.02, 0));
@@ -224,6 +242,12 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       // Editando: la cámara va sola al encuadre de la pestaña, pero en cuanto la persona la toca (girar o
       // acercar) se queda donde la deja hasta que cambie de pestaña.
       if (state.focus && !state.framing) return;
+      // En la tarjeta del Inicio la cámara empieza ya en su sitio (sin acercarse desde lejos); en la tienda, suave.
+      if (state.snap && state.focus === "busto") {
+        controls.target.copy(view.target);
+        camera.position.copy(view.camera);
+        state.snap = false;
+      }
       controls.target.lerp(view.target, 0.1);
       camera.position.lerp(view.camera, 0.1);
       const arrived = camera.position.distanceTo(view.camera) < 0.02;
@@ -317,7 +341,9 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
     renderer.domElement.addEventListener("pointerup", onUp);
     // Doble toque: la cámara vuelve al encuadre de la pestaña.
     const onDouble = () => {
-      if (state.focus) state.framing = true;
+      if (!state.focus) return;
+      state.framing = true;
+      state.userMoved = false;
     };
     renderer.domElement.addEventListener("dblclick", onDouble);
 
@@ -350,6 +376,11 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       }
       state.rig = rig;
       state.restHead = null;
+      state.headRest = restingHead(rig);
+      // Jugador nuevo (llegó el modelo, cambió el pelo o la estatura…): la cámara vuelve a encuadrarlo, salvo que
+      // la persona ya la haya movido a mano.
+      if (state.focus && !state.userMoved) state.framing = true;
+      state.snap = true;
       if (!state.focus) {
         // Mismo ángulo de cámara, a la distancia que toca para su estatura.
         const fit = fitOf(rig);
@@ -408,6 +439,7 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       state.controls.minPolarAngle = Math.PI * 0.08;
       state.controls.maxPolarAngle = Math.PI * 0.62;
       state.framing = true;
+      state.userMoved = false;
       // Con una pestaña abierta, arrastrar en cualquier dirección mueve la cámara (no desplaza la página).
       state.renderer.domElement.style.touchAction = still ? "pan-y" : "none";
       state.returning = false;
