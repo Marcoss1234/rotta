@@ -170,7 +170,9 @@ async def sent_announcements(user=Depends(require_approved), db=Depends(get_db))
     teams = _sendable_teams(user)
     query: dict = {} if teams is None else {"team_id": {"$in": list(teams)}}
     items = await db.announcements.find(query).sort("created_at", -1).limit(SENT_LIST).to_list(SENT_LIST)
-    return [_public(item) for item in items]
+    # Con el personaje de quien lo escribió: así se puede abrir la misma ventana que ve el equipo.
+    authors = await _authors(db, items)
+    return [_public(item, authors) for item in items]
 
 
 @router.delete("/{announcement_id}", status_code=204)

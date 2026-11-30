@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Send, Trash2 } from "lucide-react";
+import { Eye, Send, Trash2 } from "lucide-react";
 import { deleteAnnouncement, listSentAnnouncements, sendAnnouncement } from "@/app/api.js";
+import AnnouncementPopup from "@/app/components/AnnouncementPopup.jsx";
 import { Button, Dialog, Field, IconButton, Notice, Select, Textarea } from "@/app/ui/index.js";
 
 const MAX_LENGTH = 280;
@@ -30,6 +31,8 @@ export default function AnnouncementComposer({ user, teams, defaultTeamId, onClo
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [sent, setSent] = useState(null);
+  // El enviado que se está viendo, con la misma ventana que le sale al equipo.
+  const [preview, setPreview] = useState(null);
 
   const handle = (requestError) => {
     if (requestError.status === 401 || requestError.status === 403) onAccessLost?.();
@@ -102,19 +105,26 @@ export default function AnnouncementComposer({ user, teams, defaultTeamId, onClo
           <ul className="space-y-1.5">
             {sent.map((item) => (
               <li key={item.id} className="flex items-start gap-2 rounded-control bg-raised px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm text-ink">{item.text}</p>
-                  <p className="text-xs text-ink-muted">
-                    {shortName(item.team_id)} · {sentText(item.created_at)}
-                  </p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreview(item)}
+                  aria-label={`Ver cómo lo ve el equipo: ${item.text}`}
+                  className="min-w-0 flex-1 rounded-control text-left transition-ui hover:bg-ink/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text"
+                >
+                  <span className="block break-words text-sm text-ink">{item.text}</span>
+                  <span className="flex items-center gap-1 text-xs text-ink-muted">
+                    <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                    {shortName(item.team_id)} · {sentText(item.created_at)} · Toca para verlo
+                  </span>
+                </button>
                 <IconButton icon={Trash2} label="Retirar este mensaje" size="sm" onClick={() => remove(item.id)} />
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink-muted">Si lo retiras, a quien aún no lo haya visto ya no le saldrá.</p>
+          <p className="text-xs text-ink-muted">Toca uno para ver cómo le sale al equipo. Si lo retiras, a quien aún no lo haya visto ya no le saldrá.</p>
         </section>
       )}
+      {preview && <AnnouncementPopup announcement={preview} onClose={() => setPreview(null)} />}
     </Dialog>
   );
 }

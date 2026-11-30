@@ -126,7 +126,10 @@ def test_el_entrenador_ve_lo_enviado_y_lo_puede_retirar(admin):
     other = member(admin, "token-other", "masculino", role="entrenador", coached=["masculino"])
     ana = member(admin, "token-ana", "femenino")
     message_id = send(coach).json()["id"]
-    assert [item["id"] for item in coach.get("/api/announcements").json()] == [message_id]
+    sent = coach.get("/api/announcements").json()
+    assert [item["id"] for item in sent] == [message_id]
+    # La lista trae lo mismo que ve el equipo (quién lo escribió, su personaje y el equipo) para poder abrirlo igual.
+    assert sent[0]["author"]["name"] == "Carla Entrenadora" and sent[0]["team_name"]
     # Otro entrenador no lo ve en su lista ni lo puede retirar; una jugadora tampoco ve la lista.
     assert other.get("/api/announcements").json() == []
     assert other.delete(f"/api/announcements/{message_id}").status_code == 403

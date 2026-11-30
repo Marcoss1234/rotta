@@ -45,6 +45,8 @@ describe("AnnouncementPopup", () => {
   });
 });
 
+const SENT = { ...announcement, id: "n1", text: "Entreno cancelado" };
+
 describe("AnnouncementComposer", () => {
   const teams = [
     { id: "femenino", name: "Club Senior Femenino" },
@@ -77,8 +79,17 @@ describe("AnnouncementComposer", () => {
     expect(await screen.findByText(/¡Enviado!/)).toBeTruthy();
   });
 
+  it("al tocar un enviado se abre la misma ventana que ve el equipo", async () => {
+    api.listSentAnnouncements.mockResolvedValue([SENT]);
+    const admin = { role: "admin", team_id: null, coached_team_ids: [] };
+    await act(async () => render(<AnnouncementComposer user={admin} teams={teams} defaultTeamId="femenino" onClose={() => {}} />));
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: /Ver cómo lo ve el equipo: Entreno cancelado/ })));
+    expect(await screen.findByRole("heading", { name: "Mensaje de Javier" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Otra vez/ })).toBeTruthy();
+  });
+
   it("se pueden retirar los enviados", async () => {
-    api.listSentAnnouncements.mockResolvedValue([{ id: "n1", team_id: "femenino", text: "Entreno cancelado", created_at: new Date().toISOString() }]);
+    api.listSentAnnouncements.mockResolvedValue([SENT]);
     api.deleteAnnouncement.mockResolvedValue(null);
     const admin = { role: "admin", team_id: null, coached_team_ids: [] };
     await act(async () => render(<AnnouncementComposer user={admin} teams={teams} defaultTeamId="femenino" onClose={() => {}} />));
