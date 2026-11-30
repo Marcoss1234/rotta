@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { OUTLINE_MATERIAL, canvasTexture, studioLighting } from "@/app/character/character3D.js";
+import { canvasTexture, studioLighting } from "@/app/character/character3D.js";
 import { gestureDuration } from "@/app/character/gestureTimes.js";
 import { HAIR_COLORS, HAIR_STYLES, SKINS } from "@/app/character/looks.js";
 import { createPoser } from "../editor-gestos/realPlayer.js";
@@ -21,8 +21,8 @@ const REQUIRED_BONES = [
 const REQUIRED_MESHES = ["Body", "HeadMesh", "Hand_L", "Hand_R", "Shirt", "Shorts", "Number_Back"];
 const OPTIONAL_MESHES = ["Number_Front", "Ears", "KneePad_L", "KneePad_R", "Wristband_L", "Wristband_R", "Headband"];
 const REQUIRED_MATERIALS = ["M_Skin", "M_Face", "M_Shirt", "M_Shorts", "M_Socks", "M_Shoes", "M_Hair", "M_NumberBack"];
-const OPTIONAL_MATERIALS = ["M_Trim", "M_Sole", "M_NumberFront", "M_KneePad", "M_Wristband", "M_Headband", "M_GlassesFrame", "M_GlassesLens", "M_Crown"];
-const MORPHS = ["Blink_L", "Blink_R", "Smile", "Grin", "MouthOpen", "Focus", "BrowsUp", "Surprise", "Shout"];
+const OPTIONAL_MATERIALS = ["M_Hair2", "M_Trim", "M_Sole", "M_NumberFront", "M_KneePad", "M_Wristband", "M_Headband", "M_GlassesFrame", "M_GlassesLens", "M_Crown"];
+const MORPHS = ["Weight", "Muscle", "Blink_L", "Blink_R", "Smile", "Grin", "MouthOpen", "Focus", "BrowsUp", "Surprise", "Shout"];
 // Lo que conserva su brillo (no pasa a bandas).
 const SHINY = new Set(["M_Crown", "M_GlassesFrame", "M_GlassesLens"]);
 
@@ -41,33 +41,36 @@ function buildMockup(female = false) {
     bones[name] = b;
     return b;
   };
+  // Proporciones cartoon: cabeza enorme (casi un tercio de la altura), tronco corto en forma de judía, piernas
+  // cortas, zapatillas grandes y manos redondas flotantes. Pelvis a 0,68 m (las posturas se escalan con ella).
   root.add(bone("root", null, [0, 0, 0]));
-  bone("pelvis", "root", [0, 0.95, 0]);
-  bone("spine_01", "pelvis", [0, 1.03, 0]);
-  bone("spine_02", "spine_01", [0, 1.15, 0]);
-  bone("spine_03", "spine_02", [0, 1.28, 0]);
-  bone("neck_01", "spine_03", [0, 1.42, 0]);
-  bone("Head", "neck_01", [0, 1.5, 0]);
+  bone("pelvis", "root", [0, 0.68, 0]);
+  bone("spine_01", "pelvis", [0, 0.74, 0]);
+  bone("spine_02", "spine_01", [0, 0.84, 0]);
+  bone("spine_03", "spine_02", [0, 0.95, 0]);
+  bone("neck_01", "spine_03", [0, 1.04, 0]);
+  bone("Head", "neck_01", [0, 1.08, 0]);
+  const armY = 0.98;
   SIDES.forEach((s, i) => {
     const x = i === 0 ? 1 : -1;
-    bone(`clavicle_${s}`, "spine_03", [x * 0.04, 1.38, 0]);
-    bone(`upperarm_${s}`, `clavicle_${s}`, [x * 0.17, 1.38, 0]);
-    bone(`lowerarm_${s}`, `upperarm_${s}`, [x * 0.43, 1.38, 0]);
-    bone(`hand_${s}`, `lowerarm_${s}`, [x * 0.69, 1.38, 0]);
-    [["index", 0.022], ["middle", 0], ["ring", -0.02], ["pinky", -0.038]].forEach(([f, z]) => {
-      bone(`${f}_01_${s}`, `hand_${s}`, [x * 0.75, 1.38, z]);
-      bone(`${f}_02_${s}`, `${f}_01_${s}`, [x * 0.78, 1.38, z]);
-      bone(`${f}_03_${s}`, `${f}_02_${s}`, [x * 0.81, 1.38, z]);
-      bone(`${f}_04_leaf_${s}`, `${f}_03_${s}`, [x * 0.835, 1.38, z]);
+    bone(`clavicle_${s}`, "spine_03", [x * 0.04, armY, 0]);
+    bone(`upperarm_${s}`, `clavicle_${s}`, [x * 0.14, armY, 0]);
+    bone(`lowerarm_${s}`, `upperarm_${s}`, [x * 0.32, armY, 0]);
+    bone(`hand_${s}`, `lowerarm_${s}`, [x * 0.5, armY, 0]);
+    [["index", 0.02], ["middle", 0], ["ring", -0.018], ["pinky", -0.034]].forEach(([f, z]) => {
+      bone(`${f}_01_${s}`, `hand_${s}`, [x * 0.55, armY, z]);
+      bone(`${f}_02_${s}`, `${f}_01_${s}`, [x * 0.575, armY, z]);
+      bone(`${f}_03_${s}`, `${f}_02_${s}`, [x * 0.6, armY, z]);
+      bone(`${f}_04_leaf_${s}`, `${f}_03_${s}`, [x * 0.62, armY, z]);
     });
-    bone(`thumb_01_${s}`, `hand_${s}`, [x * 0.71, 1.37, 0.03]);
-    bone(`thumb_02_${s}`, `thumb_01_${s}`, [x * 0.735, 1.37, 0.05]);
-    bone(`thumb_03_${s}`, `thumb_02_${s}`, [x * 0.755, 1.37, 0.065]);
-    bone(`thumb_04_leaf_${s}`, `thumb_03_${s}`, [x * 0.775, 1.37, 0.075]);
-    bone(`thigh_${s}`, "pelvis", [x * 0.1, 0.92, 0]);
-    bone(`calf_${s}`, `thigh_${s}`, [x * 0.1, 0.5, 0]);
-    bone(`foot_${s}`, `calf_${s}`, [x * 0.1, 0.08, 0]);
-    bone(`ball_${s}`, `foot_${s}`, [x * 0.1, 0.02, 0.12]);
+    bone(`thumb_01_${s}`, `hand_${s}`, [x * 0.52, armY - 0.01, 0.028]);
+    bone(`thumb_02_${s}`, `thumb_01_${s}`, [x * 0.54, armY - 0.01, 0.045]);
+    bone(`thumb_03_${s}`, `thumb_02_${s}`, [x * 0.555, armY - 0.01, 0.058]);
+    bone(`thumb_04_leaf_${s}`, `thumb_03_${s}`, [x * 0.57, armY - 0.01, 0.066]);
+    bone(`thigh_${s}`, "pelvis", [x * 0.085, 0.66, 0]);
+    bone(`calf_${s}`, `thigh_${s}`, [x * 0.085, 0.36, 0]);
+    bone(`foot_${s}`, `calf_${s}`, [x * 0.085, 0.07, 0]);
+    bone(`ball_${s}`, `foot_${s}`, [x * 0.085, 0.02, 0.11]);
   });
 
   const materials = {};
@@ -95,38 +98,44 @@ function buildMockup(female = false) {
   };
   const skin = mat("M_Skin", 0xf1c7a5);
   const shirt = mat("M_Shirt", 0x1f6feb);
-  const head = 1.66;
+  // Cabeza: centro y radio. Los peinados y accesorios se dibujan para una cabeza de 0,17 y se agrandan (fitHead).
+  const head = 1.3;
+  const headR = 0.25;
+  const grow = headR / 0.17;
+  const fitHead = (g) => g.children.forEach((mesh) => {
+    mesh.position.set(mesh.position.x * grow, head + (mesh.position.y - head) * grow, mesh.position.z * grow);
+    mesh.scale.multiplyScalar(grow);
+  });
   // Cabeza grande y redonda; la cara es un casquete delante con la textura dibujada.
-  put("Head", "HeadMesh", new THREE.SphereGeometry(0.17, 40, 28), skin, [0, head, 0], { scale: [1, 1.02, 0.98] });
-  const face = put("Head", "HeadMesh", new THREE.SphereGeometry(0.1712, 40, 28, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.85, 1.7), mat("M_Face", 0xffffff, { transparent: true }), [0, head, 0], { scale: [1, 1.02, 0.98] });
-  face.name = "HeadMesh";
-  put("neck_01", "Body", new THREE.CylinderGeometry(0.045, 0.05, 0.12, 16), skin, [0, 1.47, 0]);
-  // Camiseta (tronco), cuello y dorsales.
-  put("spine_02", "Shirt", new THREE.CapsuleGeometry(0.15, 0.2, 8, 24), shirt, [0, 1.22, 0], { scale: [female ? 0.92 : 1, 1, 0.72] });
-  put("spine_03", "Shirt", new THREE.TorusGeometry(0.06, 0.016, 8, 24), mat("M_Trim", 0xffffff), [0, 1.4, 0.004], { rot: [Math.PI / 2, 0, 0] });
-  put("spine_03", "Number_Back", new THREE.PlaneGeometry(0.2, 0.2), mat("M_NumberBack", 0xffffff, { transparent: true }), [0, 1.24, -0.112], { rot: [0, Math.PI, 0] });
-  put("spine_03", "Number_Front", new THREE.PlaneGeometry(0.09, 0.09), mat("M_NumberFront", 0xffffff, { transparent: true }), [0.05, 1.3, 0.109]);
+  put("Head", "HeadMesh", new THREE.SphereGeometry(headR, 44, 30), skin, [0, head, 0], { scale: [1.04, 1, 0.97] });
+  put("Head", "HeadMesh", new THREE.SphereGeometry(headR * 1.006, 44, 30, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.85, 1.7), mat("M_Face", 0xffffff, { transparent: true }), [0, head, 0], { scale: [1.04, 1, 0.97] });
+  put("neck_01", "Body", new THREE.CylinderGeometry(0.04, 0.045, 0.08, 16), skin, [0, 1.06, 0]);
+  // Camiseta en forma de judía, cuello y dorsales.
+  put("spine_02", "Shirt", new THREE.CapsuleGeometry(0.16, 0.12, 8, 24), shirt, [0, 0.86, 0], { scale: [female ? 0.93 : 1, 1, 0.8] });
+  put("spine_03", "Shirt", new THREE.TorusGeometry(0.055, 0.016, 8, 24), mat("M_Trim", 0xffffff), [0, 1.0, 0.004], { rot: [Math.PI / 2, 0, 0] });
+  put("spine_03", "Number_Back", new THREE.PlaneGeometry(0.18, 0.18), mat("M_NumberBack", 0xffffff, { transparent: true }), [0, 0.88, -0.131], { rot: [0, Math.PI, 0] });
+  put("spine_03", "Number_Front", new THREE.PlaneGeometry(0.08, 0.08), mat("M_NumberFront", 0xffffff, { transparent: true }), [0.05, 0.93, 0.124]);
   // Pantalón.
-  put("pelvis", "Shorts", new THREE.CylinderGeometry(0.15, 0.165, 0.15, 24), mat("M_Shorts", 0x111827), [0, 0.95, 0], { scale: [1, 1, 0.75] });
+  put("pelvis", "Shorts", new THREE.CylinderGeometry(0.155, 0.17, 0.13, 24), mat("M_Shorts", 0x111827), [0, 0.68, 0], { scale: [1, 1, 0.8] });
   SIDES.forEach((s, i) => {
-    const x = i === 0 ? 0.1 : -0.1;
+    const x = i === 0 ? 0.085 : -0.085;
     const S = s.toUpperCase();
-    put(`thigh_${s}`, "Shorts", new THREE.CylinderGeometry(0.082, 0.078, 0.16, 18), mat("M_Shorts", 0x111827), [x, 0.83, 0]);
-    // Piernas, medias y zapatillas.
-    put(`thigh_${s}`, "Body", new THREE.CapsuleGeometry(0.062, 0.24, 6, 16), skin, [x, 0.66, 0]);
-    put(`calf_${s}`, "Body", new THREE.CapsuleGeometry(0.052, 0.26, 6, 16), skin, [x, 0.32, 0]);
-    put(`calf_${s}`, "Body", new THREE.CylinderGeometry(0.056, 0.05, 0.16, 16), mat("M_Socks", 0xf4f4f5), [x, 0.17, 0]);
-    put(`foot_${s}`, "Body", new THREE.CapsuleGeometry(0.06, 0.12, 6, 16), mat("M_Shoes", 0xffffff), [x, 0.06, 0.04], { rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.75] });
-    put(`foot_${s}`, "Body", new THREE.BoxGeometry(0.11, 0.025, 0.26), mat("M_Sole", 0xff6a2b), [x, 0.012, 0.04]);
-    put(`calf_${s}`, `KneePad_${S}`, new THREE.CylinderGeometry(0.07, 0.068, 0.09, 18), mat("M_KneePad", 0x18181b), [x, 0.5, 0.005]);
-    // Mano redonda flotante.
-    put(`hand_${s}`, `Hand_${S}`, new THREE.SphereGeometry(0.065, 24, 18), skin, [i === 0 ? 0.74 : -0.74, 1.38, 0]);
+    put(`thigh_${s}`, "Shorts", new THREE.CylinderGeometry(0.08, 0.075, 0.12, 18), mat("M_Shorts", 0x111827), [x, 0.59, 0]);
+    // Piernas cortas, medias y zapatillas grandes.
+    put(`thigh_${s}`, "Body", new THREE.CapsuleGeometry(0.056, 0.12, 6, 16), skin, [x, 0.47, 0]);
+    put(`calf_${s}`, "Body", new THREE.CapsuleGeometry(0.05, 0.14, 6, 16), skin, [x, 0.22, 0]);
+    put(`calf_${s}`, "Body", new THREE.CylinderGeometry(0.054, 0.05, 0.1, 16), mat("M_Socks", 0xf4f4f5), [x, 0.12, 0]);
+    put(`foot_${s}`, "Body", new THREE.CapsuleGeometry(0.075, 0.14, 6, 16), mat("M_Shoes", 0xffffff), [x, 0.065, 0.045], { rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.8] });
+    put(`foot_${s}`, "Body", new THREE.BoxGeometry(0.13, 0.03, 0.3), mat("M_Sole", 0xff6a2b), [x, 0.015, 0.045]);
+    put(`calf_${s}`, `KneePad_${S}`, new THREE.CylinderGeometry(0.066, 0.064, 0.07, 18), mat("M_KneePad", 0x18181b), [x, 0.36, 0.004]);
+    // Mano redonda flotante, grande.
+    put(`hand_${s}`, `Hand_${S}`, new THREE.SphereGeometry(0.085, 24, 18), skin, [i === 0 ? 0.55 : -0.55, armY, 0]);
   });
   // Peinados (uno visible a la vez), todos colgando del hueso de la cabeza.
   const hairMat = mat("M_Hair", 0x2b1d16);
   const cap = (r, theta) => new THREE.SphereGeometry(r, 36, 20, 0, Math.PI * 2, 0, theta);
   const hairs = {
-    corto: [[cap(0.178, 1.15), [0, head + 0.005, -0.01]]],
+    corto: [[cap(0.178, 1.15), [0, head + 0.005, -0.01]], [new THREE.SphereGeometry(0.06, 14, 10), [-0.05, head + 0.15, 0.1], [1.4, 0.7, 1]]],
     rapado: [[cap(0.173, 1.3), [0, head, -0.005]]],
     tupe: [[cap(0.178, 1.1), [0, head + 0.005, -0.01]], [new THREE.SphereGeometry(0.075, 18, 14), [0, head + 0.15, 0.08], [1.3, 0.8, 1]]],
     rizos: [[cap(0.18, 1.2), [0, head + 0.01, -0.01]], ...Array.from({ length: 9 }, (_, k) => [new THREE.SphereGeometry(0.05, 12, 10), [Math.cos(k * 0.7) * 0.12, head + 0.12 + (k % 3) * 0.02, Math.sin(k * 0.7) * 0.12 - 0.02]])],
@@ -147,6 +156,7 @@ function buildMockup(female = false) {
       mesh.castShadow = true;
       g.add(mesh);
     });
+    fitHead(g);
   });
   // Accesorios de la tienda.
   const piece = (geometry, material, at, rot = [0, 0, 0]) => {
@@ -158,10 +168,13 @@ function buildMockup(female = false) {
   };
   const band = group("Head", "Headband");
   band.add(piece(new THREE.TorusGeometry(0.172, 0.02, 8, 36), mat("M_Headband", 0xff3800), [0, head + 0.06, 0], [Math.PI / 2 - 0.15, 0, 0]));
+  fitHead(band);
   const glasses = group("Head", "Glasses_deporte");
   glasses.add(piece(new THREE.BoxGeometry(0.26, 0.05, 0.04), mat("M_GlassesLens", 0x0c0c10, { metalness: 0.6, roughness: 0.1 }), [0, head + 0.01, 0.16]));
+  fitHead(glasses);
   const crown = group("Head", "Crown_gold");
   crown.add(piece(new THREE.CylinderGeometry(0.1, 0.09, 0.07, 10, 1, true), mat("M_Crown", 0xf5c542, { metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), [0, head + 0.2, -0.01]));
+  fitHead(crown);
   skinPieces(root, bones);
   return root;
 }
@@ -227,7 +240,21 @@ const toonSteps = (levels) => {
   texture.needsUpdate = true;
   return texture;
 };
-const BANDS = toonSteps([110, 190, 240, 255]);
+// Cartoon: solo dos tonos (luz y sombra) y un trazo más grueso que el de la app.
+const BANDS = toonSteps([165, 255]);
+const INK = (() => {
+  const material = new THREE.MeshBasicMaterial({ color: 0x120d0a, side: THREE.BackSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+      mvPosition.xyz += normalize( normalMatrix * normal ) * ( 0.008 + 0.0018 * -mvPosition.z );
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  material.customProgramCacheKey = () => "personaje-ink";
+  return material;
+})();
 const FLAT = toonSteps([255]);
 
 // Convierte los materiales a bandas (uno por nombre, compartido: cambiar M_Skin cambia todo lo que la lleva) y
@@ -267,7 +294,7 @@ function dress(root) {
     const names = list.map((material) => material.name);
     if (names.some((name) => ["M_Face", "M_NumberBack", "M_NumberFront", "M_GlassesLens"].includes(name))) return;
     if (mesh.isSkinnedMesh) {
-      const hull = new THREE.SkinnedMesh(mesh.geometry, OUTLINE_MATERIAL);
+      const hull = new THREE.SkinnedMesh(mesh.geometry, INK);
       hull.morphTargetInfluences = mesh.morphTargetInfluences;
       hull.morphTargetDictionary = mesh.morphTargetDictionary;
       hull.position.copy(mesh.position);
@@ -277,7 +304,7 @@ function dress(root) {
       mesh.parent.add(hull);
       hull.bind(mesh.skeleton, mesh.bindMatrix);
     } else {
-      const hull = new THREE.Mesh(mesh.geometry, OUTLINE_MATERIAL);
+      const hull = new THREE.Mesh(mesh.geometry, INK);
       mesh.add(hull);
     }
   });
@@ -301,34 +328,35 @@ function drawFace(context, w, h, { mood, blink, look }) {
       else context.arc(x, eyeY - 10, 26, Math.PI * 0.15, Math.PI * 0.85);
       context.stroke();
     } else {
-      const ry = mood === "sorprendido" ? 40 : mood === "concentrado" ? 27 : 35;
+      const ry = mood === "sorprendido" ? 52 : mood === "concentrado" ? 36 : 46;
       context.fillStyle = "#ffffff";
       context.strokeStyle = ink;
       context.lineWidth = 7;
       context.beginPath();
-      context.ellipse(x, eyeY, 27, ry, 0, 0, Math.PI * 2);
+      context.ellipse(x, eyeY, 34, ry, 0, 0, Math.PI * 2);
       context.fill();
       context.stroke();
       const px = x + look.x * 10;
       const py = eyeY + look.y * 10;
       context.fillStyle = ink;
       context.beginPath();
-      context.ellipse(px, py, 13, mood === "concentrado" ? 15 : 18, 0, 0, Math.PI * 2);
+      context.ellipse(px, py, 18, mood === "concentrado" ? 20 : 25, 0, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = "#ffffff";
       context.beginPath();
-      context.arc(px - 5, py - 7, 5, 0, Math.PI * 2);
+      context.arc(px - 7, py - 10, 7, 0, Math.PI * 2);
+      context.arc(px + 6, py + 8, 3, 0, Math.PI * 2);
       context.fill();
     }
     // Cejas.
     const tilt = { concentrado: 0.32, grito: 0.38, sorprendido: -0.12, contento: -0.08 }[mood] ?? 0;
     const lift = { sorprendido: -16, contento: -10, concentrado: 6, grito: 4 }[mood] ?? 0;
     context.save();
-    context.translate(x, eyeY - 58 + lift);
+    context.translate(x, eyeY - 72 + lift);
     context.rotate(side * tilt);
     context.fillStyle = ink;
     context.beginPath();
-    context.ellipse(0, 0, 34, 8, 0, 0, Math.PI * 2);
+    context.ellipse(0, 0, 40, 11, 0, 0, Math.PI * 2);
     context.fill();
     context.restore();
   });
@@ -396,9 +424,9 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
-camera.position.set(1.4, 1.5, 3.2);
+camera.position.set(1.2, 1.2, 2.8);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.05, 0);
+controls.target.set(0, 0.85, 0);
 controls.enableDamping = true;
 // Un balón que se mueve para que miren a algo.
 const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshToonMaterial({ color: 0xfacc15, gradientMap: BANDS }));

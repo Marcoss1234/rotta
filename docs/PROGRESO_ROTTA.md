@@ -276,3 +276,7 @@ medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de 
 - Medido aquí (render por software): 1 jugador = 44 dibujos y 27k triángulos.
 - Siguiente: Marcos hace el modelo bueno en Blender sobre la maqueta; luego se prueba aquí con 12, y la F1 lo mete en
   la pizarra, el Perfil y la tienda (con todo lo comprado).
+- 30-11-2026: «un poco más cartoon» → maqueta y prototipo con cabeza enorme (~1/3 de la altura), tronco de judía,
+  piernas cortas (pelvis 0,68), zapatillas grandes, manos redondas grandes, ojos y cejas grandes, dos tonos y trazo
+  grueso. Especificación con las proporciones (apartado 0) y lo que faltaba para que todo sea personalizable:
+  shape keys `Weight`/`Muscle` y material `M_Hair2` (pelo de dos colores). Maqueta re-exportada (1,15 MB).

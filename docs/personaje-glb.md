@@ -8,10 +8,21 @@ personajes ni su aspecto concreto.
 
 El prototipo que lo carga y lo comprueba está en `tools/personaje-nuevo/` (ver «Probarlo» al final).
 
+## 0. Proporciones cartoon (decididas el 30-11-2026: «un poco más cartoon»)
+
+Medidas de la maqueta, que son la referencia (de pie, en metros):
+- Altura total ~1,6 m (sin pelo). **Cabeza enorme y redonda**: ~0,5 m de alto (casi un tercio del total), centro a
+  ~1,30 m. Cuello casi invisible.
+- **Tronco corto en forma de judía** (camiseta): de 0,68 a 1,0 m, ancho ~0,32 m, algo aplanado de delante a atrás.
+- **Piernas cortas** (pelvis a ~0,68 m) y **zapatillas grandes** (~0,3 m de largo, suela gruesa de color).
+- **Manos redondas grandes** (~0,17 m de diámetro), flotantes: sin brazos visibles.
+- Cara: ojos grandes con dos brillos, cejas gruesas y boca expresiva (se dibujan en `M_Face`).
+- Sombreado de dos tonos (luz y sombra) y trazo negro grueso: lo pone la app.
+
 ## 1. Escena, escala y orientación
 
 - Un solo archivo: `tools/personaje-nuevo/modelos/maestro.glb` (glTF binario, **+Y arriba**).
-- **Metros**, de pie en el origen, pies en `y = 0`, unos **1,75 m** de alto en total.
+- **Metros**, de pie en el origen, pies en `y = 0`, con las proporciones del apartado 0.
 - **Mirando al frente de Blender (−Y)**: al exportar a glTF queda mirando a **+Z**, como espera `createPoser`.
 - Postura de reposo: **T-pose con las palmas hacia el suelo** (obligatorio: el sistema deduce de ahí qué lado de la
   mano es la palma). Escala y rotaciones **aplicadas** (Ctrl+A) en todos los objetos antes de exportar.
@@ -30,7 +41,8 @@ Obligatorios:
 | Brazos (×2, `_l` y `_r`) | `clavicle_l` → `upperarm_l` → `lowerarm_l` → `hand_l` |
 | Piernas (×2) | `thigh_l` → `calf_l` → `foot_l` → `ball_l` |
 
-- La **pelvis a unos 0,95 m** del suelo: con eso se calcula la escala de las posturas (hechas para 1,75 m).
+- La **pelvis a la altura real del modelo** (en la maqueta, 0,68 m): con ella se escalan las posturas (hechas para
+  una pelvis a 0,95 m), así que todo el movimiento se adapta a las piernas cortas.
 - Las posturas orientan cada hueso hacia su hijo: `pelvis→spine_01…`, `upperarm→lowerarm→hand`,
   `thigh→calf→foot→ball`. Cada hueso debe apuntar de verdad hacia el siguiente.
 
@@ -84,7 +96,8 @@ se ponen en la app; no hace falta hornear sombras.
 | --- | --- |
 | `M_Skin` | Tono de piel elegido (`SKINS` de `looks.js`) |
 | `M_Face` | Textura de la cara dibujada en canvas (ojos, cejas, boca): necesita **UV 0–1** limpia de la cara, con el centro de la cara en el centro de la UV |
-| `M_Hair` | Color de pelo (y segundo color si lo tiene) |
+| `M_Hair` | Color de pelo |
+| `M_Hair2` | Segundo color de pelo (pelo de dos colores, «mitad y mitad» o «arriba y abajo»): en cada peinado, la parte que cambia de color lleva este material; si no lleva segundo color, se le pone el mismo que a `M_Hair` |
 | `M_Shirt`, `M_Trim` | Color de la camiseta del club y del ribete (o estampado de las camisetas especiales de la tienda, por eso la camiseta necesita **UV** sin solapes) |
 | `M_Shorts` | Pantalón del club |
 | `M_Socks` | Medias |
@@ -103,6 +116,21 @@ Dos maneras; se puede usar una o las dos:
 2. **Shape Keys** en `HeadMesh` (se exportan como morph targets, mismos nombres):
    `Blink_L`, `Blink_R`, `Smile`, `Grin`, `MouthOpen`, `Focus` (ceño), `BrowsUp`, `Surprise`, `Shout`.
    Opcionales; la app los busca por nombre y usa los que existan.
+
+## 5b. Todo personalizable (lo que hay hoy en la tienda y el editor)
+
+| Qué | Cómo se hace con el .glb |
+| --- | --- |
+| Piel (6 tonos) | Color de `M_Skin` |
+| Peinado (11) y color de pelo (incluidos los de la tienda) | `Hair_<estilo>` visible + color de `M_Hair` / `M_Hair2` |
+| Ojos, boca, coloretes y pecas | Se dibujan en `M_Face` |
+| Barba (6) | `Beard_<tipo>` visible + color de pelo |
+| Gafas, coronas, cinta, rodilleras, muñequeras | Encender su pieza + color de su material |
+| Zapatillas | Color de `M_Shoes` (y `M_Sole`) |
+| Camisetas especiales (6) | Textura de estampado en `M_Shirt` (por eso la camiseta necesita UV) |
+| **Peso y músculo** (0–100) | **Shape Keys `Weight` y `Muscle`** en `Body`, `Shirt` y `Shorts` (mismos nombres en las tres) |
+| Estatura | Escala del esqueleto (no necesita nada en el modelo) |
+| Efectos de remate, recepción y colocación | Van en la pista, no en el modelo |
 
 ## 6. Exportar desde Blender
 
