@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from accessories import ACCESSORY_CATALOG, ACCESSORY_FIELDS
 from database import get_db
 from honors import balance_of, give_coins
 from players import require_approved
@@ -45,6 +46,8 @@ CATALOG = [
     {"id": "glasses:sol", "category": "gafas", "name": "Gafas de sol", "price": 150, "hex": None},
     {"id": "glasses:deporte", "category": "gafas", "name": "Gafas deportivas", "price": 200, "hex": None},
 ]
+# Ropa de fantasía (capas, orejas, cuernos…): barata a propósito, para que todos puedan tener algo.
+CATALOG += ACCESSORY_CATALOG
 BY_ID = {item["id"]: item for item in CATALOG}
 
 router = APIRouter(prefix="/api/shop")
@@ -72,6 +75,8 @@ def required_items(character):
     needed.add(f"shirt:{character.get('shirt')}")
     for action in ("remate", "recepcion", "colocacion"):
         needed.add(f"{action}:{character.get(f'fx_{action}')}")
+    for kind, field in ACCESSORY_FIELDS.items():
+        needed.add(f"{kind}:{character.get(field)}")
     return {item for item in needed if item in BY_ID}
 
 

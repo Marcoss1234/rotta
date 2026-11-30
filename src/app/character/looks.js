@@ -1,6 +1,10 @@
 // Opciones del personaje. Deben coincidir con backend/characters.py.
 // Sin Three.js: lo usan también el editor y la pizarra 2D.
 
+import { ACCESSORY_FIELDS, ACCESSORY_SLOTS } from "@/app/character/accessories.js";
+
+export { ACCESSORY_SLOTS };
+
 export const SKINS = [
   { id: "s1", hex: "#ecc3a5" },
   { id: "s2", hex: "#f2d2bb" },
@@ -166,6 +170,7 @@ export const normalizeLook = (look) =>
     fx_remate: look.fx_remate ?? "none",
     fx_recepcion: look.fx_recepcion ?? "none",
     fx_colocacion: look.fx_colocacion ?? "none",
+    ...Object.fromEntries(ACCESSORY_FIELDS.map((field) => [field, look[field] ?? "none"])),
   };
 
 const byId = (list, id, fallback = list[0]) => list.find((item) => item.id === id) ?? fallback;
@@ -223,6 +228,7 @@ export function lookFromSeed(seed, female) {
     fx_remate: "none",
     fx_recepcion: "none",
     fx_colocacion: "none",
+    ...Object.fromEntries(ACCESSORY_FIELDS.map((field) => [field, "none"])),
   };
 }
 

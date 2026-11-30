@@ -11,6 +11,7 @@ export const JERSEYS = {
   coach: { shirt: "#27272A", trim: "#FF3800", number: "#FF8A3D" },
 };
 export const POSITION_SHORT = { Líbero: "LIB", Colocador: "COL", Receptor: "REC", Central: "CEN", Opuesto: "OPU" };
+import { attachAccessories } from "@/app/character/accessories3D.js";
 import { ACTION_KEYS, baseOf, capturedOf, gesturePlan, jumpAt } from "@/app/character/gestureTimes.js";
 import { accentHex, hairHex, hairHex2, lookFromSeed, normalizeLook, skinHex } from "@/app/character/looks.js";
 
@@ -1577,6 +1578,8 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
 
   // Peso y músculo (0-100; 50 es lo normal): solo hacia arriba, el modelo base ya es el normal.
   const level = (value) => Math.max(0, (Math.min(100, Number.isFinite(value) ? value : 50) - 50) / 50);
+  // Accesorios de la tienda (capas, orejas, cuernos, colas…): se cuelgan de los huesos y cuentan como piezas con trazo.
+  attachAccessories(model, look).forEach((mesh) => meshes.push(mesh));
   // Brazos: el modelo solo trae las manos (flotantes). Se les ponen tubos pegados a los huesos (manga y antebrazo),
   // así siguen cualquier postura sin recalcular nada, y cuentan como piezas con trazo.
   model.updateMatrixWorld(true);
@@ -1613,7 +1616,7 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
     mesh.frustumCulled = false;
   });
   // Trazo: piezas rígidas (pelo, gafas, cinta, corona) y las grandes con piel.
-  const rigidInk = meshes.filter((mesh) => !mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name));
+  const rigidInk = meshes.filter((mesh) => !mesh.isSkinnedMesh && !mesh.userData.noInk && !MODEL_NO_INK.has(mesh.material.name));
   const skinnedInk = meshes.filter((mesh) => mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name) && (MODEL_INK.has(mesh.name) || MODEL_INK.has(mesh.name.replace(/_\d+$/, "")) || MODEL_INK.has(mesh.parent?.name)));
   stylize(model, { outline: false });
   rigidInk.forEach((mesh) => {

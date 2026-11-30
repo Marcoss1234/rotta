@@ -27,6 +27,11 @@ LOOK = {
     "fx_remate": "none",
     "fx_recepcion": "none",
     "fx_colocacion": "none",
+    "acc_head": "none",
+    "acc_back": "none",
+    "acc_face": "none",
+    "acc_neck": "none",
+    "acc_tail": "none",
 }
 
 

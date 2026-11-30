@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo import ReturnDocument
 
+from accessories import ACCESSORY_SLOTS
 from database import get_db
 from players import require_approved
 from shop import owned_items, required_items
@@ -34,6 +35,12 @@ FxRemate = Literal["none", "fuego", "rayo", "galaxia", "oro"]
 FxRecepcion = Literal["none", "fuego", "rayo", "galaxia", "oro", "hielo"]
 FxColocacion = Literal["none", "fuego", "rayo", "galaxia", "oro", "estrellas"]
 Celebration = Literal["brazos", "puno", "baile", "avion", "giro"]
+# Accesorios de la tienda (uno por hueco). Los ids salen de accessories.py.
+AccHead = Literal[("none", *[item[0] for item in ACCESSORY_SLOTS["head"][2]])]
+AccBack = Literal[("none", *[item[0] for item in ACCESSORY_SLOTS["back"][2]])]
+AccFace = Literal[("none", *[item[0] for item in ACCESSORY_SLOTS["face"][2]])]
+AccNeck = Literal[("none", *[item[0] for item in ACCESSORY_SLOTS["neck"][2]])]
+AccTail = Literal[("none", *[item[0] for item in ACCESSORY_SLOTS["tail"][2]])]
 
 router = APIRouter(prefix="/api")
 
@@ -67,6 +74,11 @@ class Character(BaseModel):
     fx_remate: FxRemate = "none"
     fx_recepcion: FxRecepcion = "none"
     fx_colocacion: FxColocacion = "none"
+    acc_head: AccHead = "none"
+    acc_back: AccBack = "none"
+    acc_face: AccFace = "none"
+    acc_neck: AccNeck = "none"
+    acc_tail: AccTail = "none"
 
 
 @router.put("/profile/character")

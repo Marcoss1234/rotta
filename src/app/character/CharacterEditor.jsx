@@ -3,6 +3,7 @@ import { Check, Lock, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   ACCENTS,
+  ACCESSORY_SLOTS,
   BEARDS,
   BUILDS,
   CELEBRATIONS,
@@ -27,6 +28,7 @@ const TABS = [
   { id: "pelo", label: "Pelo" },
   { id: "cara", label: "Cara" },
   { id: "equipo", label: "Equipación" },
+  { id: "accesorios", label: "Accesorios" },
   { id: "celebracion", label: "Celebración" },
 ];
 
@@ -222,6 +224,14 @@ export default function CharacterEditor({ look, onChange, onTabChange, owned = [
             <Group title="Muñequeras"><Swatches label="Muñequeras" options={ACCENTS} value={look.wristbands} onChange={set("wristbands")} /></Group>
             <Group title="Rodilleras"><Swatches label="Rodilleras" options={KNEEPADS} value={look.kneepads} onChange={set("kneepads")} /></Group>
             <Group title="Zapatillas"><Swatches label="Zapatillas" options={SHOES} value={look.shoes} onChange={set("shoes")} /></Group>
+          </>
+        )}
+        {tab === "accesorios" && (
+          <>
+            <p className="text-xs text-zinc-400">Ropa de fantasía de la tienda: se compra una vez y es tuya para siempre.</p>
+            {ACCESSORY_SLOTS.map((slot) => (
+              <Group key={slot.kind} title={slot.label}><Chips options={slot.options} value={look[slot.field] ?? "none"} onChange={set(slot.field)} /></Group>
+            ))}
           </>
         )}
         {tab === "celebracion" && (

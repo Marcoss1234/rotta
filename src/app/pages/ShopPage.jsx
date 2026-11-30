@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Coins, Crown, Flame, Glasses, Lock, Orbit, Shirt, ShoppingBag, Snowflake, Sparkles, Star, Zap } from "lucide-react";
+import { ArrowLeft, Cat, Check, Coins, Crown, Flame, Gem, Glasses, Lock, Orbit, Shield, Shirt, ShoppingBag, Smile, Snowflake, Sparkles, Star, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { buyShopItem, getProfile, getShop, saveCharacter } from "@/app/api.js";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
@@ -16,11 +16,20 @@ const ShopActionStage = lazy(() => import("@/app/components/ShopActionStage.jsx"
 const CATEGORIES = [
   { id: "camisetas", label: "Camisetas", focus: "pecho" },
   { id: "efectos", label: "Efectos en pista", focus: null },
+  { id: "cabeza", label: "Cabeza", focus: "pelo" },
+  { id: "espalda", label: "Espalda", focus: "espalda" },
   { id: "pelo", label: "Pelo", focus: "pelo" },
   { id: "equipacion", label: "Cinta y muñequeras", focus: "pelo" },
   { id: "zapatillas", label: "Zapatillas", focus: "pies" },
   { id: "gafas", label: "Gafas", focus: "cara" },
+  { id: "cara", label: "Cara", focus: "cara" },
+  { id: "cuello", label: "Cuello", focus: "pecho" },
+  { id: "cola", label: "Cola", focus: "espalda" },
 ];
+
+// Accesorios de fantasía: el tipo de cada objeto ("head:orejas-gato") es también el campo del personaje (acc_head).
+const ACCESSORY_KINDS = new Set(["head", "back", "face", "neck", "tail"]);
+const ACCESSORY_ICONS = { cabeza: Crown, espalda: Shield, cara: Smile, cuello: Gem, cola: Cat };
 
 function canDraw3D() {
   try {
@@ -39,6 +48,7 @@ function wearing(look, item) {
   if (kind === "shoes") return { ...look, shoes: value };
   if (kind === "glasses") return { ...look, glasses: value };
   if (kind === "shirt") return { ...look, shirt: value };
+  if (ACCESSORY_KINDS.has(kind)) return { ...look, [`acc_${kind}`]: value };
   if (["remate", "recepcion", "colocacion"].includes(kind)) return { ...look, [`fx_${kind}`]: value };
   return look;
 }
@@ -50,6 +60,7 @@ function isWorn(look, item) {
   if (kind === "shoes") return look.shoes === value;
   if (kind === "glasses") return look.glasses === value;
   if (kind === "shirt") return look.shirt === value;
+  if (ACCESSORY_KINDS.has(kind)) return look[`acc_${kind}`] === value;
   if (["remate", "recepcion", "colocacion"].includes(kind)) return look[`fx_${kind}`] === value;
   return false;
 }
@@ -89,6 +100,17 @@ function ItemArt({ item }) {
       <span className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl shadow-[0_6px_20px_rgba(0,0,0,0.5)] ring-2 ring-white/20" style={{ background: SHIRT_LOOKS[item.id] }}>
         <Shirt aria-hidden="true" className="h-11 w-11 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
         <span className="absolute bottom-1 font-display text-[11px] font-extrabold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">Club</span>
+      </span>
+    );
+  }
+  if (ACCESSORY_ICONS[item.category]) {
+    const Icon = ACCESSORY_ICONS[item.category];
+    return (
+      <span
+        className="flex h-14 w-14 items-center justify-center rounded-2xl shadow-[inset_0_-6px_12px_rgba(0,0,0,0.3),0_4px_14px_rgba(0,0,0,0.4)] ring-2 ring-white/20"
+        style={{ background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.5), transparent 50%), ${item.hex}` }}
+      >
+        <Icon aria-hidden="true" className="h-7 w-7 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]" />
       </span>
     );
   }

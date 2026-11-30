@@ -58,6 +58,8 @@ const FULL_VIEW = { target: new THREE.Vector3(0, 0.98, 0), camera: new THREE.Vec
 // Encuadres del cuerpo (se alejan solo con alguien más alto): la equipación y los pies.
 const BODY_VIEWS = {
   equipo: { target: new THREE.Vector3(0, 0.82, 0), camera: new THREE.Vector3(0, 1.05, 3.1) },
+  // Por detrás: para ver capas, alas, colas y lo que se lleva a la espalda.
+  espalda: { target: new THREE.Vector3(0, 0.8, 0), camera: new THREE.Vector3(1.5, 1.05, -2.9) },
   pies: { target: new THREE.Vector3(0, 0.3, 0), camera: new THREE.Vector3(0.35, 0.55, 2.0) },
 };
 const HEAD_OFFSETS = {
