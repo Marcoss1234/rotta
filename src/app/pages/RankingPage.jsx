@@ -318,22 +318,9 @@ export default function RankingPage({ user, onAccessLost }) {
   // ficha al final. En escritorio: la clasificación a la izquierda y tu ficha fija a la derecha.
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 md:h-auto">
-      <PageHeader
-        title="Ranking"
-        subtitle={group ? `${group.name}${periodLabel ? ` · ${periodLabel}` : ""}${position ? ` · ${position}` : ""}` : undefined}
-        actions={
-          <div className="flex shrink-0 gap-2">
-            <LinkButton as={Link} size="sm" variant="secondary" icon={Crown} to={group ? `/app/ranking/recompensas?grupo=${group.id}` : "/app/ranking/recompensas"}>
-              Premios
-            </LinkButton>
-            {group?.can_rate && (
-              <LinkButton as={Link} size="sm" variant="primary" icon={PenLine} to={`/app/ranking/notas?grupo=${group.id}`}>
-                Notas
-              </LinkButton>
-            )}
-          </div>
-        }
-      />
+      {/* Sin franja de cabecera en el móvil: el título va en la barra de arriba, el equipo y la semana en la fila de
+          filtros, Premios en su tarjeta y Notas (entrenadores) como icono en la misma fila. */}
+      <PageHeader title="Ranking" />
 
       {groups?.length > 0 && (
         <RankingToolbar
@@ -346,6 +333,18 @@ export default function RankingPage({ user, onAccessLost }) {
           position={position}
           onPosition={setPosition}
         />
+      )}
+
+      {/* Entrenadores: poner las notas, su tarea principal aquí (antes un botón en la cabecera). */}
+      {group?.can_rate && (
+        <Link
+          to={`/app/ranking/notas?grupo=${group.id}`}
+          className="ui-card flex min-h-12 items-center gap-3 rounded-card bg-club px-3 text-left text-on-club transition-ui hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text"
+        >
+          <PenLine aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span className="flex-1 text-sm font-semibold">Poner notas</span>
+          <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+        </Link>
       )}
 
       {/* Acceso rápido a tu ficha (además de al final): tu puesto y tu nota de un vistazo. Solo en el móvil y tableta. */}
@@ -380,7 +379,7 @@ export default function RankingPage({ user, onAccessLost }) {
       {ranking?.week && (
         <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:items-start">
           <div className="-mx-gutter min-h-0 space-y-3 overflow-y-auto overscroll-contain px-gutter pb-2 md:mx-0 md:overflow-visible md:px-0" data-testid="ranking-scroll">
-            <HonorsBanner honors={honors} />
+            <HonorsBanner honors={honors} rewardsTo={`/app/ranking/recompensas?grupo=${groupId}`} />
 
             {onlyMine && (
               <p className="ui-card rounded-card bg-card p-card text-sm text-ink-muted">
@@ -411,7 +410,7 @@ export default function RankingPage({ user, onAccessLost }) {
             {!onlyMine && <p className="text-center text-xs text-ink-muted">
               {period === "month"
                 ? `Media de ${ranking.weeks === 1 ? "la semana publicada" : `las ${ranking.weeks} semanas publicadas`} de ${ranking.month_label}`
-                : "Nota de la última semana publicada"}
+                : `Nota de la ${periodLabel.toLowerCase()}`}
             </p>}
 
             {ranking.pending.length > 0 && !position && (

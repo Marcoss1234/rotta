@@ -1,4 +1,5 @@
-import { Coins, Crown } from "lucide-react";
+import { ChevronRight, Coins, Crown } from "lucide-react";
+import { Link } from "react-router-dom";
 import Avatar from "@/app/components/Avatar.jsx";
 
 const MEDAL = {
@@ -11,8 +12,20 @@ const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", 
 const monthName = (period) => MONTHS[Number(period.slice(5, 7)) - 1] ?? "";
 
 // Los premios que se llevan ahora la corona: el mejor del mes y el podio de la última semana publicada.
-export default function HonorsBanner({ honors }) {
-  if (!honors || (honors.week.length === 0 && honors.month.length === 0)) return null;
+// rewardsTo: el enlace a la pantalla de Premios (antes era un botón en la cabecera; aquí no gasta franja propia).
+function RewardsLink({ to }) {
+  if (!to) return null;
+  return (
+    <Link to={to} className="-my-2 -mr-1 inline-flex min-h-11 items-center gap-0.5 rounded-full px-1 text-xs font-bold text-club-ui focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text">
+      Ver premios<ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+    </Link>
+  );
+}
+
+export default function HonorsBanner({ honors, rewardsTo = null }) {
+  if (!honors || (honors.week.length === 0 && honors.month.length === 0)) {
+    return rewardsTo ? <p className="text-right"><RewardsLink to={rewardsTo} /></p> : null;
+  }
   const champion = honors.month.find((entry) => entry.place === 1);
   return (
     <section aria-label="Premios" className="space-y-2.5">
@@ -34,9 +47,13 @@ export default function HonorsBanner({ honors }) {
           </span>
         </div>
       )}
+      {honors.week.length === 0 && <p className="text-right"><RewardsLink to={rewardsTo} /></p>}
       {honors.week.length > 0 && (
         <div className="rounded-2xl bg-panel p-3 ring-1 ring-white/5">
-          <p className="text-xs font-extrabold text-zinc-400">Premios de la semana</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-extrabold text-zinc-400">Premios de la semana</p>
+            <RewardsLink to={rewardsTo} />
+          </div>
           <ul className="mt-2 grid grid-cols-3 gap-2">
             {honors.week.map((entry) => {
               const medal = MEDAL[entry.place] ?? MEDAL[3];
