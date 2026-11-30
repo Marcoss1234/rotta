@@ -12,10 +12,20 @@ describe("voz: ajustes", () => {
   it("guarda el estilo y la voz elegidos y ignora estilos que no existen", async () => {
     const { VOICE_STYLES, getVoiceConfig, setVoiceConfig } = await import("@/app/speech.js");
     expect(VOICE_STYLES.length).toBeGreaterThanOrEqual(4);
-    expect(getVoiceConfig()).toEqual({ voiceURI: null, style: "normal" });
+    expect(getVoiceConfig()).toMatchObject({ voiceURI: null, style: "normal", pitch: 1, rate: 1 });
     setVoiceConfig({ style: "campeon", voiceURI: "es-ES-Natural" });
-    expect(getVoiceConfig()).toEqual({ voiceURI: "es-ES-Natural", style: "campeon" });
-    setVoiceConfig({ style: "inventado" });
+    expect(getVoiceConfig()).toMatchObject({ voiceURI: "es-ES-Natural", style: "campeon", pitch: 0.7 });
+    localStorage.setItem("rotta-voz-config", JSON.stringify({ style: "inventado" }));
     expect(getVoiceConfig().style).toBe("normal");
+  });
+
+  it("los deslizadores cambian el tono y la velocidad y dejan el estilo en «personalizado»", async () => {
+    const { getVoiceConfig, setVoiceConfig } = await import("@/app/speech.js");
+    setVoiceConfig({ style: "normal" });
+    setVoiceConfig({ pitch: 0.5 });
+    expect(getVoiceConfig()).toMatchObject({ style: "personalizado", pitch: 0.5, rate: 1 });
+    // Fuera de los límites se recorta.
+    setVoiceConfig({ pitch: 9, rate: 0 });
+    expect(getVoiceConfig()).toMatchObject({ pitch: 1.8, rate: 0.6 });
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Volume2 } from "lucide-react";
 import { Dialog } from "@/app/ui/index.js";
-import { VOICE_STYLES, getVoiceConfig, isVoiceOn, onVoicesChanged, setVoiceConfig, setVoiceOn, spanishVoices, speak } from "@/app/speech.js";
+import { PITCH_RANGE, RATE_RANGE, VOICE_STYLES, getVoiceConfig, isVoiceOn, onVoicesChanged, setVoiceConfig, setVoiceOn, spanishVoices, speak } from "@/app/speech.js";
 
 const SAMPLE = "¡Hola! Así sueno yo. ¿Vamos a entrenar?";
 
@@ -12,12 +12,36 @@ export default function VoiceDialog({ onClose, onChange }) {
   const [voices, setVoices] = useState(spanishVoices);
   useEffect(() => onVoicesChanged(() => setVoices(spanishVoices())), []);
 
-  const update = (changes) => {
+  const update = (changes, { sample = true } = {}) => {
     setVoiceConfig(changes);
     setConfig(getVoiceConfig());
     // Se oye al momento, para elegir a oído.
-    setTimeout(() => speak(SAMPLE), 0);
+    if (sample) setTimeout(() => speak(SAMPLE), 0);
   };
+  // Los deslizadores cambian el valor al moverlos y se oye al soltarlos (si no, hablaría cien veces por segundo).
+  const slider = (label, field, range, low, high) => (
+    <label className="block space-y-1">
+      <span className="flex items-baseline justify-between text-sm">
+        <span className="font-bold text-ink">{label}</span>
+        <span className="text-xs text-ink-muted">{Math.round(config[field] * 100)} %</span>
+      </span>
+      <input
+        type="range"
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        value={config[field]}
+        onChange={(event) => update({ [field]: Number(event.target.value) }, { sample: false })}
+        onPointerUp={() => speak(SAMPLE)}
+        onKeyUp={() => speak(SAMPLE)}
+        className="h-8 w-full accent-[rgb(var(--c-club-ui))]"
+      />
+      <span className="flex justify-between text-xs text-ink-muted">
+        <span>{low}</span>
+        <span>{high}</span>
+      </span>
+    </label>
+  );
   const toggle = () => {
     const next = !on;
     setVoiceOn(next);
@@ -50,6 +74,13 @@ export default function VoiceDialog({ onClose, onChange }) {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section aria-label="Ajustes finos" className="space-y-3">
+            <h3 className="text-sm font-bold text-ink">A tu gusto</h3>
+            {slider("Tono", "pitch", PITCH_RANGE, "Más grave", "Más aguda")}
+            {slider("Velocidad", "rate", RATE_RANGE, "Más lenta", "Más rápida")}
+            <p className="text-xs text-ink-muted">Si no notas cambio en el tono, tu móvil no lo permite con esa voz: prueba con otra de la lista.</p>
           </section>
 
           <section aria-label="Voz del móvil" className="space-y-2">

@@ -31,18 +31,37 @@ export const VOICE_STYLES = [
 ];
 const CONFIG_KEY = "rotta-voz-config";
 
+// Límites de los deslizadores (la voz del navegador admite de 0 a 2 de tono y de 0,1 a 10 de velocidad).
+export const PITCH_RANGE = { min: 0.4, max: 1.8, step: 0.05 };
+export const RATE_RANGE = { min: 0.6, max: 1.6, step: 0.05 };
+const clamp = (value, { min, max }, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+
+// Estilo + tono y velocidad (los deslizadores). Sin ajuste propio, valen los del estilo.
 export function getVoiceConfig() {
+  let saved = {};
   try {
-    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
-    return { voiceURI: typeof saved.voiceURI === "string" ? saved.voiceURI : null, style: VOICE_STYLES.some((item) => item.id === saved.style) ? saved.style : "normal" };
+    saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}") ?? {};
   } catch {
-    return { voiceURI: null, style: "normal" };
+    saved = {};
   }
+  const style = VOICE_STYLES.find((item) => item.id === saved.style) ?? VOICE_STYLES[0];
+  return {
+    voiceURI: typeof saved.voiceURI === "string" ? saved.voiceURI : null,
+    style: saved.style === "personalizado" ? "personalizado" : style.id,
+    pitch: clamp(saved.pitch, PITCH_RANGE, style.pitch),
+    rate: clamp(saved.rate, RATE_RANGE, style.rate),
+  };
 }
 
+// Al escoger un estilo, se ponen su tono y su velocidad; al mover un deslizador, se queda el valor y el estilo pasa a «personalizado».
 export function setVoiceConfig(changes) {
+  const current = getVoiceConfig();
+  let next = { ...current, ...changes };
+  const style = VOICE_STYLES.find((item) => item.id === changes.style);
+  if (style) next = { ...next, pitch: style.pitch, rate: style.rate };
+  else if ("pitch" in changes || "rate" in changes) next = { ...next, style: "personalizado" };
   try {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({ ...getVoiceConfig(), ...changes }));
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(next));
   } catch {
     // Sin almacenamiento: vale hasta que se cierre la app.
   }
@@ -141,9 +160,9 @@ export function speak(text, { retry = true } = {}) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
     }
-    const style = VOICE_STYLES.find((item) => item.id === getVoiceConfig().style) ?? VOICE_STYLES[0];
-    utterance.rate = style.rate;
-    utterance.pitch = style.pitch;
+    const { rate, pitch } = getVoiceConfig();
+    utterance.rate = rate;
+    utterance.pitch = pitch;
     utterance.onstart = () => mine === current && setSpeaking(true);
     utterance.onend = () => mine === current && setSpeaking(false);
     utterance.onerror = (event) => {
