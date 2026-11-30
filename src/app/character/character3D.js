@@ -1434,9 +1434,23 @@ function addHair(head, style, accent, hairColor, hairColor2 = null, split = "ver
 // las posturas afinadas para este esqueleto.
 export const characterModel = { template: null, createPoser: null, version: 0 };
 // Alto del modelo hasta lo alto de la cabeza (sin pelo), para que la estatura elegida se respete.
-const MODEL_HEIGHT_M = 1.57;
+const MODEL_HEIGHT_M = 1.49;
 const MODEL_INK = new Set(["Body", "HeadMesh", "Ears", "Hand_L", "Hand_R", "Shirt", "Shorts", "KneePad_L", "KneePad_R"]);
-const MODEL_NO_INK = new Set(["M_Face", "M_NumberBack", "M_NumberFront"]);
+const MODEL_NO_INK = new Set(["M_Face", "M_NumberBack", "M_NumberFront", "M_GlassesLens"]);
+// Trazo negro del modelo, más grueso que el del muñeco (estilo de dibujo). Se apaga con el de siempre (calidad baja).
+const MODEL_OUTLINE = (() => {
+  const material = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+      mvPosition.xyz += normalize( normalMatrix * normal ) * ( 0.007 + 0.0016 * -mvPosition.z );
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  material.customProgramCacheKey = () => "rotta-model-outline";
+  return material;
+})();
 
 // Cara del modelo: las mismas capas que la cabeza de siempre (piel, boca, barba, ojos, párpados y cejas), recortadas
 // de su textura panorámica (la cara va en el 75 % del ancho) a la UV de la cara del modelo (1,9 × 1,7 radianes).
@@ -1446,33 +1460,33 @@ function modelFace(look, female, hairColor, skin, { happy = false, closed = fals
   const sw = 1.35 * pxPerRad;
   const sh = 1.2 * pxPerRad;
   const base = faceTexture(happy ? { ...look, mouth: "grin" } : look, female, hairColor, skin);
-  const eyes = closed ? null : eyeLayer(look);
   const lids = closed && look.eyes !== "smiley" ? eyelidTexture(look, skin) : null;
   const brows = browTexture(female, hairColor, mood);
+  // El iris no va aquí: va en su propia capa (`modelEyes`) para que pueda seguir al balón.
   const texture = canvasTexture(512, 256, (context, w, h) => {
     const crop = (image) => context.drawImage(image, 384 - sw / 2, 128 - sh / 2, sw, sh, 0, 0, w, h);
     crop(base.image);
-    if (eyes) {
-      // Iris recortado por la máscara (blanco = se ve).
-      const layer = (image) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 512;
-        canvas.height = 256;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(image, 0, 0);
-        return { canvas, ctx, data: ctx.getImageData(0, 0, 512, 256) };
-      };
-      const mask = layer(eyes.mask.image);
-      const iris = layer(eyes.iris.image);
-      for (let k = 0; k < iris.data.data.length; k += 4) iris.data.data[k + 3] = Math.min(iris.data.data[k + 3], mask.data.data[k]);
-      iris.ctx.putImageData(iris.data, 0, 0);
-      crop(iris.canvas);
-    }
     if (lids) crop(lids.image);
     crop(brows.image);
   });
-  [base, eyes?.iris, eyes?.mask, lids, brows].forEach((t) => t?.dispose());
+  [base, lids, brows].forEach((t) => t?.dispose());
   return texture;
+}
+
+// Capa de los ojos: el iris (que se desliza) recortado por el blanco del ojo (que no se mueve).
+function modelEyes(look) {
+  const eyes = eyeLayer(look);
+  if (!eyes) return null;
+  const pxPerRad = 512 / (Math.PI * 2);
+  const sw = 1.35 * pxPerRad;
+  const sh = 1.2 * pxPerRad;
+  const cropped = (source) => canvasTexture(512, 256, (context, w, h) => context.drawImage(source.image, 384 - sw / 2, 128 - sh / 2, sw, sh, 0, 0, w, h));
+  const iris = cropped(eyes.iris);
+  const mask = cropped(eyes.mask);
+  mask.colorSpace = THREE.NoColorSpace;
+  eyes.iris.dispose();
+  eyes.mask.dispose();
+  return { iris, mask, scaleX: 512 / sw, scaleY: 256 / sh };
 }
 
 function createModelPlayer(scene, element, player, position, female, { showLabel = true } = {}) {
@@ -1564,13 +1578,18 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
     if (dictionary?.Muscle !== undefined) mesh.morphTargetInfluences[dictionary.Muscle] = level(look.muscle);
     mesh.castShadow = true;
     mesh.frustumCulled = false;
-    // Trazo de las piezas rígidas (pelo, gafas…) con el de siempre; el de las piezas con piel, abajo.
-    if (!mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name)) mesh.userData.ink = true;
   });
+  // Trazo: piezas rígidas (pelo, gafas, cinta, corona) y las grandes con piel.
+  const rigidInk = meshes.filter((mesh) => !mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name));
   const skinnedInk = meshes.filter((mesh) => mesh.isSkinnedMesh && !MODEL_NO_INK.has(mesh.material.name) && (MODEL_INK.has(mesh.name) || MODEL_INK.has(mesh.name.replace(/_\d+$/, "")) || MODEL_INK.has(mesh.parent?.name)));
-  stylize(model);
+  stylize(model, { outline: false });
+  rigidInk.forEach((mesh) => {
+    const hull = new THREE.Mesh(mesh.geometry, MODEL_OUTLINE);
+    hull.userData.outline = true;
+    mesh.add(hull);
+  });
   skinnedInk.forEach((mesh) => {
-    const hull = new THREE.SkinnedMesh(mesh.geometry, OUTLINE_MATERIAL);
+    const hull = new THREE.SkinnedMesh(mesh.geometry, MODEL_OUTLINE);
     hull.userData.outline = true;
     hull.morphTargetInfluences = mesh.morphTargetInfluences;
     hull.morphTargetDictionary = mesh.morphTargetDictionary;
@@ -1583,12 +1602,38 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   });
   // stylize cambió los materiales: la cara se busca de nuevo para poder cambiarle la expresión.
   let face = null;
+  let faceMesh = null;
   meshes.forEach((mesh) => {
-    if (faceMaterial && mesh.material.map === faceMaterial.map) face = mesh.material;
+    if (faceMaterial && mesh.material.map === faceMaterial.map) {
+      face = mesh.material;
+      faceMesh = mesh;
+    }
   });
+  // Ojos: el iris encima de la cara (misma malla), sin luz, que se mueve dentro del blanco del ojo.
+  const eyeLayers = faceMesh ? modelEyes(look) : null;
+  let eyeMesh = null;
+  if (eyeLayers) {
+    eyeMesh = new THREE.SkinnedMesh(faceMesh.geometry, new THREE.MeshBasicMaterial({ map: eyeLayers.iris, alphaMap: eyeLayers.mask, transparent: true, depthWrite: false }));
+    eyeMesh.renderOrder = 1;
+    eyeMesh.frustumCulled = false;
+    eyeMesh.position.copy(faceMesh.position);
+    eyeMesh.quaternion.copy(faceMesh.quaternion);
+    eyeMesh.scale.copy(faceMesh.scale);
+    faceMesh.parent.add(eyeMesh);
+    eyeMesh.bind(faceMesh.skeleton, faceMesh.bindMatrix);
+  }
 
   const poser = characterModel.createPoser(body, model, { useSavedPoses: false });
+  // Ejes de la cara vistos desde el hueso de la cabeza (en reposo el modelo mira a +z y su izquierda es +x).
+  model.updateMatrixWorld(true);
+  const headRest = poser.bones.Head.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const faceAxes = {
+    forward: new THREE.Vector3(0, 0, 1).applyQuaternion(headRest),
+    left: new THREE.Vector3(1, 0, 0).applyQuaternion(headRest),
+    up: new THREE.Vector3(0, 1, 0).applyQuaternion(headRest),
+  };
   body.rotation.y = Math.PI;
+  const eyeLook = new THREE.Vector2();
 
   let name = null;
   if (showLabel) {
@@ -1611,12 +1656,43 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
     handPoint: poser.handPoint, platformPoint: poser.platformPoint,
     tag: null, tagKey: "", motion: null, smooth: new Map(), yaw: rival ? Math.PI : 0, nextBlink: 0,
   };
+  const headAt = new THREE.Vector3();
+  const headQ = new THREE.Quaternion();
+  const forward = new THREE.Vector3();
   rig.pose = (options) => {
-    const strike = poser.pose(options);
+    // La cabeza solo acompaña un poco hacia el balón (un tercio del giro); el resto lo hacen los ojos.
+    let lookAt = null;
+    if (options.lookAt) {
+      poser.bones.Head.getWorldPosition(headAt);
+      forward.set(0, 0, 1).applyQuaternion(body.getWorldQuaternion(headQ));
+      const toBall = options.lookAt.clone().sub(headAt);
+      const distance = Math.max(0.5, toBall.length());
+      lookAt = headAt.clone().addScaledVector(forward.lerp(toBall.normalize(), 0.35).normalize(), distance);
+    }
+    const strike = poser.pose({ ...options, lookAt });
+    MODEL_OUTLINE.visible = OUTLINE_MATERIAL.visible;
     const now = options.time ?? performance.now();
+    if (eyeMesh) {
+      // Los ojos siguen el punto con rapidez, dentro del blanco del ojo.
+      let eyeX = 0;
+      let eyeY = 0;
+      if (options.lookAt) {
+        poser.bones.Head.getWorldQuaternion(headQ);
+        poser.bones.Head.getWorldPosition(headAt);
+        const toBall = options.lookAt.clone().sub(headAt).normalize();
+        const f = toBall.dot(faceAxes.forward.clone().applyQuaternion(headQ));
+        const l = toBall.dot(faceAxes.left.clone().applyQuaternion(headQ));
+        const u = toBall.dot(faceAxes.up.clone().applyQuaternion(headQ));
+        eyeX = Math.max(-1, Math.min(1, Math.atan2(l, f) / 0.6));
+        eyeY = Math.max(-1, Math.min(1, Math.atan2(u, Math.hypot(l, f)) / 0.5));
+      }
+      eyeLook.lerp(new THREE.Vector2(eyeX, eyeY), 0.35);
+      eyeLayers.iris.offset.set((-eyeLook.x * 3.6 * eyeLayers.scaleX) / 512, (-eyeLook.y * 3.2 * eyeLayers.scaleY) / 256);
+    }
     const actionName = typeof options.action === "string" ? options.action : options.action?.action ?? null;
     if (!rig.nextBlink) rig.nextBlink = now + 1500 + Math.random() * 3000;
     const closed = now >= rig.nextBlink && now < rig.nextBlink + 120;
+    if (eyeMesh) eyeMesh.visible = !closed;
     if (now >= rig.nextBlink + 120) rig.nextBlink = now + 2500 + Math.random() * 3500;
     const happy = CELEBRATION_ACTIONS.has(actionName);
     const mood = happy ? "up" : actionName && FOCUS_ACTIONS.has(actionName) ? "focus" : "normal";
