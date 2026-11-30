@@ -61,7 +61,7 @@ async function send(path, options) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = typeof data?.detail === "string" ? data.detail : "No se ha podido guardar";
-    throw new Error(response.status === 422 ? "El nombre tiene que tener entre 2 y 40 letras" : detail);
+    throw new Error(response.status === 422 ? "Revisa el dato: el nombre, entre 2 y 40 letras; el contacto, un correo" : detail);
   }
   publish(data);
   return data;
@@ -69,6 +69,9 @@ async function send(path, options) {
 
 export const saveClubName = (name) =>
   send("/api/club/identity", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+
+export const saveClubPrivacyContact = (privacyContact) =>
+  send("/api/club/identity", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ privacy_contact: privacyContact }) });
 
 export const uploadClubCrest = (blob) => send("/api/club/crest", { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
 

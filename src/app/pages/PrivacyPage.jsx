@@ -2,11 +2,12 @@ import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { RottaSignature } from "@/app/components/auth/AuthShell.jsx";
 import { LinkButton } from "@/app/ui/index.js";
+import { loadClubIdentity, useClubIdentity } from "@/app/clubIdentity.js";
 
 // Política de privacidad de Rotta. Se ve sin iniciar sesión (/app/privacidad).
 // El responsable es cada club; Rotta trata los datos por encargo suyo.
 // Si cambia algo importante, hay que subir POLICY_VERSION (src/app/privacy.js y backend/privacy.py).
-// TODO (multi-club): poner el nombre y el contacto del club de quien la lee.
+// Sale el nombre del club de quien la lee y su correo de privacidad (A1), si el club los ha puesto.
 
 const UPDATED = "12 de noviembre de 2026";
 
@@ -35,8 +36,11 @@ function Section({ title, children }) {
 }
 
 export default function PrivacyPage() {
+  const club = useClubIdentity();
   useEffect(() => {
     document.title = "Privacidad | Rotta";
+    // Se ve sin iniciar sesión: carga aquí el nombre y el contacto del club (si no, valen los guardados en el móvil).
+    loadClubIdentity();
   }, []);
 
   return (
@@ -63,11 +67,20 @@ export default function PrivacyPage() {
         <div className="space-y-6 rounded-card bg-card p-5 shadow-card ring-1 ring-line md:p-8">
         <Section title="Quién se encarga de tus datos">
           <p>
-            <strong className="font-bold text-ink">Tu club</strong>, el que te ha dado acceso a la app, es el responsable de tus datos: decide
+            <strong className="font-bold text-ink">{club.custom.name ? `Tu club, ${club.custom.name}` : "Tu club"}</strong>, el que te ha dado acceso a la app, es el responsable de tus datos: decide
             qué se apunta y para qué. <strong className="font-bold text-ink">Rotta</strong> es la herramienta que usa el club y guarda los datos por
             encargo suyo, sin usarlos para nada más.
           </p>
-          <p>Para cualquier cosa sobre tus datos, habla con tu club (sus entrenadores o la directiva).</p>
+          <p>
+            Para cualquier cosa sobre tus datos, habla con tu club (sus entrenadores o la directiva)
+            {club.custom.privacy_contact ? (
+              <>
+                {" "}o escribe a{" "}
+                <a className="font-semibold text-ink underline underline-offset-2 hover:text-club-text" href={`mailto:${club.custom.privacy_contact}`}>{club.custom.privacy_contact}</a>
+              </>
+            ) : null}
+            .
+          </p>
         </Section>
 
         <Section title="Qué datos guarda la app">

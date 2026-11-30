@@ -17,7 +17,7 @@ def upload(client, data, content_type="image/png"):
 def test_sin_nombre_ni_escudo_la_app_pone_los_de_rotta(db):  # noqa: F811
     response = client_for().get("/api/club/identity")
     assert response.status_code == 200
-    assert response.json() == {"name": None, "crest": None}
+    assert response.json() == {"name": None, "privacy_contact": None, "crest": None}
     assert client_for().get("/api/club/crest").status_code == 404
 
 
@@ -41,7 +41,7 @@ def test_el_escudo_se_sube_se_ve_sin_sesion_y_se_quita(db):  # noqa: F811
     # Uno nuevo tiene otra dirección, para que los móviles no se queden con el viejo.
     assert upload(admin, WEBP, "image/webp").json()["crest"] != crest
 
-    assert admin.delete("/api/club/crest").json() == {"name": None, "crest": None}
+    assert admin.delete("/api/club/crest").json() == {"name": None, "privacy_contact": None, "crest": None}
     assert client_for().get("/api/club/crest").status_code == 404
 
 
@@ -69,3 +69,15 @@ def test_un_club_nuevo_sale_ya_con_su_nombre():
     club = asyncio.run(clubs.create_club(client, "pinos", "C.V. Los Pinos"))
     saved = asyncio.run(client[club["db_name"]].club_settings.find_one({"id": "club"}))
     assert saved["identity"]["name"] == "C.V. Los Pinos"
+
+
+def test_el_contacto_de_privacidad_se_guarda_aparte_del_nombre(db):  # noqa: F811
+    admin = client_for("token-admin")
+    assert admin.put("/api/club/identity", json={"name": "C.V. Los Pinos"}).status_code == 200
+    response = admin.put("/api/club/identity", json={"privacy_contact": "datos@lospinos.es"})
+    assert response.status_code == 200, response.text
+    data = client_for().get("/api/club/identity").json()
+    assert data["name"] == "C.V. Los Pinos" and data["privacy_contact"] == "datos@lospinos.es"
+    assert admin.put("/api/club/identity", json={"privacy_contact": "no es un correo"}).status_code == 422
+    assert admin.put("/api/club/identity", json={"privacy_contact": ""}).status_code == 200
+    assert client_for().get("/api/club/identity").json()["privacy_contact"] is None

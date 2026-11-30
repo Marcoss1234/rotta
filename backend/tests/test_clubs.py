@@ -98,3 +98,38 @@ def test_no_se_repiten_codigos_de_club(mongo):
         asyncio.run(clubs.create_club(mongo, "tnt", "Otro"))
     with pytest.raises(ValueError):
         asyncio.run(clubs.create_club(mongo, "Con Espacios", "Otro"))
+
+
+MARK = "Zxqmarca"
+
+
+def test_ninguna_lectura_de_un_club_enseña_datos_de_otro(mongo):
+    """Barrido (A6): el club «tnt» mete datos con una marca por varias vías y, desde «mintonette», ninguna dirección de
+    lectura (todas las GET sin parámetros en la ruta) puede devolverla."""
+    tnt = admin_of("tnt")
+    assert tnt.post("/api/players", json={"team_id": "femenino", "name": f"Lucía {MARK}"}).status_code == 201
+    assert tnt.put("/api/club/identity", json={"name": f"Club {MARK}"}).status_code == 200
+    assert tnt.post("/api/chat/channels/general/messages", json={"text": f"Hola {MARK}"}).status_code == 201
+    match = {"team_id": "femenino", "date": "2026-12-20", "time": "18:00", "opponent": f"Rival {MARK}"}
+    assert tnt.post("/api/matches", json=match).status_code == 201
+    structure = tnt.get("/api/club/structure").json()
+    structure["teams"][0]["name"] = f"Equipo {MARK}"
+    assert tnt.put("/api/club/structure", json=structure).status_code == 200
+    # Comprobación de que la marca se ve donde toca (si no, el barrido no probaría nada).
+    assert MARK in tnt.get("/api/players?team_id=femenino").text and MARK in tnt.get("/api/club/identity").text
+
+    mintonette = admin_of("mintonette")
+    checked = 0
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if "GET" not in getattr(route, "methods", set()) or not path.startswith("/api/") or "{" in path:
+            continue
+        for query in ("", "?team_id=femenino", "?group_id=femenino"):
+            response = mintonette.get(path + query)
+            assert MARK not in response.text, f"{path}{query} enseña datos de otro club"
+            checked += 1
+    assert checked > 40
+    # Las que llevan algo en la ruta: el chat general y la ficha de un jugador del otro club.
+    assert MARK not in mintonette.get("/api/chat/channels/general/messages").text
+    lucia = tnt.get("/api/players?team_id=femenino").json()[0]["id"]
+    assert mintonette.get(f"/api/players/{lucia}/profile").status_code == 404

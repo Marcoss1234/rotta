@@ -5,7 +5,7 @@ Cada persona elige además claro u oscuro en su móvil; eso no se guarda aquí.
 Todo va en `club_settings`, documento `{"id": "club"}`; el escudo, en `club_files` (`{"id": "crest"}`).
 """
 from datetime import datetime, timezone
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Literal, Optional, get_args
 from uuid import uuid4
 
 from bson import Binary
@@ -55,10 +55,15 @@ def team_name_of(team_id):
 ClubName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40, pattern=r"^[^\x00-\x1f\x7f<>]+$")]
 
 
+# A quién escribir sobre los datos personales (sale en la política de privacidad, A1): un correo.
+PrivacyContact = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=r"^$|^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")]
+
+
 class ClubIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: ClubName
+    name: Optional[ClubName] = None
+    privacy_contact: Optional[PrivacyContact] = None
 
 
 def _crest_type(data):
@@ -78,6 +83,7 @@ async def club_identity(db):
     version = saved.get("crest_version")
     return {
         "name": saved.get("name"),
+        "privacy_contact": saved.get("privacy_contact") or None,
         "crest": with_club(f"/api/club/crest?v={version}") if version else None,
     }
 
@@ -89,7 +95,11 @@ async def get_club_identity(db=Depends(get_db)):
 
 @router.put("/club/identity")
 async def save_club_identity(body: ClubIdentity, _user=Depends(require_admin), db=Depends(get_db)):
-    await db.club_settings.update_one({"id": "club"}, {"$set": {"identity.name": body.name}}, upsert=True)
+    # Solo lo que se manda: cambiar el nombre no borra el contacto, ni al revés.
+    changes = {f"identity.{key}": value for key, value in body.model_dump(exclude_unset=True).items() if value is not None or key == "privacy_contact"}
+    if not changes:
+        raise HTTPException(status_code=422, detail="No hay nada que guardar")
+    await db.club_settings.update_one({"id": "club"}, {"$set": changes}, upsert=True)
     return await club_identity(db)
 
 
