@@ -45,3 +45,26 @@ A4 (enlace; QR pendiente de autorizar la librería `qrcode`) y A6.
 - Inicio es `src/app/pages/HomePage.jsx` (cabecera con saludo y coins, equipo + Entrenos/Partidos en una fila en el
   móvil, tarjeta del próximo entreno con hora grande, Voy/No voy y la pista de quién va, aviso de solicitudes, partido
   en directo, «tus números» y próximo partido en la columna derecha en escritorio).
+
+## Tarea: cancha 3D más bonita (pedida por Marcos el 30-11-2026)
+- Rama `claude/laughing-maxwell-ioi0of`, partida desde `1296d4f` (`main`). Sin cambiar de muñeco (el de código), sin tocar tienda ni compras.
+- Fases: 1 imagen de la cancha · 2 personajes · 3 animaciones. Cada una probada, con commit y subida a la rama.
+- El 3D solo está en `Viewer3D.jsx` (pizarra y escaparate de la tienda); el directo es 2D.
+
+### Fase 1 (hecha, 30-11-2026)
+- Archivos: `src/app/components/board/courtTextures.js` (nuevo) y `Viewer3D.jsx` (suelo, luces, sombras de contacto, bloom, botón de calidad).
+- La iluminación ya era la misma que la del Perfil (`studioLighting`, ACES 1,05): no hacía falta unificar.
+- Medido aquí (render por software, solo para comparar): un fotograma sin efectos tarda 5 → 7 ms; 703 → 707 llamadas de dibujo.
+  No medido en un móvil real.
+- Capturas antes/después en tamaño móvil (390 x 844) revisadas; brillo comprobado con un efecto de prueba (sin efectos, la
+  imagen con y sin bloom es igual).
+
+### Hallazgos (sin tocar, fuera del encargo)
+- Con 12 jugadores hay unas 700 llamadas de dibujo (~55 por muñeco): es lo que más pesa; se ataca en la fase 2
+  (compartir geometrías y materiales).
+- `netHeight` en `Viewer3D.jsx` elige la altura de la red por el id del equipo (`masculino`, `playa`), ids del TNT: con
+  equipos a medida, un equipo masculino tendría la red de chicas (2,24). Debería ir por `gender`/playa del equipo.
+
+### Próximo paso exacto
+Fase 2 (personajes): en `character3D.js`, segmentos según lo que se ve, contorno apagable en calidad baja, cejas con la
+expresión y compartir geometrías y materiales entre jugadores (medir las llamadas de dibujo antes y después).

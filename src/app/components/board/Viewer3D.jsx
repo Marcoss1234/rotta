@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX } from "lucide-react";
+import { Sparkles, Volume2, VolumeX } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
 import { UP, canvasTexture, createPlayer, labelSprite, posePlayer, studioLighting, turnTowards } from "@/app/character/character3D.js";
 import { isFemaleTeam } from "@/app/teams.js";
+import { courtColors } from "@/app/courtColors.js";
+import { clubColor, contactShadowTexture, freeZoneTexture, parquetTextures, sandTexture } from "@/app/components/board/courtTextures.js";
 
 // Visor 3D de verdad: la misma jugada que en 2D, pero en una pista por la que te puedes mover.
 // Escala: 1 unidad de pista son 10 cm (la pista mide 9 × 18 m), y el muñeco mide 1,75 m.
@@ -31,6 +37,15 @@ export const CAMERAS = [
 
 // En pantallas en vertical (móvil) se ve poco de ancho: la cámara sube y el ángulo se abre algo.
 const HINT_KEY = "tnt-pizarra-3d-aviso";
+// Calidad baja elegida a mano en este móvil u ordenador (sin brillo en los efectos ni sombras finas).
+const LOW_KEY = "rotta-3d-calidad-baja";
+const readLow = () => {
+  try {
+    return localStorage.getItem(LOW_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 const PORTRAIT_CAMERAS = {
   detras: { position: [0, 7.2, 12.2], target: [0, 0.3, 2.2] },
   rival: { position: [0, 7.2, -12.2], target: [0, 0.3, -2.2] },
@@ -137,29 +152,25 @@ function buildArena(scene, beach) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const free = new THREE.Mesh(new THREE.PlaneGeometry(15, 24), new THREE.MeshStandardMaterial({ color: beach ? 0xd8bb78 : 0x1e5a7a, roughness: 0.85 }));
+  // Suelo con textura dibujada por código: parqué con vetas y barniz (o arena en la playa).
+  const freeMap = freeZoneTexture(beach);
+  const free = new THREE.Mesh(new THREE.PlaneGeometry(15, 24), new THREE.MeshStandardMaterial({ map: freeMap, roughness: beach ? 1 : 0.62 }));
   free.rotation.x = -Math.PI / 2;
   free.position.y = 0.002;
   free.receiveShadow = true;
   scene.add(free);
 
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(9, 18), new THREE.MeshStandardMaterial({ color: beach ? 0xe8cf95 : 0xc9793f, roughness: 0.7 }));
+  const parquet = beach ? null : parquetTextures();
+  const courtMaterial = beach
+    ? new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1 })
+    : new THREE.MeshStandardMaterial({ map: parquet.map, roughnessMap: parquet.roughnessMap, roughness: 1, envMapIntensity: 1.6 });
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(9, 18), courtMaterial);
   court.rotation.x = -Math.PI / 2;
   court.position.y = 0.004;
   court.receiveShadow = true;
   scene.add(court);
 
-  if (!beach) {
-    [-1.5, 1.5].forEach((z) => {
-      const zone = new THREE.Mesh(new THREE.PlaneGeometry(9, 3), new THREE.MeshStandardMaterial({ color: 0xd98b4f, roughness: 0.7 }));
-      zone.rotation.x = -Math.PI / 2;
-      zone.position.set(0, 0.005, z);
-      zone.receiveShadow = true;
-      scene.add(zone);
-    });
-  }
-
-  const lineMaterial = new THREE.MeshStandardMaterial({ color: beach ? 0x1d4ed8 : 0xffffff, roughness: 0.5 });
+  const lineMaterial = new THREE.MeshStandardMaterial({ color: courtColors(beach).line, roughness: 0.5 });
   const line = (width, depth, x, z) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), lineMaterial);
     mesh.rotation.x = -Math.PI / 2;
@@ -239,6 +250,15 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
   latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove };
   const [camera, setCamera] = useState("detras");
   const [sound, setSound] = useState(soundEnabled);
+  const [low, setLow] = useState(readLow);
+  useEffect(() => {
+    sceneRef.current?.setLow(low);
+    try {
+      localStorage.setItem(LOW_KEY, low ? "1" : "0");
+    } catch {
+      // Sin almacenamiento: vale solo mientras está abierta.
+    }
+  }, [low]);
   const [hint, setHint] = useState(() => {
     try {
       const seen = Number(localStorage.getItem(HINT_KEY) ?? 0);
@@ -260,11 +280,11 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     // Calidad que se ajusta sola: empieza con la del dispositivo (sin pasar de unos 2,5 millones de
     // píxeles) y, si el 3D va lento, la baja hasta que vaya fluido.
-    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0 };
+    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0, bloom: true, bloomFrames: 0, low: readLow() };
     const MAX_PIXELS = 2_500_000;
     const fitRatio = () => {
       const area = Math.max(1, mount.clientWidth * mount.clientHeight);
-      return Math.min(quality.ratio, Math.sqrt(MAX_PIXELS / area));
+      return Math.min(quality.low ? 1 : quality.ratio, Math.sqrt(MAX_PIXELS / area));
     };
     renderer.setPixelRatio(fitRatio());
     renderer.shadowMap.enabled = true;
@@ -301,9 +321,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       sceneRef.current.flight = null;
     });
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(6, 16, 9);
+    // Luz de pabellón: focos desde arriba (casi cenital) y un ambiente que rebota con un toque del color del club.
+    scene.add(new THREE.HemisphereLight(0xfff6ea, new THREE.Color(0x334155).lerp(clubColor(), 0.35), 1.05));
+    const sun = new THREE.DirectionalLight(0xfff8f0, 1.75);
+    sun.position.set(3, 18, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
@@ -320,6 +341,43 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     sceneRef.current = state;
     // Solo en el ordenador (npm run dev), para revisar la escena desde la consola.
     if (import.meta.env.DEV) window.__visor3d = state;
+
+    // Posprocesado: brillo (bloom) solo mientras hay efectos en pantalla; el resto del tiempo se pinta directo,
+    // con el antialiasing del propio navegador. El dibujo intermedio lleva su propio antialiasing (4 muestras),
+    // así no hace falta FXAA. Si el móvil va lento, el brillo se apaga solo (adaptQuality).
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, view));
+    // Umbral alto: sin efectos, lo más claro de la escena (líneas, camisetas blancas) llega a 1,4 (medido);
+    // así solo brillan los efectos que suman luz, que se avivan justo antes de pintar (boostEffects).
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.4, 1.7);
+    const EFFECT_BOOST = 3;
+    const boostEffects = (factor) => {
+      state.effects.forEach((effect) =>
+        effect.object.traverse((child) => {
+          const material = child.material;
+          if (material?.color && material.blending === THREE.AdditiveBlending) material.color.multiplyScalar(factor);
+        }),
+      );
+    };
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    state.composer = composer;
+    state.quality = quality;
+    // Sombra de contacto bajo los pies: una textura y una geometría para todos.
+    const contactTexture = contactShadowTexture();
+    const contactGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const setShadowSize = (size) => {
+      if (sun.shadow.mapSize.x === size) return;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    };
+    state.setLow = (low) => {
+      quality.low = low;
+      if (low) setShadowSize(1024);
+      renderer.setPixelRatio(fitRatio());
+      resize();
+    };
 
     // ---------- Efectos: estela del balón, ondas y chispas en cada golpe, polvo al botar ----------
     // Sin mipmaps: al verse pequeñas, las chispas seguían saliendo como cuadraditos.
@@ -1130,6 +1188,9 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       const height = mount.clientHeight;
       renderer.setPixelRatio(fitRatio());
       renderer.setSize(width, height);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(width, height);
+      bloom.resolution.set(width / 2, height / 2);
       view.aspect = width / Math.max(1, height);
       view.fov = fovFor(view.aspect);
       view.updateProjectionMatrix();
@@ -1159,6 +1220,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         if (!rig) {
           rig = createPlayer(scene, element, player, position, female);
           rig.group.scale.setScalar(rig.scale);
+          rig.contact = new THREE.Mesh(contactGeometry, new THREE.MeshBasicMaterial({ map: contactTexture, color: 0x000000, transparent: true, depthWrite: false, opacity: 0.5 }));
+          rig.contact.position.y = 0.012;
+          rig.contact.renderOrder = 1;
+          rig.group.add(rig.contact);
           rig.key = key;
           state.players.set(element.id, rig);
         }
@@ -1218,6 +1283,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         // Las acciones del entrenador se hacen con el gesto de un jugador (free = colocar, fuerte = golpe por arriba).
         const poseAction = action ? { ...action, action: poseOf(action.action) } : null;
         const strikeHand = posePlayer(rig, { stride: Math.sin(phase), run, amount, action: poseAction, time: now, lookAt: ballInSight && ballNow ? ballNow.clone() : null });
+        // Al saltar, la sombra de contacto se hace más pequeña y más clara.
+        const lift = Math.max(0, rig.body.position.y);
+        rig.contact.scale.setScalar(0.85 / (1 + lift * 0.9));
+        rig.contact.material.opacity = 0.55 / (1 + lift * 3);
         // El golpe suena justo al tocar el balón (si se salta o se rebobina, no).
         if (action) {
           const before = rig.lastAction;
@@ -1544,15 +1613,18 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       quality.last = now;
       if (quality.frames < 40) return;
       const average = quality.spent / quality.frames;
+      const usedBloom = quality.bloomFrames > quality.frames / 2;
       quality.frames = 0;
       quality.spent = 0;
+      quality.bloomFrames = 0;
+      if (average > 22 && usedBloom) {
+        // Lo primero que se quita si va lento: el brillo de los efectos.
+        quality.bloom = false;
+        return;
+      }
       if (average > 22 && quality.ratio > 0.6) {
         quality.ratio = Math.max(0.6, quality.ratio - 0.25);
-        if (quality.ratio <= 1 && sun.castShadow && sun.shadow.mapSize.x > 1024) {
-          sun.shadow.mapSize.set(1024, 1024);
-          sun.shadow.map?.dispose();
-          sun.shadow.map = null;
-        }
+        if (quality.ratio <= 1 && sun.castShadow) setShadowSize(1024);
       } else if (average < 14 && quality.ratio < Math.min(2, window.devicePixelRatio)) {
         quality.ratio = Math.min(Math.min(2, window.devicePixelRatio), quality.ratio + 0.25);
       } else {
@@ -1593,7 +1665,19 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         view.position.add(jolt);
         state.shake *= 0.86;
       }
-      renderer.render(scene, view);
+      // Con efectos en pantalla (y calidad alta), se pinta con brillo.
+      // El primer fotograma se pinta también con brillo, para que el móvil prepare ya sus sombreadores
+      // y no se trabe la primera vez que salta un efecto.
+      const warmUp = !state.warmed && !quality.low;
+      state.warmed = true;
+      if (warmUp || (quality.bloom && !quality.low && state.effects.length > 0)) {
+        boostEffects(EFFECT_BOOST);
+        composer.render(frameDt);
+        boostEffects(1 / EFFECT_BOOST);
+        quality.bloomFrames += 1;
+      } else {
+        renderer.render(scene, view);
+      }
       // Si la pestaña estaba oculta, el primer fotograma no cuenta.
       if (document.hidden) quality.last = 0;
       else adaptQuality(now);
@@ -1621,6 +1705,9 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         });
       });
       environment.dispose();
+      composer.dispose();
+      bloom.dispose();
+      contactGeometry.dispose();
       renderer.dispose();
       mount.removeChild(renderer.domElement);
       sceneRef.current = null;
@@ -1678,6 +1765,16 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
             className="flex min-h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-200 hover:bg-white/10"
           >
             {sound ? <Volume2 aria-hidden="true" className="h-4 w-4" /> : <VolumeX aria-hidden="true" className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            aria-pressed={!low}
+            aria-label={low ? "Calidad baja: poner calidad alta" : "Calidad alta: poner calidad baja"}
+            title={low ? "Calidad baja (más fluido)" : "Calidad alta"}
+            onClick={() => setLow(!low)}
+            className={`flex min-h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-white/10 ${low ? "text-zinc-500" : "text-zinc-200"}`}
+          >
+            <Sparkles aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>
       </div>
