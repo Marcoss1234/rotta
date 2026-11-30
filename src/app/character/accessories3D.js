@@ -294,7 +294,7 @@ const FACE = {
       piece(torus(0.236, 0.007), "#18181b", [0, 0.31, 0], [Math.PI / 2 - 0.35, 0, 0.0], [1, 0.98, 1], { ink: false }),
     ),
   "bigote-falso": () =>
-    group(both((s) => piece(sphere(0.04), "#27272a", [0.04 * s, 0.158, 0.222], [0, 0, s * 0.35], [1.25, 0.4, 0.5]))),
+    group(both((s) => piece(sphere(0.028), "#27272a", [0.033 * s, 0.152, 0.224], [0, 0, s * 0.3], [1.3, 0.45, 0.5], { ink: false }))),
 };
 
 const scarf = (color, trim) => () =>
@@ -365,7 +365,8 @@ const BUILDERS = {
 export const ACCESSORY_BUILDERS = Object.fromEntries(Object.entries(BUILDERS).map(([kind, { items }]) => [kind, Object.keys(items)]));
 
 // Cuelga de los huesos de `model` lo que lleva `look` (acc_head, acc_back…). Devuelve las mallas que ha creado.
-export function attachAccessories(model, look) {
+// `headLift`: metros que sube lo de la cabeza (cuando el peinado tiene volumen, para que no se hunda en el pelo).
+export function attachAccessories(model, look, { headLift = 0 } = {}) {
   const created = [];
   Object.entries(BUILDERS).forEach(([kind, { bone, items }]) => {
     const id = look[`acc_${kind}`];
@@ -374,6 +375,7 @@ export function attachAccessories(model, look) {
     if (!build || !parent) return;
     const holder = build();
     holder.name = `Acc_${kind}`;
+    if (kind === "head") holder.position.y += headLift;
     parent.add(holder);
     holder.traverse((object) => {
       if (object.isMesh) created.push(object);

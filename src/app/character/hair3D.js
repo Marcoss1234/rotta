@@ -37,9 +37,12 @@ const spike = (normal, material, { radius = 0.045, height = 0.17, surface = 0.23
 
 // `main` y `tie` son los materiales del pelo (el segundo color sirve para gomas y puntas).
 export const EXTRA_HAIR = {
-  afro: { base: "rapado", build: ({ main }) => piece(sphere(0.3, 24), main, [0, 0.33, -0.1], [0, 0, 0], [1.08, 1, 1.05]) },
+  // Más arriba y atrás que antes: ya no tapa los ojos. Lo que se pone en la cabeza se sube (`lift`) para no hundirse.
+  afro: { base: "rapado", lift: 0.16, build: ({ main }) => piece(sphere(0.27, 24), main, [0, 0.4, -0.1], [0, 0, 0], [1.1, 0.95, 1]) },
   mohicano: {
     base: "rapado",
+    lift: 0.1,
+    hideUnder: true,
     build: ({ main }) =>
       group(
         [0.13, 0.07, 0.01, -0.06, -0.12, -0.18].map((z, index) => {
@@ -52,6 +55,8 @@ export const EXTRA_HAIR = {
   },
   puas: {
     base: "rapado",
+    lift: 0.12,
+    hideUnder: true,
     build: ({ main }) =>
       group(
         spike([0, 1, 0], main, { height: 0.22 }),
@@ -77,6 +82,7 @@ export const EXTRA_HAIR = {
   },
   "cola-alta": {
     base: "raya",
+    hideUnder: true,
     build: ({ main, tie }) =>
       group(
         piece(sphere(0.045), tie, [0, 0.47, -0.17]),
@@ -85,6 +91,7 @@ export const EXTRA_HAIR = {
   },
   "monos-dobles": {
     base: "raya",
+    hideUnder: true,
     build: ({ main, tie }) =>
       group(
         [-1, 1].map((s) => [piece(sphere(0.105), main, [0.14 * s, 0.53, -0.03]), piece(sphere(0.04), tie, [0.14 * s, 0.46, 0.0], [0, 0, 0], [1.2, 0.6, 1])]),
@@ -113,6 +120,7 @@ export const EXTRA_HAIR = {
   },
   rastas: {
     base: "rapado",
+    hideUnder: true,
     build: ({ main, tie }) =>
       group(
         [-120, -90, -60, -30, 0, 30, 60, 90, 120].map((deg, index) => {
@@ -135,6 +143,7 @@ export const EXTRA_HAIR = {
   },
   "tupe-alto": {
     base: "corto",
+    lift: 0.12,
     build: ({ main }) =>
       group(
         piece(sphere(0.19), main, [0, 0.52, 0.1], [-0.35, 0, 0], [1, 0.62, 1]),
@@ -145,10 +154,24 @@ export const EXTRA_HAIR = {
 
 export const EXTRA_HAIR_IDS = Object.keys(EXTRA_HAIR);
 
-// Cuelga del hueso `Head` las piezas del peinado extra. Devuelve las mallas creadas (para el trazo).
-export function attachExtraHair(model, hairStyle, materials) {
+// Gorros y cascos que cubren la cabeza: con ellos, el pelo que sobresale por arriba se esconde.
+export const COVERING_HEADGEAR = new Set(["gorro-fiesta", "gorro-mago", "gorra", "gorro-lana", "sombrero-pirata", "casco-vikingo", "corona-real"]);
+
+// Cómo encajan un peinado extra y lo que lleva en la cabeza, para que no se atraviesen:
+// `hide` esconde el peinado (se queda el de debajo) y `lift` sube el accesorio (metros) sobre el volumen del pelo.
+export function hairHeadgearFit(hairStyle, headId) {
   const extra = EXTRA_HAIR[hairStyle];
-  const head = extra ? model.getObjectByName("Head") : null;
+  if (!extra || !headId || headId === "none") return { lift: 0, hide: false };
+  if (extra.hideUnder && COVERING_HEADGEAR.has(headId)) return { lift: 0, hide: true };
+  // Un gorro se asienta en el pelo (sube menos); cuernos, orejas y demás se ponen encima del volumen.
+  const lift = extra.lift ?? 0;
+  return { lift: COVERING_HEADGEAR.has(headId) ? lift * 0.6 : lift, hide: false };
+}
+
+// Cuelga del hueso `Head` las piezas del peinado extra. Devuelve las mallas creadas (para el trazo).
+export function attachExtraHair(model, hairStyle, materials, { hide = false } = {}) {
+  const extra = EXTRA_HAIR[hairStyle];
+  const head = extra && !hide ? model.getObjectByName("Head") : null;
   if (!extra || !head || !materials.main) return [];
   const holder = group(extra.build(materials));
   holder.name = "Acc_hair";

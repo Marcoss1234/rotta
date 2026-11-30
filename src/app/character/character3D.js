@@ -12,7 +12,7 @@ export const JERSEYS = {
 };
 export const POSITION_SHORT = { Líbero: "LIB", Colocador: "COL", Receptor: "REC", Central: "CEN", Opuesto: "OPU" };
 import { attachAccessories } from "@/app/character/accessories3D.js";
-import { EXTRA_HAIR, attachExtraHair } from "@/app/character/hair3D.js";
+import { EXTRA_HAIR, attachExtraHair, hairHeadgearFit } from "@/app/character/hair3D.js";
 import { ACTION_KEYS, baseOf, capturedOf, gesturePlan, jumpAt } from "@/app/character/gestureTimes.js";
 import { EYE_COLORS, accentHex, hairHex, hairHex2, lookFromSeed, normalizeLook, skinHex } from "@/app/character/looks.js";
 
@@ -1815,8 +1815,10 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   // Peso y músculo (0-100; 50 es lo normal): solo hacia arriba, el modelo base ya es el normal.
   const level = (value) => Math.max(0, (Math.min(100, Number.isFinite(value) ? value : 50) - 50) / 50);
   // Accesorios de la tienda (capas, orejas, cuernos, colas…): se cuelgan de los huesos y cuentan como piezas con trazo.
-  attachAccessories(model, look).forEach((mesh) => meshes.push(mesh));
-  attachExtraHair(model, look.hair, { main: own.get("M_Hair"), tie: own.get("M_Hair2") ?? own.get("M_Hair") }).forEach((mesh) => meshes.push(mesh));
+  // Pelo con volumen + gorro/cuernos: se sube el accesorio o se esconde el peinado para que no se atraviesen.
+  const fit = hairHeadgearFit(look.hair, look.acc_head);
+  attachAccessories(model, look, { headLift: fit.lift }).forEach((mesh) => meshes.push(mesh));
+  attachExtraHair(model, look.hair, { main: own.get("M_Hair"), tie: own.get("M_Hair2") ?? own.get("M_Hair") }, { hide: fit.hide }).forEach((mesh) => meshes.push(mesh));
   // Brazos: el modelo solo trae las manos (flotantes). Se les ponen tubos pegados a los huesos (manga y antebrazo),
   // así siguen cualquier postura sin recalcular nada, y cuentan como piezas con trazo.
   model.updateMatrixWorld(true);

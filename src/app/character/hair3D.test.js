@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { EXTRA_HAIR, EXTRA_HAIR_IDS, attachExtraHair } from "@/app/character/hair3D.js";
+import { EXTRA_HAIR, EXTRA_HAIR_IDS, attachExtraHair, hairHeadgearFit } from "@/app/character/hair3D.js";
 import { HAIR_STYLES } from "@/app/character/looks.js";
 
 // Peinados que ya trae el modelo de Blender (no hace falta dibujarlos aquí).
@@ -28,5 +28,23 @@ describe("peinados extra", () => {
       });
     });
     expect(attachExtraHair(new THREE.Group(), "corto", { main: material, tie: material })).toEqual([]);
+  });
+
+  it("el pelo con volumen no atraviesa gorros ni cuernos", () => {
+    // Sin nada en la cabeza o con un peinado del modelo: no cambia nada.
+    expect(hairHeadgearFit("afro", "none")).toEqual({ lift: 0, hide: false });
+    expect(hairHeadgearFit("corto", "gorra")).toEqual({ lift: 0, hide: false });
+    // El afro sube lo que lleva encima; los moños y la cola se esconden bajo un gorro.
+    expect(hairHeadgearFit("afro", "gorra").lift).toBeGreaterThan(0.05);
+    expect(hairHeadgearFit("afro", "orejas-gato").lift).toBeGreaterThan(hairHeadgearFit("afro", "gorra").lift);
+    expect(hairHeadgearFit("monos-dobles", "gorro-lana")).toEqual({ lift: 0, hide: true });
+    expect(hairHeadgearFit("monos-dobles", "orejas-gato")).toEqual({ lift: 0, hide: false });
+    // Escondido: no se dibuja ninguna pieza.
+    const material = new THREE.MeshStandardMaterial();
+    const model = new THREE.Group();
+    const head = new THREE.Object3D();
+    head.name = "Head";
+    model.add(head);
+    expect(attachExtraHair(model, "cola-alta", { main: material, tie: material }, { hide: true })).toEqual([]);
   });
 });

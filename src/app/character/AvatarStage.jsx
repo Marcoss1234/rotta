@@ -103,6 +103,9 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
     controls.target.set(0, 1.05, 0);
     controls.enableZoom = false;
     controls.enablePan = false;
+    controls.minDistance = 0.6;
+    controls.maxDistance = 9;
+    controls.zoomSpeed = 0.7;
     controls.enableDamping = true;
     controls.minPolarAngle = Math.PI * 0.32;
     controls.maxPolarAngle = Math.PI * 0.52;
@@ -141,7 +144,11 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
     ball.visible = false;
     scene.add(ball);
 
-    const state = { renderer, scene, camera, controls, ball, rig: null, frame: 0, visible: true, calm, special: null, step: 0, count: 0, started: performance.now(), shot: null, focus: null, returning: false };
+    // Al empezar a mover la cámara con el dedo, deja de encuadrarse sola.
+    controls.addEventListener("start", () => {
+      if (stateRef.current) stateRef.current.framing = false;
+    });
+    const state = { renderer, scene, camera, controls, floor, ball, rig: null, frame: 0, visible: true, calm, special: null, step: 0, count: 0, started: performance.now(), shot: null, focus: null, returning: false };
     stateRef.current = state;
 
     const resize = () => {
@@ -194,7 +201,11 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
         const offset = HEAD_OFFSETS[state.focus];
         const rig = state.rig;
         const headAt = (target) => (rig.headCenter ? rig.headCenter(target) : rig.head.getWorldPosition(target));
-        if (state.focus === "pecho" && rig?.head) {
+        if (state.focus === "busto" && rig?.head) {
+          // Cabeza y hombros, para la tarjeta del Inicio: algo ladeado para que se vea el volumen.
+          const bust = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.1, 0));
+          view = { target: bust, camera: bust.clone().add(new THREE.Vector3(0.55, 0.12, 1.8).multiplyScalar(rig.scale ?? 1)) };
+        } else if (state.focus === "pecho" && rig?.head) {
           // El pecho, para ver bien el dibujo de la camiseta.
           const chest = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.42, 0));
           view = { target: chest, camera: chest.clone().add(new THREE.Vector3(0, 0.08, 1.75 * (rig.headZoom ?? 1) ** 0.5)) };
@@ -210,9 +221,14 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
         view = scaled(DEFAULT_VIEW, fitOf(state.rig));
       }
       if (!view) return;
+      // Editando: la cámara va sola al encuadre de la pestaña, pero en cuanto la persona la toca (girar o
+      // acercar) se queda donde la deja hasta que cambie de pestaña.
+      if (state.focus && !state.framing) return;
       controls.target.lerp(view.target, 0.1);
       camera.position.lerp(view.camera, 0.1);
-      if (!state.focus && camera.position.distanceTo(view.camera) < 0.02) {
+      const arrived = camera.position.distanceTo(view.camera) < 0.02;
+      if (state.focus && arrived) state.framing = false;
+      if (!state.focus && arrived) {
         state.returning = false;
         controls.enableRotate = true;
         controls.autoRotate = !calm;
@@ -293,6 +309,11 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
     };
     renderer.domElement.addEventListener("pointerdown", onDown);
     renderer.domElement.addEventListener("pointerup", onUp);
+    // Doble toque: la cámara vuelve al encuadre de la pestaña.
+    const onDouble = () => {
+      if (state.focus) state.framing = true;
+    };
+    renderer.domElement.addEventListener("dblclick", onDouble);
 
     return () => {
       cancelAnimationFrame(state.frame);
@@ -301,6 +322,7 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       controls.dispose();
       renderer.domElement.removeEventListener("pointerdown", onDown);
       renderer.domElement.removeEventListener("pointerup", onUp);
+      renderer.domElement.removeEventListener("dblclick", onDouble);
       disposeObject(scene);
       environment.dispose();
       renderer.dispose();
@@ -362,12 +384,29 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
     state.focus = focus;
     if (focus) {
       state.controls.autoRotate = false;
-      state.controls.enableRotate = false;
+      // En la tienda y el editor se puede girar y acercar para ver cómo queda cada cosa.
+      // En el Inicio (`busto`) solo se mira: tocar lanza la celebración y arrastrar desplaza la página.
+      const still = focus === "busto";
+      // En la tarjeta del Inicio no hay suelo: el personaje sale recortado por abajo.
+      state.floor.visible = !still;
+      state.controls.enableRotate = !still;
+      state.controls.enableZoom = !still;
+      state.controls.minPolarAngle = Math.PI * 0.08;
+      state.controls.maxPolarAngle = Math.PI * 0.62;
+      state.framing = true;
+      // Con una pestaña abierta, arrastrar en cualquier dirección mueve la cámara (no desplaza la página).
+      state.renderer.domElement.style.touchAction = still ? "pan-y" : "none";
       state.returning = false;
       // Al entrar en la pestaña de celebración, la enseña una vez.
       if (focus === "celebracion" && was !== "celebracion") state.play?.();
     } else if (was) {
       state.returning = true;
+      state.framing = false;
+      state.floor.visible = true;
+      state.renderer.domElement.style.touchAction = "pan-y";
+      state.controls.enableZoom = false;
+      state.controls.minPolarAngle = Math.PI * 0.32;
+      state.controls.maxPolarAngle = Math.PI * 0.52;
     }
   }, [focus]);
 

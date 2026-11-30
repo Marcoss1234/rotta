@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { greeting, publishCoins } from "@/app/coins.js";
 import { BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -36,11 +36,13 @@ import ScheduleDialog from "@/app/components/ScheduleDialog.jsx";
 import { GroupPicker } from "@/app/components/RankingVisuals.jsx";
 import { localToday, matchDayLabel, matchKindLabel, placeInfo } from "@/app/matches.js";
 import { nextTraining, trainingAfter } from "@/app/nextTraining.js";
-import { TEAM_SCHEDULES, WEEKDAY_NAMES, WEEKDAY_SHORT, defaultTeamId, isBeachTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
+import { TEAM_SCHEDULES, WEEKDAY_NAMES, WEEKDAY_SHORT, defaultTeamId, isBeachTeam, isFemaleTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
 import { TRAINING_VENUE_ADDRESS, TRAINING_VENUE_URL } from "../../../data/groups.js";
 import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/ui/index.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
+import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
+import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 const STORAGE_KEY = "tnt-equipo-visto";
 
@@ -703,7 +705,7 @@ function MatchCard({ match, teamName, currentUserId, busy, onAnswer, onEdit, onE
   );
 }
 
-function MatchesSection({ teamId, teams, user, canManage, onAccessLost, onChange, onTeamChange, onCoins }) {
+function MatchesSection({ teamId, teams, user, canManage, onAccessLost, onChange, onTeamChange, onCoins, onReact }) {
   const [matchBurst, setMatchBurst] = useState(null);
   const [matches, setMatches] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -734,6 +736,7 @@ function MatchesSection({ teamId, teams, user, canManage, onAccessLost, onChange
   }, [load]);
 
   const answer = async (match, status) => {
+    onReact?.(status === "not_going" ? "match_not_going" : "match_going");
     setBusyId(match.id);
     setError("");
     try {
@@ -1026,7 +1029,8 @@ function useMyNumbers(user) {
       .then(async (profile) => {
         if (!profile.player) return;
         const card = await getPlayerProfile(profile.player.id).catch(() => null);
-        if (!cancelled) setNumbers({ stats: profile.stats, ranking: card?.ranking ?? null });
+        const look = normalizeLook(profile.character) ?? lookFromSeed(profile.player.id, isFemaleTeam(profile.user.team_id));
+        if (!cancelled) setNumbers({ stats: profile.stats, ranking: card?.ranking ?? null, player: profile.player, look, heightCm: profile.height_cm ?? null });
       })
       .catch(() => {});
     return () => {
@@ -1049,6 +1053,157 @@ function MyNumbers({ numbers }) {
       </Link>
       <StatTile label="Nota global" value={overall ?? "–"} caption={ranking ? "Semana" : "Sin notas"} emphasis={overall !== null && overall >= 85 ? "gold" : undefined} />
       <StatTile label="Asistencia" value={attendance ?? "–"} suffix={attendance !== null ? "%" : undefined} caption={`${stats.days} días`} />
+    </section>
+  );
+}
+
+// El 3D se carga solo si el móvil puede dibujarlo.
+const AvatarStage = lazy(() => import("@/app/character/AvatarStage.jsx"));
+
+function canDraw3D() {
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(window.WebGLRenderingContext && (canvas.getContext("webgl2") || canvas.getContext("webgl")));
+  } catch {
+    return false;
+  }
+}
+
+// Escribe las frases poco a poco, como si hablara. Solo la primera vez que entras en la sesión; después sale ya escrito.
+const SAID_KEY = "rotta-bienvenida-dicha";
+const alreadySaid = () => {
+  try {
+    return sessionStorage.getItem(SAID_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const markSaid = () => {
+  try {
+    sessionStorage.setItem(SAID_KEY, "1");
+  } catch {
+    // Sin almacenamiento: simplemente lo repetirá.
+  }
+};
+
+function useTyped(text, { instant, speed = 24, onStart, key = 0 }) {
+  const [count, setCount] = useState(instant ? text.length : 0);
+  const [run, setRun] = useState(0);
+  const handledRun = useRef(0);
+  const startRef = useRef(onStart);
+  startRef.current = onStart;
+  useEffect(() => {
+    // Ya escrito: se enseña entero, salvo que se pida repetirlo (tocar el bocadillo).
+    if (instant && run === handledRun.current) {
+      setCount(text.length);
+      return undefined;
+    }
+    handledRun.current = run;
+    setCount(0);
+    startRef.current?.();
+    let shown = 0;
+    const timer = setInterval(() => {
+      shown += 1;
+      setCount(shown);
+      if (shown >= text.length) {
+        clearInterval(timer);
+        markSaid();
+      }
+    }, speed);
+    return () => clearInterval(timer);
+  }, [text, instant, run, speed, key]);
+  return [text.slice(0, count), () => setRun((value) => value + 1)];
+}
+
+// Tu personaje te recibe: te saluda con un gesto y te cuenta, en un bocadillo, el próximo entreno y partido.
+// Sin ficha de jugador (entrenadores, familias) o sin 3D, no sale.
+function PlayerHero({ user, numbers, ready, ...rest }) {
+  const with3D = useMemo(canDraw3D, []);
+  if (!numbers?.player || !with3D || !ready) return null;
+  return <PlayerHeroCard user={user} numbers={numbers} {...rest} />;
+}
+
+function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, matchMine, reaction }) {
+  const playRef = useRef(null);
+  const calm = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
+  const name = user.name.split(" ")[0];
+  const lines = welcomeLines({ name, training, trainingMine, match, matchMine });
+  const full = lines.join("\n");
+  // Si acabas de contestar, dice su reacción (rápido); pasados unos segundos vuelve a lo de siempre.
+  // Tutorial: `tour` es el paso en el que va (null = no está en el tutorial).
+  const [tour, setTour] = useState(null);
+  const touring = tour !== null;
+  const text = touring ? TUTORIAL_STEPS[tour] : reaction?.text ?? full;
+  const longestStep = useMemo(() => TUTORIAL_STEPS.reduce((best, step) => (step.length > best.length ? step : best), ""), []);
+  const [typed, replay] = useTyped(text, {
+    instant: calm || (!reaction && !touring && alreadySaid()),
+    speed: touring ? 14 : reaction ? 16 : 24,
+    key: touring ? tour : reaction?.key ?? 0,
+    // Al empezar a hablar, se mueve (su celebración) una vez; en las reacciones, solo si es una alegría.
+    onStart: () => (touring ? tour === 0 || tour === TUTORIAL_STEPS.length - 1 : !reaction || reaction.gesture) && setTimeout(() => playRef.current?.(true), reaction || touring ? 150 : 500),
+  });
+  const { player, look, heightCm } = numbers;
+  return (
+    <section aria-label="Tu personaje" className="ui-card relative isolate overflow-hidden rounded-3xl bg-card" data-testid="player-hero">
+      {/* Foco del club detrás del personaje y el dorsal enorme: es lo que da carácter a la tarjeta. */}
+      <span aria-hidden="true" className="pointer-events-none absolute -right-10 top-1/2 -z-10 h-64 w-64 -translate-y-1/2 rounded-full bg-club/30 blur-3xl" />
+      <span aria-hidden="true" className="pointer-events-none absolute -right-2 -top-3 -z-10 select-none font-display text-[9rem] font-extrabold leading-none text-ink/[0.07]">
+        {player.number}
+      </span>
+      <div className="grid grid-cols-[1fr_9rem] items-center md:grid-cols-[1fr_14rem]">
+        <div className="min-w-0 p-3 pr-4 md:p-5 md:pr-6">
+          <button type="button" onClick={replay} aria-label="Volver a oír a tu personaje" className="relative block w-full rounded-2xl rounded-br-sm bg-raised px-3.5 py-3 text-left text-sm font-medium text-ink md:text-base">
+            <span className="sr-only" role="status">{touring ? text : reaction?.text ?? lines.join(" ")}</span>
+            {/* El texto entero, invisible, reserva el alto: así el bocadillo no salta mientras escribe. */}
+            <span aria-hidden="true" className="grid">
+              <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{full}</span>
+              {reaction && <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{reaction.text}</span>}
+              {touring && <span className="invisible col-start-1 row-start-1 whitespace-pre-line">{longestStep}</span>}
+              <span className="col-start-1 row-start-1 whitespace-pre-line">
+                {typed.split("\n").map((line, index) => (
+                  <span key={index} className={`block ${index === 0 ? "font-bold" : ""} ${index > 0 ? "mt-1" : ""}`}>
+                    {line}
+                  </span>
+                ))}
+              </span>
+            </span>
+            <span aria-hidden="true" className="absolute -right-1.5 bottom-5 h-3.5 w-3.5 rotate-45 rounded-sm bg-raised" />
+          </button>
+          {touring && (
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => (tour >= TUTORIAL_STEPS.length - 1 ? setTour(null) : setTour(tour + 1))}
+                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-club px-4 text-sm font-bold text-on-club transition-ui hover:opacity-90"
+              >
+                {tour >= TUTORIAL_STEPS.length - 1 ? "¡Entendido!" : "Siguiente"}
+              </button>
+              <button type="button" onClick={() => setTour(null)} className="min-h-9 rounded-full px-3 text-sm font-semibold text-ink-muted transition-ui hover:text-ink">
+                Salir
+              </button>
+              <span className="ml-auto text-xs font-semibold text-ink-muted">{tour + 1}/{TUTORIAL_STEPS.length}</span>
+            </div>
+          )}
+        </div>
+        <div className="relative h-48 md:h-56">
+          <Suspense fallback={null}>
+            <AvatarStage look={look} name={name} number={player.number} position={player.position} heightCm={heightCm} crown={crown} playRef={playRef} focus="busto" />
+          </Suspense>
+          {!touring && (
+            <button
+              type="button"
+              onClick={() => setTour(0)}
+              aria-label="Que mi personaje me enseñe cómo funciona la app"
+              className="absolute left-0 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
+            >
+              <CircleHelp aria-hidden="true" className="h-5 w-5" />
+            </button>
+          )}
+          <Link to="/app/perfil" aria-label="Cambiar mi look" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink/10 text-ink-muted transition-ui hover:bg-ink/20 hover:text-ink">
+            <Pencil aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }
@@ -1151,12 +1306,32 @@ export default function HomePage({ user, onAccessLost }) {
   const phone = useMediaQuery("(max-width: 767px)");
   const numbers = useMyNumbers(user);
   // El próximo partido que aún no ha terminado (para enseñarlo al lado del entreno).
+  // El personaje habla cuando ya sabe lo que has contestado (o, si tarda, a los pocos segundos).
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+  // Reacciones del personaje al contestar «Voy» / «No voy» (y su cuenta, para cuando te lías).
+  const [reaction, setReaction] = useState(null);
+  const tapsRef = useRef([]);
+  const reactTimer = useRef(null);
+  const react = useCallback((kind) => {
+    const now = Date.now();
+    tapsRef.current = [...tapsRef.current.filter((time) => now - time <= 25000), now];
+    setReaction({ ...reactionFor(kind, tapsRef.current, tapsRef.current.length, now), key: now });
+    clearTimeout(reactTimer.current);
+    reactTimer.current = setTimeout(() => setReaction(null), 6500);
+  }, []);
+  useEffect(() => () => clearTimeout(reactTimer.current), []);
+  const heroReady = waited || (matches !== null && (!training?.known || attendance !== null));
   const nextMatch = (matches ?? []).find((item) => matchStart(item) > Date.now() - MATCH_LENGTH_MS) ?? null;
   // La columna de resumen solo existe si tiene algo: tus números (si tienes ficha) o el próximo partido.
   const sessions = schedules?.[teamId]?.sessions ?? [];
 
   // Contestar al entreno de después, o a los dos a la vez («Voy a los dos»).
   const answerDays = async (answers) => {
+    react(answers.length > 1 ? "both" : answers[0]?.[1] === "not_going" ? "not_going" : "going");
     setAnswerBusy(true);
     setAnswerError("");
     try {
@@ -1189,6 +1364,7 @@ export default function HomePage({ user, onAccessLost }) {
     );
 
   const answerTraining = async (status) => {
+    react(status === "not_going" ? "not_going" : "going");
     setAnswerBusy(true);
     setAnswerError("");
     try {
@@ -1263,6 +1439,8 @@ export default function HomePage({ user, onAccessLost }) {
           va y Partidos, en ese orden. Escritorio: «Esta semana» y «Tus números» en la columna de la derecha. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-6">
+          <PlayerHero user={user} numbers={numbers} ready={heroReady} crown={coins?.crown ?? null} training={training} trainingMine={attendance?.mine ?? null} match={nextMatch} matchMine={nextMatch?.mine ?? null} reaction={reaction} />
+
           <HomeSection id="next-title" title="Lo próximo" icon={Zap} action={phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}>
             <div className="stagger-in space-y-3">
               {!training && <p role="status" className="text-ink-muted">Cargando…</p>}
@@ -1320,6 +1498,7 @@ export default function HomePage({ user, onAccessLost }) {
                   setCoins((current) => current && { ...current, balance: current.balance + delta });
                 }}
                 onTeamChange={setTeamId}
+                onReact={react}
               />
           </div>
 
