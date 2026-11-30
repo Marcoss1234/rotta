@@ -1,6 +1,11 @@
 // Preparación de las pruebas de la web (vitest + Testing Library + jsdom).
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { applyStructure } from "@/app/teams.js";
+import { EXAMPLE_STRUCTURE } from "./exampleStructure.js";
+
+// Las pruebas usan el club de ejemplo (en la app, el de serie es un equipo neutro).
+applyStructure(EXAMPLE_STRUCTURE);
 
 afterEach(() => cleanup());
 

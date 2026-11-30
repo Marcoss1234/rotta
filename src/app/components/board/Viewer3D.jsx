@@ -6,6 +6,7 @@ import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, 
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
 import { UP, canvasTexture, createPlayer, labelSprite, posePlayer, studioLighting, turnTowards } from "@/app/character/character3D.js";
+import { isFemaleTeam } from "@/app/teams.js";
 
 // Visor 3D de verdad: la misma jugada que en 2D, pero en una pista por la que te puedes mover.
 // Escala: 1 unidad de pista son 10 cm (la pista mide 9 × 18 m), y el muñeco mide 1,75 m.
@@ -228,7 +229,7 @@ function buildNet(scene, top) {
 
 // ---------- Jugadores ----------
 // ---------- Componente ----------
-// `teamId`: el equipo de la jugada. En el femenino, las rivales también son chicas.
+// `teamId`: el equipo de la jugada. En un equipo femenino, las rivales también son chicas.
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
 export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null }) {
@@ -1147,8 +1148,8 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         seen.add(element.id);
         const player = current.rosterById[element.player_id];
         const position = tokenPosition(element, player);
-        // Complexión femenina para las jugadoras del femenino (y las rivales en una jugada del femenino).
-        const female = player ? player.team_id === "femenino" : current.teamId === "femenino";
+        // Complexión femenina en los equipos femeninos (y las rivales en una jugada de un equipo femenino).
+        const female = isFemaleTeam(player ? player.team_id : current.teamId);
         const key = `${element.name}|${element.label}|${position}|${player?.number}|${player?.picture}|${element.side}|${female}|${player?.height_cm}|${JSON.stringify(player?.character ?? null)}`;
         let rig = state.players.get(element.id);
         if (rig && rig.key !== key) {

@@ -1,22 +1,12 @@
 import { clubHeaders } from "@/app/club.js";
 
 // Los equipos son de cada club: el servidor los da en /api/club/structure (backend/teams.py) y
-// loadClubStructure() los carga al arrancar la app, antes de pintar nada. Mientras tanto, o si
-// falla, valen los de serie (los mismos que DEFAULT_STRUCTURE en backend/teams.py).
+// loadClubStructure() los carga al arrancar la app, antes de pintar nada. Mientras tanto, o si falla, vale un equipo
+// neutro (como DEFAULT_STRUCTURE en backend/teams.py). Nada del TNT (D25): su club de ejemplo solo está en las pruebas.
 const DEFAULT_STRUCTURE = {
-  teams: [
-    { id: "masculino", name: "Club Masculino", match_phrase: "del Masculino", beach: false, best_of: 5, schedule: [{ days: [1, 3], start: "19:15", end: "20:45" }] },
-    { id: "femenino", name: "Club Senior Femenino", match_phrase: "del Femenino", beach: false, best_of: 5, schedule: [{ days: [1, 3], start: "20:45", end: "22:15" }] },
-    { id: "escuela-lm", name: "Club Escuela LM", match_phrase: "de la Escuela", beach: false, best_of: 3, schedule: [{ days: [0, 2], start: "17:45", end: "19:15" }] },
-    { id: "escuela-mj", name: "Club Escuela MJ", match_phrase: "de la Escuela", beach: false, best_of: 3, schedule: [{ days: [1, 3], start: "17:45", end: "19:15" }] },
-    { id: "playa", name: "Club Playa", match_phrase: "de Playa", beach: true, best_of: 5, schedule: [{ days: [1, 3], start: null, end: null }] },
-  ],
-  shared_matches: [["escuela-lm", "escuela-mj"]],
-  groups: [
-    { id: "masculino", name: "Club Masculino", teams: ["masculino"], month_title: "Jugador del mes" },
-    { id: "femenino", name: "Club Senior Femenino", teams: ["femenino"], month_title: "Jugadora del mes" },
-    { id: "escuela", name: "Club Escuela", teams: ["escuela-lm", "escuela-mj"], month_title: "Estrella del mes" },
-  ],
+  teams: [{ id: "equipo", name: "Primer equipo", match_phrase: null, beach: false, best_of: 5, category: null, gender: null, letter: null, schedule: [{ days: [1, 3], start: null, end: null }] }],
+  shared_matches: [],
+  groups: [],
 };
 
 // Días de la semana como los guarda el servidor: 0 es lunes.
@@ -44,7 +34,7 @@ export let TEAM_SCHEDULES = {};
 // Cómo se nombra cada equipo en el calendario: "Partido del Femenino".
 export let MATCH_TEAM_PHRASE = {};
 
-function applyStructure(next) {
+export function applyStructure(next) {
   structure = next;
   TEAM_SCHEDULES = Object.fromEntries(next.teams.map((team) => [team.id, sessionsToSchedules(team.schedule)]));
   MATCH_TEAM_PHRASE = Object.fromEntries(next.teams.map((team) => [team.id, team.match_phrase || `de ${team.name}`]));
@@ -77,6 +67,9 @@ export const ownGroupOf = (user) =>
   [user?.team_id, ...(user?.coached_team_ids ?? [])].map(groupOfTeam).find(Boolean) ?? null;
 
 // Vóley playa: pista de arena y sin pabellón.
+// Para el muñeco de serie (sin personaje elegido): de chica si el equipo es femenino. Lo dice el equipo, no su nombre.
+export const isFemaleTeam = (id) => structure.teams.some((team) => team.id === id && team.gender === "femenino");
+
 export const isBeachTeam = (id) => structure.teams.some((team) => team.id === id && team.beach);
 
 // Equipos que entrenan aparte pero juegan los mismos partidos (como las dos Escuelas).

@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react
 import { ChevronLeft, Coins, Crown, ShoppingBag } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getProfile, getRankingHonors, listRankingGroups } from "@/app/api.js";
-import { ownGroupOf } from "@/app/teams.js";
+import { ownGroupOf, isFemaleTeam } from "@/app/teams.js";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import Avatar from "@/app/components/Avatar.jsx";
 import HonorsBanner from "@/app/components/HonorsBanner.jsx";
@@ -81,7 +81,7 @@ function CrownShowcase({ profile, prizes, monthTitle, backTo }) {
   const [crown, setCrown] = useState("month");
   const with3D = useMemo(canDraw3D, []);
   const look = useMemo(
-    () => normalizeLook(profile.character) ?? lookFromSeed(profile.player?.id ?? profile.user.id, profile.user.team_id === "femenino"),
+    () => normalizeLook(profile.character) ?? lookFromSeed(profile.player?.id ?? profile.user.id, isFemaleTeam(profile.user.team_id)),
     [profile],
   );
   const story = crownStory(crown, prizes, monthTitle);

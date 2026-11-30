@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { ChevronRight, Plus, Trash2, Trophy, Users } from "lucide-react";
+import { ChevronRight, Plus, Swords, Trash2, Trophy, Users } from "lucide-react";
 import { getClubStructure, saveClubStructure } from "@/app/api.js";
 import { CardTitle } from "@/app/components/RankingVisuals.jsx";
 import { CATEGORIES, GENDERS, WEEKDAY_SHORT, daysLabel, loadClubStructure, suggestedTeamName } from "@/app/teams.js";
@@ -152,6 +152,9 @@ function GroupCard({ group, teams, onChange, onDelete }) {
         <Button variant="danger-quiet" icon={Trash2} aria-label={`Quitar el ranking ${group.name}`} title="Quitar" className="w-11 px-0" onClick={onDelete} />
       </div>
       <ChipGroup label="Equipos que se clasifican juntos" multiple value={group.teams} onChange={(chosen) => onChange({ ...group, teams: chosen })} options={teams.map((item) => ({ value: item.id, label: item.name }))} />
+      <Field id={`${id}-month`} label="Premio del mes" hint="Por ejemplo: Jugadora del mes">
+        <Input id={`${id}-month`} value={group.month_title} maxLength={40} onChange={(event) => onChange({ ...group, month_title: event.target.value })} />
+      </Field>
       <Field id={`${id}-vis`} label="Qué ven los compañeros">
         <Select id={`${id}-vis`} value={group.ranking_visibility} onChange={(event) => onChange({ ...group, ranking_visibility: event.target.value })}>
           {VISIBILITY.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -221,7 +224,10 @@ export default function ClubTeamsPage({ onAccessLost }) {
 
   const save = async () => {
     if (draft.teams.length === 0) return setError("El club necesita al menos un equipo");
-    if (draft.groups.some((group) => !group.name.trim() || group.teams.length === 0)) return setError("Cada ranking necesita un nombre y al menos un equipo");
+    if (draft.groups.some((group) => !group.name.trim() || group.teams.length === 0 || !group.month_title.trim())) return setError("Cada ranking necesita un nombre, un premio del mes y al menos un equipo");
+    const sharing = draft.shared_matches.flat();
+    if (draft.shared_matches.some((together) => together.length < 2)) return setError("En los partidos compartidos elige al menos dos equipos (o quita esa fila)");
+    if (new Set(sharing).size !== sharing.length) return setError("Un equipo solo puede estar en un grupo de partidos compartidos");
     setBusy(true);
     setError("");
     try {
@@ -303,6 +309,31 @@ export default function ClubTeamsPage({ onAccessLost }) {
             </ul>
           )}
           <Button variant="secondary" size="sm" icon={Plus} onClick={addGroup}>Añadir ranking</Button>
+        </section>
+      )}
+
+      {draft && draft.teams.length > 1 && (
+        <section aria-labelledby="shared-title" className="ui-card space-y-3 rounded-card bg-card p-card">
+          <CardTitle id="shared-title" icon={Swords}>Partidos compartidos</CardTitle>
+          <p className="text-sm text-ink-muted">Equipos que entrenan por separado pero juegan los mismos partidos (por ejemplo, dos grupos de escuela).</p>
+          {draft.shared_matches.length > 0 && (
+            <ul className="space-y-2">
+              {draft.shared_matches.map((together, index) => (
+                <li key={index} className="flex items-start gap-2 rounded-inner bg-raised p-3">
+                  <ChipGroup
+                    className="min-w-0 flex-1"
+                    label="Juegan juntos"
+                    multiple
+                    value={together}
+                    onChange={(chosen) => update({ shared_matches: draft.shared_matches.map((item, position) => (position === index ? chosen : item)) })}
+                    options={draft.teams.map((item) => ({ value: item.id, label: item.name }))}
+                  />
+                  <Button variant="danger-quiet" icon={Trash2} aria-label="Quitar" title="Quitar" className="w-11 shrink-0 px-0" onClick={() => update({ shared_matches: draft.shared_matches.filter((_, position) => position !== index) })} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button variant="secondary" size="sm" icon={Plus} onClick={() => update({ shared_matches: [...draft.shared_matches, []] })}>Añadir</Button>
         </section>
       )}
 

@@ -18,6 +18,7 @@ import { fieldClass, fieldLabelClass } from "@/app/components/PasswordField.jsx"
 import { accountLabel, POSITIONS, roleLabel } from "@/app/roles.js";
 import { Notice, PageHeader, TabPanel, Tabs } from "@/app/ui/index.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
+import { isFemaleTeam } from "@/app/teams.js";
 
 const PREFERRED = POSITIONS.filter((position) => position !== "Sin definir");
 const MAX_PREFERRED = 3;
@@ -43,7 +44,7 @@ function canDraw3D() {
 
 // Sin personaje guardado sale el mismo que en la pizarra.
 const savedLook = (profile) =>
-  normalizeLook(profile.character) ?? lookFromSeed(profile.player?.id ?? profile.user.id, profile.user.team_id === "femenino");
+  normalizeLook(profile.character) ?? lookFromSeed(profile.player?.id ?? profile.user.id, isFemaleTeam(profile.user.team_id));
 
 function formFromProfile(profile) {
   return {

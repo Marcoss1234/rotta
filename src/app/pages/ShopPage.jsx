@@ -6,6 +6,7 @@ import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import CoinBurst from "@/app/components/CoinBurst.jsx";
 import { Notice } from "@/app/ui/index.js";
 import { publishCoins } from "@/app/coins.js";
+import { isFemaleTeam } from "@/app/teams.js";
 
 const AvatarStage = lazy(() => import("@/app/character/AvatarStage.jsx"));
 // Los efectos se enseñan con tu personaje haciendo el gesto en la pista 3D, como en la pizarra.
@@ -129,7 +130,7 @@ export default function ShopPage({ onAccessLost }) {
       .then(([shopData, profileData]) => {
         setShop(shopData);
         setProfile(profileData);
-        setLook(normalizeLook(profileData.character) ?? lookFromSeed(profileData.player?.id ?? profileData.user.id, profileData.user.team_id === "femenino"));
+        setLook(normalizeLook(profileData.character) ?? lookFromSeed(profileData.player?.id ?? profileData.user.id, isFemaleTeam(profileData.user.team_id)));
       })
       .catch(handleError);
   }, [handleError]);

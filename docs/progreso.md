@@ -21,8 +21,14 @@ Documento operativo: en qué punto está la tarea actual (el plan general está 
 ### Estado
 - [x] Fase 1 servidor  - [x] Fase 1 pruebas  - [x] Fase 2 pantalla  - [x] Fase 2 pruebas y capturas  - [x] Publicar (30-11-2026)
 
+### Fase 3 (hecha el 30-11-2026)
+- Web: el de serie es un equipo neutro; el club de ejemplo solo en las pruebas (`src/test/exampleStructure.js`, cargado
+  en `src/test/setup.js`). Muñeco de chica por el sexo del equipo (`isFemaleTeam` en `src/app/teams.js`), no por su
+  nombre (5 sitios).
+- Demo: nombres de un club por categorías (Sénior Masculino/Femenino, Escuela A/B, Playa Mixto) en `demo_structure()`.
+- Pantalla: premio del mes de cada ranking y partidos compartidos.
+- Desplegable del equipo: «Fem.»/«Masc.» y como mucho un 46 % de la fila (comprobado a 360 y 390 px).
+
 ### Próximo paso exacto
-Fase 3: quitar de la web la lista de equipos del TNT escrita por dentro (`DEFAULT_STRUCTURE` de `src/app/teams.js`,
-que debería ser el equipo neutro) y el muñeco de chica por el nombre «femenino» (usar `gender` del equipo; sitios:
-`grep -rn '"femenino"' src/app`). Pasar la demo a un club de categorías. Pendiente también: que el responsable pueda
-elegir qué equipos comparten partidos (`shared_matches`) y el título del mes de cada ranking desde la pantalla.
+Tarea cerrada. Lo siguiente está en `docs/roadmap.md` (Q3 premios sin ranking público, Q4 escala 0–100, repaso en
+tableta y escritorio).

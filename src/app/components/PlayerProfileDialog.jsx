@@ -5,11 +5,12 @@ import { MovementPill, OverallNumber, PositionTag } from "@/app/components/Ranki
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
 import { weekLabel } from "@/app/ranking.js";
 import { Badge, Button, cx, Notice } from "@/app/ui/index.js";
+import { isFemaleTeam } from "@/app/teams.js";
 
 const AvatarStage = lazy(() => import("@/app/character/AvatarStage.jsx"));
 
 // El personaje de alguien del club: el que se ha hecho, o uno por defecto si aún no lo ha creado.
-export const lookOf = (player) => normalizeLook(player.character) ?? lookFromSeed(player.id, player.team_id === "femenino");
+export const lookOf = (player) => normalizeLook(player.character) ?? lookFromSeed(player.id, isFemaleTeam(player.team_id));
 
 const TITLE_ICONS = { week: Medal, month: Crown, mvp: Trophy };
 // Los títulos van en tonos de oro (premios): las familias de Tailwind siguen al modo claro u oscuro.

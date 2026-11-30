@@ -171,9 +171,30 @@ def training_days(team, back_days, ahead_days=0):
 attendance_weekdays = {}
 
 
+# Nombres de un club organizado por categorías (como los pondría su responsable en «Equipos del club»). Los códigos
+# son los del club de ejemplo, así sirven todos los datos de la demo.
+DEMO_NAMES = {
+    "masculino": ("Sénior Masculino", "del Sénior Masculino"),
+    "femenino": ("Sénior Femenino", "del Sénior Femenino"),
+    "escuela-lm": ("Escuela A", "de la Escuela"),
+    "escuela-mj": ("Escuela B", "de la Escuela"),
+    "playa": ("Playa Mixto", "de Playa"),
+}
+
+
+def demo_structure():
+    data = EXAMPLE_STRUCTURE.model_dump()
+    for team in data["teams"]:
+        team["name"], team["match_phrase"] = DEMO_NAMES[team["id"]]
+    data["teams"][2]["letter"], data["teams"][3]["letter"] = "A", "B"
+    for group in data["groups"]:
+        group["name"] = {"masculino": "Sénior Masculino", "femenino": "Sénior Femenino", "escuela": "Escuela"}[group["id"]]
+    return data
+
+
 async def seed():
     # El club de la demo: el de ejemplo (sénior masculino y femenino, dos escuelas y playa). El de serie es neutro (D25).
-    await db.club_settings.update_one({"id": "club"}, {"$set": {"structure": EXAMPLE_STRUCTURE.model_dump()}}, upsert=True)
+    await db.club_settings.update_one({"id": "club"}, {"$set": {"structure": demo_structure()}}, upsert=True)
     await use_club_structure(db)
     await auth._ensure_indexes(db)
     await ensure_user_index(db)
