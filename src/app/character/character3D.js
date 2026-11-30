@@ -1435,7 +1435,7 @@ function addHair(head, style, accent, hairColor, hairColor2 = null, split = "ver
 export const characterModel = { template: null, createPoser: null, version: 0 };
 // Alto del modelo hasta lo alto de la cabeza (sin pelo), para que la estatura elegida se respete.
 const MODEL_HEIGHT_M = 1.49;
-const MODEL_INK = new Set(["Body", "HeadMesh", "Ears", "Hand_L", "Hand_R", "Shirt", "Shorts", "KneePad_L", "KneePad_R"]);
+const MODEL_INK = new Set(["Body", "HeadMesh", "Ears", "Hand_L", "Hand_R", "Wristband_L", "Wristband_R", "Shirt", "Shorts", "KneePad_L", "KneePad_R"]);
 const MODEL_NO_INK = new Set(["M_Face", "M_NumberBack", "M_NumberFront", "M_GlassesLens"]);
 // Trazo negro del modelo, más grueso que el del muñeco (estilo de dibujo). Se apaga con el de siempre (calidad baja).
 const MODEL_OUTLINE = (() => {
@@ -1444,7 +1444,7 @@ const MODEL_OUTLINE = (() => {
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
-      mvPosition.xyz += normalize( normalMatrix * normal ) * ( 0.007 + 0.0016 * -mvPosition.z );
+      mvPosition.xyz += normalize( normalMatrix * normal ) * ( 0.0095 + 0.002 * -mvPosition.z );
       gl_Position = projectionMatrix * mvPosition;`,
     );
   };
@@ -1660,14 +1660,14 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   const headQ = new THREE.Quaternion();
   const forward = new THREE.Vector3();
   rig.pose = (options) => {
-    // La cabeza solo acompaña un poco hacia el balón (un tercio del giro); el resto lo hacen los ojos.
+    // La cabeza apenas acompaña hacia el balón (un 15 % del giro); el resto lo hacen los ojos.
     let lookAt = null;
     if (options.lookAt) {
       poser.bones.Head.getWorldPosition(headAt);
       forward.set(0, 0, 1).applyQuaternion(body.getWorldQuaternion(headQ));
       const toBall = options.lookAt.clone().sub(headAt);
       const distance = Math.max(0.5, toBall.length());
-      lookAt = headAt.clone().addScaledVector(forward.lerp(toBall.normalize(), 0.35).normalize(), distance);
+      lookAt = headAt.clone().addScaledVector(forward.lerp(toBall.normalize(), 0.15).normalize(), distance);
     }
     const strike = poser.pose({ ...options, lookAt });
     MODEL_OUTLINE.visible = OUTLINE_MATERIAL.visible;
