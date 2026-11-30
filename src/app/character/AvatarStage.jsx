@@ -203,8 +203,8 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
         const headAt = (target) => (rig.headCenter ? rig.headCenter(target) : rig.head.getWorldPosition(target));
         if (state.focus === "busto" && rig?.head) {
           // Cabeza y hombros, para la tarjeta del Inicio: algo ladeado para que se vea el volumen.
-          const bust = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.1, 0));
-          view = { target: bust, camera: bust.clone().add(new THREE.Vector3(0.55, 0.12, 1.8).multiplyScalar(rig.scale ?? 1)) };
+          const bust = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, 0.05, 0));
+          view = { target: bust, camera: bust.clone().add(new THREE.Vector3(0.55, 0.12, 2.0).multiplyScalar(rig.scale ?? 1)) };
         } else if (state.focus === "pecho" && rig?.head) {
           // El pecho, para ver bien el dibujo de la camiseta.
           const chest = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.42, 0));

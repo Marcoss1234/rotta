@@ -3,9 +3,9 @@ import { matchDayLabel } from "@/app/matches.js";
 
 // Lo que te dice tu personaje al entrar al Inicio: saludo, próximo entreno y próximo partido (con lo que ya contestaste).
 // Devuelve una lista de frases cortas; sin datos, solo el saludo.
-export function welcomeLines({ name, training = null, trainingMine = null, match = null, hour = new Date().getHours() }) {
-  // El personaje eres tú: habla en primera persona.
-  const lines = [`¡${greeting(hour)}, soy ${name}!`];
+export function welcomeLines({ training = null, trainingMine = null, match = null, hour = new Date().getHours() }) {
+  // El personaje eres tú: habla en primera persona y no se presenta (los dos sois el mismo).
+  const lines = [`¡${greeting(hour)}!`];
 
   if (training?.known) {
     if (training.inProgress) lines.push("¡Estamos entrenando ahora mismo!");

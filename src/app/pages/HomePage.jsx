@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { greeting, publishCoins } from "@/app/coins.js";
-import { BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
+import { BarChart3, CalendarDays, Volume2, VolumeX, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   answerAttendance,
@@ -42,6 +42,7 @@ import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/u
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { lookFromSeed, normalizeLook } from "@/app/character/looks.js";
+import { canSpeak, isVoiceOn, setVoiceOn, speak, stopSpeaking } from "@/app/speech.js";
 import { TUTORIAL_STEPS, reactionFor, welcomeLines } from "@/app/welcomeMessage.js";
 
 const STORAGE_KEY = "tnt-equipo-visto";
@@ -1127,12 +1128,15 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
   const playRef = useRef(null);
   const calm = useMemo(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false, []);
   const name = user.name.split(" ")[0];
-  const lines = welcomeLines({ name, training, trainingMine, match, matchMine });
+  const lines = welcomeLines({ training, trainingMine, match, matchMine });
   const full = lines.join("\n");
   // Si acabas de contestar, dice su reacción (rápido); pasados unos segundos vuelve a lo de siempre.
   // Tutorial: `tour` es el paso en el que va (null = no está en el tutorial).
   const [tour, setTour] = useState(null);
   const touring = tour !== null;
+  const [voice, setVoice] = useState(isVoiceOn);
+  const hasVoice = useMemo(canSpeak, []);
+  useEffect(() => stopSpeaking, []);
   const text = touring ? TUTORIAL_STEPS[tour] : reaction?.text ?? full;
   const longestStep = useMemo(() => TUTORIAL_STEPS.reduce((best, step) => (step.length > best.length ? step : best), ""), []);
   const [typed, replay] = useTyped(text, {
@@ -1140,7 +1144,11 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
     speed: touring ? 14 : reaction ? 16 : 24,
     key: touring ? tour : reaction?.key ?? 0,
     // Al empezar a hablar, se mueve (su celebración) una vez; en las reacciones, solo si es una alegría.
-    onStart: () => (touring ? tour === 0 || tour === TUTORIAL_STEPS.length - 1 : !reaction || reaction.gesture) && setTimeout(() => playRef.current?.(true), reaction || touring ? 150 : 500),
+    onStart: () => {
+      // Además de escribirlo, lo dice en voz alta (si no lo has silenciado).
+      speak(text);
+      return (touring ? tour === 0 || tour === TUTORIAL_STEPS.length - 1 : !reaction || reaction.gesture) && setTimeout(() => playRef.current?.(true), reaction || touring ? 150 : 500);
+    },
   });
   const { player, look, heightCm } = numbers;
   return (
@@ -1197,6 +1205,20 @@ function PlayerHeroCard({ user, numbers, crown, training, trainingMine, match, m
               className="absolute left-0 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
             >
               <CircleHelp aria-hidden="true" className="h-5 w-5" />
+            </button>
+          )}
+          {hasVoice && (
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceOn(!voice);
+                setVoice(!voice);
+              }}
+              aria-label={voice ? "Silenciar la voz de mi personaje" : "Activar la voz de mi personaje"}
+              aria-pressed={voice}
+              className="absolute left-0 top-12 flex h-9 w-9 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised"
+            >
+              {voice ? <Volume2 aria-hidden="true" className="h-5 w-5" /> : <VolumeX aria-hidden="true" className="h-5 w-5" />}
             </button>
           )}
           <Link to="/app/perfil" aria-label="Cambiar mi look" className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink/10 text-ink-muted transition-ui hover:bg-ink/20 hover:text-ink">
