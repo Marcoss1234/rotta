@@ -1,8 +1,8 @@
 # Roadmap maestro de Rotta
 
 Referencia principal de desarrollo. Se actualiza al terminar cada bloque (marcar, poner fecha y mover lo que cambie).
-Última revisión: 26-11-2026. **Borrador en la rama `claude/amazing-euler-emy9p1`; no está en `main` hasta que Marcos
-lo apruebe.** (Mientras tanto, `CLAUDE.md` en `main` ya apunta a este archivo.)
+Última revisión: 30-11-2026. **Aprobado por Marcos el 30-11-2026 y publicado en `main`.** La matriz del apartado 3
+sigue pendiente de las dudas Q1–Q11.
 
 Cómo leerlo: `[x]` hecho · `[ ]` pendiente · `(?)` decisión de Marcos antes de empezar.
 
