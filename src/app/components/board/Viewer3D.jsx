@@ -9,7 +9,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
-import { OUTLINE_MATERIAL, UP, canvasTexture, createPlayer, labelSprite, posePlayer, studioLighting, turnTowards } from "@/app/character/character3D.js";
+import { OUTLINE_MATERIAL, UP, canvasTexture, createPlayer, labelSprite, posePlayer, strideAdvance, studioLighting, turnTowards } from "@/app/character/character3D.js";
 import { isFemaleTeam } from "@/app/teams.js";
 import { courtColors } from "@/app/courtColors.js";
 import { clubColor, contactShadowTexture, freeZoneTexture, parquetTextures, sandTexture } from "@/app/components/board/courtTextures.js";
@@ -1203,6 +1203,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
 
     const syncPlayers = (current, now) => {
       const seen = new Set();
+      const frameMs = Math.min(100, Math.max(1, now - (state.lastNow || now - 16)));
       const firstBall = current.elements.find((element) => element.type === "ball");
       const ballSpot = firstBall ? toWorld(firstBall.x, firstBall.y) : null;
       state.strikes = [];
@@ -1238,7 +1239,8 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         const speed = step / elapsed;
         const runTarget = Math.min(1, Math.max(0, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
         const run = (previous?.run ?? 0) + (runTarget - (previous?.run ?? 0)) * 0.25;
-        const phase = (previous?.phase ?? 0) + step * (0.7 + run * 0.6);
+        // La zancada avanza lo mismo que el cuerpo: así el pie apoyado no resbala (step va en décimas de metro).
+        const phase = (previous?.phase ?? 0) + strideAdvance(step * M, run, rig.scale);
         const amount = (previous?.amount ?? 0) + ((step > 0.05 ? 1 : 0) - (previous?.amount ?? 0)) * 0.35;
         rig.motion = { x: element.x, y: element.y, t: now, run, phase, amount };
         // Un paso cada media zancada, solo mientras se reproduce la jugada.
@@ -1278,13 +1280,14 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         } else if (ballSpot) {
           ballInSight = true;
         }
-        rig.yaw = turnTowards(rig.yaw, wanted, 0.12);
+        // Giro por tiempo (igual a 30 que a 60 fotogramas por segundo).
+        rig.yaw = turnTowards(rig.yaw, wanted, 1 - 0.88 ** (frameMs / (1000 / 60)));
         rig.group.rotation.y = rig.yaw;
         rig.ring.visible = Boolean(element.highlight);
         const action = current.actions?.get(element.id) ?? null;
         // Las acciones del entrenador se hacen con el gesto de un jugador (free = colocar, fuerte = golpe por arriba).
         const poseAction = action ? { ...action, action: poseOf(action.action) } : null;
-        const strikeHand = posePlayer(rig, { stride: Math.sin(phase), run, amount, action: poseAction, time: now, lookAt: ballInSight && ballNow ? ballNow.clone() : null });
+        const strikeHand = posePlayer(rig, { stride: Math.sin(phase), phase, run, amount, action: poseAction, time: now, lookAt: ballInSight && ballNow ? ballNow.clone() : null });
         // Al saltar, la sombra de contacto se hace más pequeña y más clara.
         const lift = Math.max(0, rig.body.position.y);
         rig.contact.scale.setScalar(0.85 / (1 + lift * 0.9));

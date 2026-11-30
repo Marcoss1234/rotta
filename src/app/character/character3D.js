@@ -1846,7 +1846,22 @@ function actionPose(action, progress) {
 
 // Andar o correr a partir de la postura de pie: zancada adelante y atrás, rodillas arriba,
 // brazos doblados que se balancean y el tronco inclinado hacia delante.
-function runPose(stride, run, amount) {
+// Lo que avanza el pie de delante atrás en media zancada (metros, a tamaño 1). Quien mueve al jugador avanza la
+// zancada con esto (strideAdvance) para que el pie apoyado no resbale por el suelo.
+const strideReach = (run) => 0.3 + run * 0.18;
+export function strideAdvance(meters, run, scale = 1) {
+  return (meters * Math.PI) / (2 * strideReach(run) * scale);
+}
+
+// Con la fase de la zancada (`phase`), cada pie se adelanta en el aire con una curva suave y, apoyado, va hacia
+// atrás en línea recta a la misma velocidad que avanza el cuerpo: así no patina (antes iba y volvía en la misma
+// pisada). Sin fase (herramientas antiguas), como antes: adelante/atrás con el seno de la zancada.
+function footForward(phase, index) {
+  const u = (((phase + index * Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return u < Math.PI ? -Math.cos(u) : 1 - (2 * (u - Math.PI)) / Math.PI;
+}
+
+function runPose(stride, run, amount, phase = null) {
   const base = mixPoses(KEY_POSES.ready, KEY_POSES.stand, Math.min(1, amount * 1.5));
   const out = mixPoses(base, base, 0);
   const lean = 0.06 + run * 0.14;
@@ -1855,11 +1870,15 @@ function runPose(stride, run, amount) {
   out.h = [0, base.h[1] - run * 0.06, base.h[2] - lean * amount * 1.3];
   [0, 1].forEach((index) => {
     const step = (index === 0 ? stride : -stride) * amount;
+    const withPhase = Number.isFinite(phase);
+    const forward = (withPhase ? footForward(phase, index) : index === 0 ? stride : -stride) * amount;
+    const armForward = (withPhase ? -Math.cos(phase + index * Math.PI) : index === 0 ? stride : -stride) * amount;
     const lift = Math.max(0, step) * (0.14 + run * 0.2);
-    const reach = 0.3 + run * 0.18;
-    out.f[index] = [base.f[index][0] * (1 - amount * 0.4), 0.04 + lift, base.f[index][2] - step * reach];
-    out.k[index] = [base.k[index][0] * (1 - amount * 0.3), base.k[index][1] + lift * 0.9, base.k[index][2] - step * reach * 0.5 - lift * 0.8];
-    const swing = (index === 0 ? -stride : stride) * amount * (0.24 + run * 0.12);
+    const reach = strideReach(run);
+    out.f[index] = [base.f[index][0] * (1 - amount * 0.4), 0.04 + lift, base.f[index][2] - forward * reach];
+    out.k[index] = [base.k[index][0] * (1 - amount * 0.3), base.k[index][1] + lift * 0.9, base.k[index][2] - forward * reach * 0.5 - lift * 0.8];
+    // Cada brazo va al revés que su pierna.
+    const swing = -armForward * (0.24 + run * 0.12);
     const bend = run * amount;
     out.e[index] = [base.e[index][0], base.e[index][1] + bend * 0.02, base.e[index][2] + swing * 0.5 + bend * 0.12];
     out.a[index] = [base.a[index][0] * (1 - bend * 0.2), base.a[index][1] + bend * 0.2, base.a[index][2] - swing];
@@ -1873,26 +1892,79 @@ const vec = (point) => new THREE.Vector3(point[0], point[1], point[2]);
 
 // Puntos del cuerpo para un momento del gesto (en metros, delante es z negativa). Los usa el muñeco
 // y también el jugador con modelo real, que orienta sus huesos hacia estos puntos.
-export function posePoints(store, { stride, run, amount, action, time }, build = BUILDS.male) {
+// Movimiento irregular: tres ondas con ritmos que no coinciden nunca (entre -1 y 1). Así no parece un péndulo.
+const wobble = (t, seed) => Math.sin(t + seed) * 0.5 + Math.sin(t * 2.13 + seed * 1.7) * 0.3 + Math.sin(t * 3.71 + seed * 2.9) * 0.2;
+
+// Fundido entre una acción y la siguiente (o entre correr y una acción): en vez de saltar de golpe.
+const BLEND_MS = 200;
+// Suavizado por tiempo: a 30 fotogramas por segundo se mueve igual que a 60 (antes, por fotograma, iba más lento).
+const FRAME_MS = 1000 / 60;
+const perTime = (amount, dt) => 1 - (1 - amount) ** (dt / FRAME_MS);
+
+export function posePoints(store, { stride, run, amount, action, time, phase }, build = BUILDS.male) {
+  const now = time ?? performance.now();
+  const dt = Math.min(100, Math.max(0, now - (store.get("lastTime") ?? now - FRAME_MS)));
+  store.set("lastTime", now);
   const doing = action ? actionPose(action.action, action.progress) : null;
-  let joints = doing ? doing.pose : runPose(stride, run, amount);
+  let joints = doing ? doing.pose : runPose(Number.isFinite(phase) ? Math.sin(phase) : stride, run, amount, phase);
   let hop = 0;
   if (!doing && amount < 0.05) {
-    // En espera, vivo: el peso pasa de un pie al otro, las piernas rebotan un poco y cada pocos segundos
-    // da el saltito de espera del vóley. Cada jugador lleva su ritmo, para que no salten todos a la vez.
-    if (!store.has("idlePhase")) store.set("idlePhase", Math.random() * 6000);
-    const t = time + store.get("idlePhase");
-    const sway = Math.sin(t / 900) * 0.022;
-    const bob = (Math.sin(t / 260) * 0.5 + 0.5) * 0.012;
-    const cycle = (t % 5500) / 5500;
-    hop = cycle < 0.07 ? Math.sin((cycle / 0.07) * Math.PI) * 0.05 : 0;
+    // En espera, vivo y sin parecer una máquina: movimientos irregulares (varias ondas que no coinciden) y con el
+    // ritmo propio de cada jugador. El peso pasa de un pie al otro (se dobla la rodilla del que carga y la cabeza
+    // casi no se mueve, como una persona), rebota un poco sobre las puntas, los brazos no se quedan congelados y,
+    // de vez en cuando, da el saltito de espera del vóley con una pequeña flexión antes.
+    if (!store.has("idle")) {
+      const seed = Math.random() * 100;
+      store.set("idle", { seed, pace: 0.85 + Math.random() * 0.3, nextHop: now + 1500 + Math.random() * 5000 });
+    }
+    const idle = store.get("idle");
+    const t = now * idle.pace;
+    const weight = wobble(t / 1400, idle.seed) * 0.026;
+    const bob = (wobble(t / 330, idle.seed + 3) * 0.5 + 0.5) * (0.006 + (wobble(t / 2600, idle.seed + 7) * 0.5 + 0.5) * 0.008);
+    const breathe = Math.sin(t / 640 + idle.seed) * 0.004;
+    if (now > idle.nextHop + 700) idle.nextHop = now + 3500 + Math.random() * 6000;
+    const hopAt = (now - idle.nextHop) / 700;
+    let crouch = 0;
+    if (hopAt >= 0 && hopAt < 1) {
+      // 0-0,35: se agacha un poco; 0,35-0,75: el saltito; luego recupera.
+      if (hopAt < 0.35) crouch = Math.sin((hopAt / 0.35) * Math.PI * 0.5) * 0.03;
+      else if (hopAt < 0.75) {
+        hop = Math.sin(((hopAt - 0.35) / 0.4) * Math.PI) * 0.05;
+        crouch = (1 - (hopAt - 0.35) / 0.4) * 0.03;
+      } else crouch = Math.sin(((hopAt - 0.75) / 0.25) * Math.PI) * 0.015;
+    }
+    const drop = bob + crouch;
+    const loaded = weight > 0 ? 1 : 0;
+    const bend = Math.abs(weight) * 0.6;
+    const drift = (key, index) => wobble(t / 1900, idle.seed + key + index * 5) * 0.018;
     joints = {
       ...joints,
-      p: [joints.p[0] + sway, joints.p[1] - bob, joints.p[2]],
-      c: [joints.c[0] + sway * 1.4, joints.c[1] - bob, joints.c[2]],
-      h: [joints.h[0] + sway * 1.6, joints.h[1] - bob * 0.8, joints.h[2]],
+      p: [joints.p[0] + weight, joints.p[1] - drop, joints.p[2]],
+      c: [joints.c[0] + weight * 0.6, joints.c[1] - drop + breathe, joints.c[2]],
+      h: [joints.h[0] + weight * 0.25, joints.h[1] - drop * 0.85 + breathe, joints.h[2] + wobble(t / 2300, idle.seed + 11) * 0.008],
+      k: joints.k.map((knee, index) => [knee[0] + weight * 0.5, knee[1] - drop * 0.5 - (index === loaded ? bend : 0), knee[2] - (index === loaded ? bend * 0.8 : 0) - crouch * 0.6]),
+      e: joints.e.map((elbow, index) => [elbow[0] + weight * 0.5 + drift(1, index), elbow[1] - drop, elbow[2] + drift(2, index)]),
+      a: joints.a.map((hand, index) => [hand[0] + weight * 0.5 + drift(3, index), hand[1] - drop + drift(4, index) * 0.6, hand[2] + drift(5, index)]),
     };
   }
+  let jump = doing?.jump ?? hop;
+  // Al cambiar de acción, se funde desde la última postura durante BLEND_MS (las posturas del editor quedan
+  // tal cual pasado ese momento).
+  const mode = doing ? action.action : "mover";
+  const last = store.get("lastPose");
+  if (last && store.get("mode") !== mode) store.set("blend", { from: last.joints, jump: last.jump, start: now });
+  store.set("mode", mode);
+  const blend = store.get("blend");
+  if (blend) {
+    const t = (now - blend.start) / BLEND_MS;
+    if (t >= 1 || t < 0) store.delete("blend");
+    else {
+      const k = smoothStep(t);
+      joints = mixPoses(blend.from, joints, k);
+      jump = blend.jump + (jump - blend.jump) * k;
+    }
+  }
+  store.set("lastPose", { joints, jump });
   const smooth = (key, point, amountSmooth = 0.4) => {
     const target = vec(point);
     const previous = store.get(key);
@@ -1900,10 +1972,10 @@ export function posePoints(store, { stride, run, amount, action, time }, build =
       store.set(key, target.clone());
       return target;
     }
-    previous.lerp(target, amountSmooth);
+    previous.lerp(target, perTime(amountSmooth, dt));
     return previous.clone();
   };
-  return pointsOf(joints, smooth, build, doing?.jump ?? hop, action ? STRIKE_HAND[action.action] ?? null : null, store);
+  return pointsOf(joints, smooth, build, jump, action ? STRIKE_HAND[action.action] ?? null : null, store);
 }
 
 // Los brazos miden siempre lo mismo y no pueden dar la vuelta de golpe: en algún fotograma del gesto
@@ -2067,16 +2139,24 @@ export function posePlayer(rig, options) {
   // La cabeza mira hacia donde va el tronco, sin doblarse del todo...
   const headTurn = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), turn, 0.5);
   if (options.lookAt) {
-    // ...y acompaña un poco hacia el balón (como mucho ~17°): el resto lo hacen los ojos.
+    // ...y acompaña hacia el balón (como mucho ~30°): el resto lo hacen los ojos.
     const local = rig.body.worldToLocal(options.lookAt.clone()).sub(rig.head.position);
     if (local.lengthSq() > 1e-6) {
       const wanted = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), local.normalize());
       const angle = headTurn.angleTo(wanted);
-      headTurn.slerp(wanted, angle > 0.001 ? Math.min(0.35, 0.3 / angle) : 0);
+      headTurn.slerp(wanted, angle > 0.001 ? Math.min(0.6, 0.52 / angle) : 0);
     }
   }
+  if (!options.lookAt && !options.action) {
+    // Sin balón a la vista: echa algún vistazo alrededor, despacio y cada uno a su ritmo.
+    const seed = rig.smooth.get("idle")?.seed ?? 0;
+    const glance = wobble((options.time ?? performance.now()) / 2600, seed + 21);
+    headTurn.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(wobble((options.time ?? performance.now()) / 3400, seed + 31) * 0.05, glance * 0.28, 0)));
+  }
   // Suavizado lento: la cabeza va con retraso, no persigue cada bote.
-  rig.lookSmooth = (rig.lookSmooth ?? headTurn.clone()).slerp(headTurn, 0.08);
+  const lookDt = Math.min(100, Math.max(0, (options.time ?? performance.now()) - (rig.lookTime ?? (options.time ?? performance.now()) - FRAME_MS)));
+  rig.lookTime = options.time ?? performance.now();
+  rig.lookSmooth = (rig.lookSmooth ?? headTurn.clone()).slerp(headTurn, perTime(0.08, lookDt));
   rig.head.quaternion.copy(rig.lookSmooth);
 
   rig.body.position.y = pts.jump;
@@ -2101,10 +2181,12 @@ export function posePlayer(rig, options) {
   const still = !actionName && !options.stride && !options.run && !options.amount;
   if (still) {
     // Quieto: respira (el pecho se ensancha un poco) y se balancea muy poco.
-    const breath = Math.sin(now * 0.0021) * 0.5 + 0.5;
+    // Cada uno respira a su ritmo (si no, los doce respiraban a la vez).
+    const idle = rig.smooth.get("idle");
+    const breath = Math.sin(now * 0.0021 * (idle?.pace ?? 1) + (idle?.seed ?? 0)) * 0.5 + 0.5;
     rig.torso.scale.x *= 1 + breath * 0.025;
     rig.torso.scale.z *= 1 + breath * 0.035;
-    rig.body.rotation.z = Math.sin(now * 0.0009) * 0.012;
+    rig.body.rotation.z = wobble(now * 0.0009, idle?.seed ?? 0) * 0.012;
     rig.head.position.y += breath * 0.006;
   }
   if (rig.hair) swingHair(rig);

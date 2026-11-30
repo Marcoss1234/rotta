@@ -86,3 +86,19 @@ expresión y compartir geometrías y materiales entre jugadores (medir las llama
 - Revisado: pizarra (lejos y cerca), tres expresiones de cejas y Perfil con corona y camiseta de fuego.
 - Pendiente de la fase 2: compartir geometrías entre jugadores (memoria, no llamadas de dibujo) y detalles de equipación
   (ribetes, medias). Siguiente: fase 3 (animaciones).
+
+### Fase 3 (hecha, 30-11-2026)
+- Marcos: «que sean naturales sus movimientos, y cuando estén en posición neutral también».
+- `character3D.js`: fundido de 0,2 s entre acciones (`BLEND_MS`), suavizado por tiempo (`perTime`), pie apoyado en línea
+  recta (`footForward`, `strideAdvance`), espera irregular (`wobble`: peso, rodilla, brazos, vistazos, saltito variable),
+  respiración a destiempo, cabeza hasta ~30° hacia el balón. `Viewer3D.jsx`: pasa `phase`, zancada con `strideAdvance`
+  y giro por tiempo.
+- Medido (pruebas `motion.test.js`): el pie apoyado resbalaba 3,1 veces lo que avanza el cuerpo; ahora 0,03 corriendo y
+  0,01 andando. A 30 y a 60 FPS la postura coincide (<2 cm). Al empezar un remate, ningún punto salta más de 3 cm por
+  fotograma. En espera, dos jugadores no van sincronizados y la cabeza se mueve menos que la cadera.
+- No comprobado a ojo en movimiento (el contenedor pinta a ~2 FPS): falta verlo en un móvil.
+- Herramientas aparcadas (`tools/editor-gestos`, `tools/captura-gestos`): sin `phase` siguen con la zancada de antes.
+
+### Próximo paso exacto
+Que Marcos pruebe la pizarra en su móvil (fluidez con y sin ✨, carrera y espera). Pendiente de la fase 2: ribetes y
+medias, y compartir geometrías. Hallazgo pendiente: altura de la red por id de equipo (`netHeight`).
