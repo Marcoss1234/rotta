@@ -282,9 +282,11 @@ def test_la_visibilidad_del_grupo_decide_que_ven_los_companeros(admin, monkeypat
         rate_ok(admin, add_player(admin, name), {"saque": 9 - index})
     publish_ok(admin)
     nino = member(admin, team="escuela-lm")
-    assert [group["id"] for group in nino.get("/api/ranking/groups").json()] == ["masculino", "femenino", "escuela"]
+    # Con «nada» solo le sale su grupo; los demás no le enseñarían nada.
+    assert [group["id"] for group in nino.get("/api/ranking/groups").json()] == ["escuela"]
     assert table(nino)["entries"] == [] and table(nino)["visibility"] == "nada"
     with_visibility(monkeypatch, "podio")
+    assert [group["id"] for group in nino.get("/api/ranking/groups").json()] == ["masculino", "femenino", "escuela"]
     seen = table(nino)["entries"]
     assert [entry["name"] for entry in seen] == names[:3]
     assert all(entry["overall"] is None and entry["week_overall"] is None for entry in seen)
@@ -310,7 +312,8 @@ def test_ver_otro_equipo_no_deja_puntuarlo(admin):
     lola = add_player(admin, "Lola")
     coach = member(admin, role="entrenador", team="femenino")
     groups = {group["id"]: group["can_rate"] for group in coach.get("/api/ranking/groups").json()}
-    assert groups == {"masculino": False, "femenino": True, "escuela": False}
+    # De serie («nada») el resto de grupos no le enseñaría nada: solo sale el suyo.
+    assert groups == {"femenino": True}
     assert rate(coach, lola, ALL_EIGHT).status_code == 403
     assert publish(coach).status_code == 403
 

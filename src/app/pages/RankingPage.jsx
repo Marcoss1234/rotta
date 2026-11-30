@@ -1,16 +1,16 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronRight, Crown, PenLine, UserRound } from "lucide-react";
+import { ChevronDown, ChevronRight, Crown, Filter, PenLine, UserRound } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getPlayerProfile, getPlayerRatings, getRanking, getRankingHonors, listRankingGroups } from "@/app/api.js";
 import HonorsBanner from "@/app/components/HonorsBanner.jsx";
 import Avatar from "@/app/components/Avatar.jsx";
 import PlayerRatingHistory from "@/app/components/PlayerRatingHistory.jsx";
 import { lookOf } from "@/app/components/PlayerProfileDialog.jsx";
-import { CardTitle, GroupPicker, MovementPill, OverallNumber, PositionTag } from "@/app/components/RankingVisuals.jsx";
+import { CardTitle, MovementPill, OverallNumber, PositionTag } from "@/app/components/RankingVisuals.jsx";
 import { ownGroupOf } from "@/app/teams.js";
 import { formatOverall, weekLabel } from "@/app/ranking.js";
-import { ChipGroup, Dialog, LinkButton, Notice, PageHeader, Stage, Tabs } from "@/app/ui/index.js";
+import { Dialog, LinkButton, Notice, PageHeader, Stage, Tabs } from "@/app/ui/index.js";
 
 const AvatarStage = lazy(() => import("@/app/character/AvatarStage.jsx"));
 
@@ -110,25 +110,56 @@ function RankRow({ entry, place, mine, hasPrevious, showMovement, showLastWeek, 
 
 const PERIODS = [
   { id: "week", label: "Semana" },
-  { id: "month", label: "Mejor del mes" },
+  { id: "month", label: "Mes" },
 ];
 
-// Semana o mes: pestañas comunes (sin paneles: lo que cambia es la lista de debajo).
-function PeriodPicker({ value, onChange }) {
-  const id = useId();
-  return <Tabs id={id} label="Ranking de la semana o del mes" value={value} onChange={onChange} hasPanels={false} items={PERIODS} />;
+// Un desplegable en forma de pastilla, del alto de las pestañas: para lo que se elige poco (equipo, posición).
+function PillSelect({ label, value, onChange, options, icon: Icon, className = "" }) {
+  return (
+    <span className={`relative inline-flex shrink-0 ${className}`}>
+      {Icon && <Icon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />}
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`min-h-11 max-w-[9.5rem] appearance-none truncate rounded-full bg-raised pr-8 text-sm font-semibold text-ink ring-1 ring-inset ring-control transition-ui focus:outline-none focus:ring-2 focus:ring-rotta-text ${Icon ? "pl-9" : "pl-3.5"}`}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+    </span>
+  );
 }
 
-function PositionFilter({ positions, value, onChange }) {
-  if (positions.length < 2) return null;
+// Equipo, semana o mes y posición en una sola fila (antes eran tres franjas).
+function RankingToolbar({ groups, groupId, onGroup, period, onPeriod, positions, position, onPosition }) {
+  const id = useId();
   return (
-    <ChipGroup
-      label="Filtrar por posición"
-      scroll
-      value={value}
-      onChange={onChange}
-      options={[{ value: "", label: "Todas" }, ...positions.map((item) => ({ value: item, label: item }))]}
-    />
+    <div className="flex items-center gap-2">
+      {groups.length > 1 && (
+        <PillSelect
+          label="Equipo"
+          value={groupId}
+          onChange={onGroup}
+          options={groups.map((group) => ({ value: group.id, label: group.name.replace(/^Club (Senior )?/, "") }))}
+        />
+      )}
+      <Tabs id={id} label="Ranking de la semana o mejor del mes" value={period} onChange={onPeriod} hasPanels={false} items={PERIODS} className="min-w-0 flex-1" />
+      {positions.length > 1 && (
+        <PillSelect
+          label="Filtrar por posición"
+          icon={Filter}
+          value={position}
+          onChange={onPosition}
+          // Siempre un icono (no se ensancha y no aplasta Semana/Mes); con filtro puesto, se marca con el color del
+          // club y la posición sale en el subtítulo de arriba.
+          className={`[&_select]:w-11 [&_select]:pl-0 [&_select]:pr-0 [&_select]:text-transparent [&>svg:last-child]:hidden ${position ? "[&_select]:bg-club-soft [&_select]:ring-2 [&_select]:ring-club-ui [&>svg:first-child]:text-club-ui" : ""}`}
+          options={[{ value: "", label: "Todas las posiciones" }, ...positions.map((item) => ({ value: item, label: item }))]}
+        />
+      )}
+    </div>
   );
 }
 
@@ -289,7 +320,7 @@ export default function RankingPage({ user, onAccessLost }) {
     <div className="flex h-full min-h-0 flex-col gap-3 md:h-auto">
       <PageHeader
         title="Ranking"
-        subtitle={group ? `${group.name}${periodLabel ? ` · ${periodLabel}` : ""}` : undefined}
+        subtitle={group ? `${group.name}${periodLabel ? ` · ${periodLabel}` : ""}${position ? ` · ${position}` : ""}` : undefined}
         actions={
           <div className="flex shrink-0 gap-2">
             <LinkButton as={Link} size="sm" variant="secondary" icon={Crown} to={group ? `/app/ranking/recompensas?grupo=${group.id}` : "/app/ranking/recompensas"}>
@@ -304,9 +335,18 @@ export default function RankingPage({ user, onAccessLost }) {
         }
       />
 
-      {groups && <GroupPicker groups={groups} groupId={groupId} onChange={(id) => changeParam("grupo", id)} />}
-      {groups?.length > 0 && <PeriodPicker value={period} onChange={(id) => changeParam("vista", id === "month" ? "mes" : "")} />}
-      {ranking?.week && !onlyMine && <PositionFilter positions={positions} value={position} onChange={setPosition} />}
+      {groups?.length > 0 && (
+        <RankingToolbar
+          groups={groups}
+          groupId={groupId}
+          onGroup={(id) => changeParam("grupo", id)}
+          period={period}
+          onPeriod={(id) => changeParam("vista", id === "month" ? "mes" : "")}
+          positions={ranking?.week && !onlyMine ? positions : []}
+          position={position}
+          onPosition={setPosition}
+        />
+      )}
 
       {/* Acceso rápido a tu ficha (además de al final): tu puesto y tu nota de un vistazo. Solo en el móvil y tableta. */}
       {ranking?.week && hasMyCard && (

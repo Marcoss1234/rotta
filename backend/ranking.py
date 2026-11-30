@@ -310,8 +310,14 @@ async def list_groups(user=Depends(require_approved)):
     return [
         {"id": group_id, "name": group["name"], "can_rate": _can_rate(user, group_id), "visibility": group["ranking_visibility"]}
         for group_id, group in groups().items()
-        if _can_view(user, group_id)
+        if _can_view(user, group_id) and _shows_something(user, group_id)
     ]
+
+
+def _shows_something(user, group_id):
+    """Solo los grupos donde esta persona ve algo: el suyo, los que entrena y los que enseñan su ranking a todos."""
+    group = groups()[group_id]
+    return group["ranking_visibility"] != "nada" or user.get("team_id") in group["teams"] or _can_rate(user, group_id)
 
 
 @router.get("/ranking")

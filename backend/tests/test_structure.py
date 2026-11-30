@@ -86,6 +86,10 @@ def test_el_horario_de_serie_es_el_del_club(club):
 
 def test_los_grupos_del_ranking_son_los_del_club(club):
     admin = admin_client()
+    # Los grupos salen a quien entrena sus equipos (ser admin no basta para ver las notas).
+    me = admin.get("/api/auth/me").json()["id"]
+    teams = [team["id"] for team in admin.get("/api/club/structure").json()["teams"]]
+    assert admin.patch(f"/api/users/{me}", json={"coached_team_ids": teams}).status_code == 200
     assert [group["id"] for group in admin.get("/api/ranking/groups").json()] == ["alevin", "cadete", "senior"]
     assert admin.get("/api/ranking?group_id=alevin").status_code == 200
     assert admin.get("/api/ranking?group_id=escuela").status_code == 422
