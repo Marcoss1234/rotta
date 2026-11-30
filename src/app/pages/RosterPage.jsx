@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { motion } from "framer-motion";
-import { LayoutGrid, Mail, Phone, UserPlus, Users } from "lucide-react";
+import { LayoutGrid, Link2, Mail, Phone, UserPlus, Users } from "lucide-react";
+import InviteDialog from "@/app/components/InviteDialog.jsx";
 import { useSearchParams } from "react-router-dom";
 import { createPlayer, deletePlayer, listPlayers, listTeamFamily, listTeams, updatePlayer } from "@/app/api.js";
 import Avatar from "@/app/components/Avatar.jsx";
@@ -87,7 +88,7 @@ function SquadSummary({ players }) {
 }
 
 // inSheet: dentro de la hoja del móvil, que ya lleva su título.
-function PlayerList({ players, teamId, canEdit, onOpen, onAdd, inSheet = false }) {
+function PlayerList({ players, teamId, canEdit, onOpen, onAdd, onInvite, inSheet = false }) {
   return (
     <section aria-labelledby={inSheet ? undefined : "squad-title"} aria-label={inSheet ? "Jugadores" : undefined} className="space-y-3">
       <div className={cx("flex items-baseline justify-between gap-3", inSheet && "hidden")}>
@@ -96,7 +97,12 @@ function PlayerList({ players, teamId, canEdit, onOpen, onAdd, inSheet = false }
       </div>
       <SquadSummary players={players} />
       {players.length === 0 ? (
-        <EmptyState action={canEdit && <Button icon={UserPlus} size="sm" onClick={onAdd}>Añadir jugador</Button>}>
+        <EmptyState action={canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button icon={UserPlus} size="sm" onClick={onAdd}>Añadir jugador</Button>
+            <Button icon={Link2} size="sm" variant="secondary" onClick={onInvite}>Invitar con un enlace</Button>
+          </div>
+        )}>
           {canEdit ? "Este equipo aún no tiene jugadores. Añade el primero." : "Este equipo aún no tiene jugadores."}
         </EmptyState>
       ) : (
@@ -122,6 +128,15 @@ function PlayerList({ players, teamId, canEdit, onOpen, onAdd, inSheet = false }
               </button>
             </motion.li>
           ))}
+          {/* A4: el enlace de invitación del equipo, al final de la lista (sin franja propia). */}
+          {canEdit && (
+            <li>
+              <button type="button" onClick={onInvite} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm font-semibold text-club-ui transition-ui hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rotta-text">
+                <Link2 aria-hidden="true" className="h-5 w-5" />
+                Invitar al equipo con un enlace
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </section>
@@ -154,6 +169,7 @@ export default function RosterPage({ user, onAccessLost }) {
   // `editing`: el formulario de añadir ({ player: null }) o editar ({ player }); `viewing`: la ficha abierta.
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [inviting, setInviting] = useState(false);
   const [view, setView] = useState("pista");
   // Móvil: la lista de jugadores se abre en una hoja desde abajo (la pantalla es para la cancha y el banquillo).
   const [listOpen, setListOpen] = useState(false);
@@ -293,7 +309,7 @@ export default function RosterPage({ user, onAccessLost }) {
       )}
     />
   );
-  const list = players && <PlayerList players={players} teamId={teamId} canEdit={canEdit} onOpen={setViewing} onAdd={openAdd} />;
+  const list = players && <PlayerList players={players} teamId={teamId} canEdit={canEdit} onOpen={setViewing} onAdd={openAdd} onInvite={() => setInviting(true)} />;
 
   // Pantalla fija en el móvil (Premium deportivo): arriba la cabecera, Plantilla o Pizarra, el equipo y Pista o
   // Jugadores; debajo, la cancha entera ajustada al alto que queda (con el banquillo debajo) o la lista, que se
@@ -352,9 +368,15 @@ export default function RosterPage({ user, onAccessLost }) {
               setListOpen(false);
               openAdd();
             }}
+            onInvite={() => {
+              setListOpen(false);
+              setInviting(true);
+            }}
           />
         </Dialog>
       )}
+
+      {inviting && team && <InviteDialog team={team} onClose={() => setInviting(false)} />}
 
       {players && !wide && !phone && (
         <div className="space-y-4">

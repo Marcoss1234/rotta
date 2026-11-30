@@ -4,6 +4,7 @@ Se lee también desde la pantalla de entrada, antes de iniciar sesión, y solo l
 Cada persona elige además claro u oscuro en su móvil; eso no se guarda aquí.
 Todo va en `club_settings`, documento `{"id": "club"}`; el escudo, en `club_files` (`{"id": "crest"}`).
 """
+import json
 from datetime import datetime, timezone
 from typing import Annotated, Literal, Optional, get_args
 from uuid import uuid4
@@ -125,6 +126,42 @@ async def delete_club_crest(_user=Depends(require_admin), db=Depends(get_db)):
     await db.club_files.delete_one({"id": "crest"})
     await db.club_settings.update_one({"id": "club"}, {"$unset": {"identity.crest_version": ""}})
     return await club_identity(db)
+
+
+def _short_name(name, limit=12):
+    if len(name) <= limit:
+        return name
+    cut = name[: limit + 1].rsplit(" ", 1)[0].strip()
+    return cut if cut else name[:limit]
+
+
+@router.get("/club/manifest.webmanifest")
+async def get_club_manifest(db=Depends(get_db)):
+    """La app instalada en el móvil con el nombre y el escudo del club (A3). Sin ellos, los de Rotta.
+    El navegador la pide sin cabeceras: el club va en el enlace (?club=) o en el subdominio."""
+    identity = await club_identity(db)
+    name = identity["name"] or "Rotta"
+    icons = [{"src": "/rotta-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+    if identity["crest"]:
+        crest = await db.club_files.find_one({"id": "crest"}, {"_id": 0, "content_type": 1})
+        icons.insert(0, {"src": identity["crest"], "sizes": "256x256", "type": crest["content_type"], "purpose": "any"})
+    start = with_club("/app")
+    manifest = {
+        "id": start,
+        "name": name if name == "Rotta" else f"{name} · con Rotta",
+        # Bajo el icono caben unas 12 letras: se corta por palabras, no a mitad de una.
+        "short_name": _short_name(name),
+        "description": "Plantillas, entrenamientos, partidos y chat de tu club.",
+        "lang": "es",
+        "start_url": start,
+        "scope": "/app",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": "#0A0A0C",
+        "theme_color": "#0A0A0C",
+        "icons": icons,
+    }
+    return Response(content=json.dumps(manifest, ensure_ascii=False), media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/club/crest")

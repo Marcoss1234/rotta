@@ -42,10 +42,19 @@ const subscribe = (listener) => {
 /** { name, crest, custom }: lo que se enseña y, en `custom`, lo que ha puesto el club (sin los de Rotta). */
 export const useClubIdentity = () => useSyncExternalStore(subscribe, () => current);
 
+// La app instalada en el móvil con el nombre y el escudo del club (A3): el manifest lo da el servidor de cada club.
+function applyClubManifest() {
+  const link = document.querySelector('link[rel="manifest"]');
+  if (link) link.href = `/api/club/manifest.webmanifest${clubSlug ? `?club=${clubSlug}` : ""}`;
+}
+
 export async function loadClubIdentity() {
   try {
     const response = await fetch("/api/club/identity", { credentials: "include", headers: clubHeaders() });
-    if (response.ok) publish(await response.json());
+    if (response.ok) {
+      publish(await response.json());
+      applyClubManifest();
+    }
   } catch {
     // Sin conexión: se queda con lo que había en el móvil.
   }

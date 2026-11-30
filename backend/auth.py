@@ -126,6 +126,8 @@ def _public_user(user):
         "status": user["status"],
         "role": user.get("role"),
         "team_id": user.get("team_id"),
+        # El equipo del enlace de invitación con el que pidió entrar (A4): quien revisa la solicitud lo ve ya puesto.
+        "requested_team_id": user.get("requested_team_id") if user.get("status") == "pending" else None,
         "also_plays": bool(user.get("also_plays")),
         "coached_team_ids": user.get("coached_team_ids", []),
         "match_editor": bool(user.get("match_editor")),
@@ -283,6 +285,21 @@ async def logout(request: Request, response: Response, db=Depends(get_db)):
 async def list_users(_admin=Depends(require_admin), db=Depends(get_db)):
     users = await db.users.find({}).sort("created_at", ASCENDING).to_list(1000)
     return [_public_user(user) for user in users]
+
+
+class RequestedTeam(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    team_id: TeamId
+
+
+@router.put("/auth/requested-team", status_code=204)
+async def set_requested_team(body: RequestedTeam, user=Depends(current_user), db=Depends(get_db)):
+    """Quien entra por el enlace de invitación de un equipo (A4) lo apunta en su solicitud. Solo mientras espera:
+    no da acceso ni cambia el equipo; lo decide quien revisa la solicitud."""
+    if user["status"] != "pending":
+        raise HTTPException(status_code=409, detail="Tu solicitud ya está revisada")
+    await db.users.update_one({"id": user["id"], "status": "pending"}, {"$set": {"requested_team_id": body.team_id}})
 
 
 @router.get("/users/pending")

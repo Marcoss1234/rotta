@@ -12,6 +12,7 @@ import ChatPage from "@/app/pages/ChatPage.jsx";
 import ConsentPage from "@/app/pages/ConsentPage.jsx";
 import { consentIsCurrent } from "@/app/privacy.js";
 import { loadClubStructure } from "@/app/teams.js";
+import { rememberInvitedTeam } from "@/app/invite.js";
 import { loadClubIdentity, useClubIdentity } from "@/app/clubIdentity.js";
 import EventsPage from "@/app/pages/EventsPage.jsx";
 import HomePage from "@/app/pages/HomePage.jsx";
@@ -41,6 +42,7 @@ export default function PrivateApp() {
     try {
       // Los equipos del club, a la vez que la sesión: así ninguna pantalla se pinta con los de serie.
       const [user] = await Promise.all([getMe(), loadClubStructure(), loadClubIdentity()]);
+      rememberInvitedTeam(user);
       setSession({ state: "ready", user });
     } catch (error) {
       setSession({ state: error.status === 401 ? "anonymous" : "error", user: null });
@@ -62,7 +64,11 @@ export default function PrivateApp() {
   }, [userId]);
 
   const signedOut = useCallback(() => setSession({ state: "anonymous", user: null }), []);
-  const signedIn = useCallback((user) => setSession({ state: "ready", user }), []);
+  const signedIn = useCallback((user) => {
+    // Recién creada la cuenta: si vino por el enlace de un equipo, se apunta en su solicitud.
+    rememberInvitedTeam(user);
+    setSession({ state: "ready", user });
+  }, []);
 
   if (session.state === "loading") return <AuthLoading />;
   if (session.state === "error") return <AuthError onRetry={refresh} />;

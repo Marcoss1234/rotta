@@ -32,6 +32,7 @@ async function request(path, { method = "GET", body } = {}) {
 
 export const getAuthConfig = () => request("/auth/config");
 export const getClubStructure = () => request("/club/structure");
+export const sendRequestedTeam = (teamId) => request("/auth/requested-team", { method: "PUT", body: { team_id: teamId } });
 export const saveClubStructure = (structure) => request("/club/structure", { method: "PUT", body: structure });
 export const getMe = () => request("/auth/me");
 export const loginWithGoogle = (credential) =>

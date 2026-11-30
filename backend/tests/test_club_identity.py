@@ -81,3 +81,14 @@ def test_el_contacto_de_privacidad_se_guarda_aparte_del_nombre(db):  # noqa: F81
     assert admin.put("/api/club/identity", json={"privacy_contact": "no es un correo"}).status_code == 422
     assert admin.put("/api/club/identity", json={"privacy_contact": ""}).status_code == 200
     assert client_for().get("/api/club/identity").json()["privacy_contact"] is None
+
+
+def test_la_app_instalada_lleva_el_nombre_del_club(db):  # noqa: F811
+    manifest = client_for().get("/api/club/manifest.webmanifest")
+    assert manifest.status_code == 200 and manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.json()["short_name"] == "Rotta"
+    admin = client_for("token-admin")
+    assert admin.put("/api/club/identity", json={"name": "C.V. Los Pinos"}).status_code == 200
+    data = client_for().get("/api/club/manifest.webmanifest").json()
+    assert data["name"] == "C.V. Los Pinos · con Rotta" and data["short_name"] == "C.V. Los"
+    assert data["icons"][-1]["src"] == "/rotta-logo.svg"

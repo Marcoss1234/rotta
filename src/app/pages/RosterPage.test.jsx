@@ -48,7 +48,9 @@ describe("Plantilla", () => {
     expect(screen.queryByTestId("roster-list")).toBeNull();
     showList();
     expect(screen.queryByTestId("court")).toBeNull();
-    expect(within(screen.getByTestId("roster-list")).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByTestId("roster-list")).getAllByRole("button", { name: /Ver la ficha/ })).toHaveLength(2);
+    // Quien puede editar tiene al final el enlace para invitar al equipo (A4).
+    expect(within(screen.getByTestId("roster-list")).getByRole("button", { name: /Invitar al equipo/ })).toBeTruthy();
   });
 
   it("en el ordenador: pista y jugadores a la vez, en dos columnas y sin pestañas", async () => {

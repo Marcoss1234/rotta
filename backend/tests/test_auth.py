@@ -293,3 +293,15 @@ def test_config_devuelve_solo_el_cliente_publico(db):
     assert data == {"google_client_id": "cliente-de-prueba"}
     assert "ADMIN" not in str(data)
     assert os.environ["GOOGLE_CLIENT_ID"] == "cliente-de-prueba"
+
+
+def test_el_enlace_de_invitacion_deja_el_equipo_en_la_solicitud(db):
+    """A4: quien entra por el enlace de un equipo lo apunta mientras espera; no le da acceso."""
+    admin = client_for("token-admin")
+    nuevo = client_for("token-ana")
+    assert nuevo.put("/api/auth/requested-team", json={"team_id": "femenino"}).status_code == 204
+    assert nuevo.get("/api/auth/me").json()["status"] == "pending"
+    [pending] = [user for user in admin.get("/api/users/pending").json() if user["name"].startswith("Ana")]
+    assert pending["requested_team_id"] == "femenino" and pending["team_id"] is None
+    assert nuevo.put("/api/auth/requested-team", json={"team_id": "no-existe"}).status_code == 422
+    assert admin.put("/api/auth/requested-team", json={"team_id": "femenino"}).status_code == 409

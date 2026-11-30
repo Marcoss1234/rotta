@@ -11,7 +11,8 @@ const UNVERIFIED = "Sin correo verificado";
 function RequestCard({ person, teams, onDone, onAccessLost }) {
   const ids = useId();
   const [role, setRole] = useState("jugador");
-  const [teamId, setTeamId] = useState("");
+  // Si llegó por el enlace de invitación de un equipo (A4), ese equipo sale ya puesto.
+  const [teamId, setTeamId] = useState(person.requested_team_id ?? "");
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
 

@@ -40,11 +40,13 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 
 - Equipos a medida (30-11-2026, D25/D26, fases 1 y 2): cada equipo con `category`, `gender` y `letter` opcionales (`backend/teams.py`, `suggested_name`). La estructura del TNT es ahora `EXAMPLE_STRUCTURE` (pruebas, por `backend/tests/conftest.py`, y demo); `DEFAULT_STRUCTURE` es un equipo neutro («Primer equipo»). `PUT /api/club/structure` (responsable = rol `admin`; 409 si se quita un equipo con gente). Pantalla `/app/equipos` (`pages/ClubTeamsPage.jsx`, menú «Equipos del club»): modelos (cantera, solo sénior, playa), equipos y rankings con su visibilidad. Fase 3 (hecha): en la web el de serie es neutro y el club de ejemplo solo está en las pruebas (`src/test/exampleStructure.js`); el muñeco de chica sale por `gender` (`isFemaleTeam`), no por el nombre; la demo usa nombres por categorías (`demo_structure()`); la pantalla también edita el premio del mes y los partidos compartidos.
 
+- Antes de un club externo (30-11-2026): A6 aislamiento entre clubs probado en todas las lecturas (`backend/tests/test_clubs.py`); A1 la política enseña el nombre del club y su correo de privacidad (`identity.privacy_contact`, Perfil > Apariencia); A3 manifest por club (`GET /api/club/manifest.webmanifest`, `applyClubManifest` en `clubIdentity.js`); A4 enlace de invitación por equipo (`/app?equipo=...`, `src/app/invite.js`, `PUT /api/auth/requested-team`, `components/InviteDialog.jsx`): la solicitud llega con el equipo puesto y se acepta a mano. Falta el QR (librería `qrcode` sin autorizar).
+
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
 El plan de trabajo está en `docs/roadmap.md` (referencia principal, aprobado el 30-11-2026). Alta de clubs: por ahora con `tools/crear-club.py` y `tools/estructura-club.py`; la pantalla queda en el roadmap.
 
 ## Probar
-- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (651 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
+- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (655 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
 - Coste: MongoDB Atlas gratis aguanta unos 15-18 clubs (límite de colecciones) y 512 MB; las fotos del chat son lo que más ocupa.
