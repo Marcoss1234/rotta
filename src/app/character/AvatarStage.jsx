@@ -55,6 +55,11 @@ function floorTexture() {
 // Los de la cabeza se calculan sobre dónde está su cabeza (cambia con la altura y el peinado).
 const DEFAULT_VIEW = { target: new THREE.Vector3(0, 1.05, 0), camera: new THREE.Vector3(0, 1.45, 5.1) };
 const FULL_VIEW = { target: new THREE.Vector3(0, 0.98, 0), camera: new THREE.Vector3(0, 1.2, 4.7) };
+// Encuadres del cuerpo (se alejan solo con alguien más alto): la equipación y los pies.
+const BODY_VIEWS = {
+  equipo: { target: new THREE.Vector3(0, 0.82, 0), camera: new THREE.Vector3(0, 1.05, 3.1) },
+  pies: { target: new THREE.Vector3(0, 0.3, 0), camera: new THREE.Vector3(0.35, 0.55, 2.0) },
+};
 const HEAD_OFFSETS = {
   cara: new THREE.Vector3(0, 0.03, 1.15),
   pelo: new THREE.Vector3(0.6, 0.22, 1.0),
@@ -185,13 +190,17 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       let view = null;
       if (state.focus) {
         const offset = HEAD_OFFSETS[state.focus];
-        if (state.focus === "pecho" && state.rig?.head) {
+        const rig = state.rig;
+        const headAt = (target) => (rig.headCenter ? rig.headCenter(target) : rig.head.getWorldPosition(target));
+        if (state.focus === "pecho" && rig?.head) {
           // El pecho, para ver bien el dibujo de la camiseta.
-          const chest = state.rig.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.42, 0));
-          view = { target: chest, camera: chest.clone().add(new THREE.Vector3(0, 0.08, 1.75)) };
-        } else if (offset && state.rig?.head) {
-          const head = state.rig.head.getWorldPosition(new THREE.Vector3());
-          view = { target: head, camera: head.clone().add(offset) };
+          const chest = headAt(new THREE.Vector3()).add(new THREE.Vector3(0, -0.42, 0));
+          view = { target: chest, camera: chest.clone().add(new THREE.Vector3(0, 0.08, 1.75 * (rig.headZoom ?? 1) ** 0.5)) };
+        } else if (offset && rig?.head) {
+          const head = headAt(new THREE.Vector3());
+          view = { target: head, camera: head.clone().add(offset.clone().multiplyScalar(rig.headZoom ?? 1)) };
+        } else if (BODY_VIEWS[state.focus]) {
+          view = scaled(BODY_VIEWS[state.focus], fitOf(state.rig));
         } else {
           view = scaled(FULL_VIEW, fitOf(state.rig));
         }

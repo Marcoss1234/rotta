@@ -17,8 +17,8 @@ const CATEGORIES = [
   { id: "camisetas", label: "Camisetas", focus: "pecho" },
   { id: "efectos", label: "Efectos en pista", focus: null },
   { id: "pelo", label: "Pelo", focus: "pelo" },
-  { id: "equipacion", label: "Cinta y muñequeras", focus: "equipo" },
-  { id: "zapatillas", label: "Zapatillas", focus: "equipo" },
+  { id: "equipacion", label: "Cinta y muñequeras", focus: "pelo" },
+  { id: "zapatillas", label: "Zapatillas", focus: "pies" },
   { id: "gafas", label: "Gafas", focus: "cara" },
 ];
 

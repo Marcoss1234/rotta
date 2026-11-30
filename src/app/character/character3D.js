@@ -1524,7 +1524,12 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   paint("M_Hair", hairColor);
   paint("M_Hair2", hairHex2(look.hair_color2) ?? hairColor);
   paint("M_Shirt", special ? "#ffffff" : jersey.shirt);
-  if (special && own.get("M_Shirt")) own.get("M_Shirt").map = shirtPatternTexture(special);
+  if (special && own.get("M_Shirt")) {
+    // El modelo cuenta la altura de la UV desde arriba (como todo .glb); la textura del muñeco, desde abajo.
+    const pattern = shirtPatternTexture(special);
+    pattern.flipY = false;
+    own.get("M_Shirt").map = pattern;
+  }
   paint("M_Trim", jersey.trim);
   paint("M_Shorts", "#27272a");
   paint("M_Socks", "#f4f4f5");
@@ -1679,6 +1684,9 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
 
   const rig = {
     model: true, real: true, group, body, head: poser.bones.Head, name, ring, rival, look, build: { height: 1 },
+    // Centro de la cabeza (el hueso está en la barbilla) y cuánto más grande es que la del muñeco: para los encuadres.
+    headCenter: (target) => poser.bones.Head.localToWorld(target.set(0, 0.235, 0)),
+    headZoom: 1.8,
     scale: figureScale(player?.height_cm, isFemale) * (FIGURE_HEIGHT_M / MODEL_HEIGHT_M),
     joints: { hands: [0, 1].map((index) => ({ getWorldPosition: (target) => target.copy(poser.handPoint(index)) })) },
     handPoint: poser.handPoint, platformPoint: poser.platformPoint,
