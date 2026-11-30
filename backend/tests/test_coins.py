@@ -220,11 +220,13 @@ def test_ficha_del_jugador_con_titulos_y_ranking(admin, db):  # noqa: F811
     rate_ok(admin, player_of(db, ana), scores(9))
     rate_ok(admin, player_of(db, luis), scores(6))
     publish_ok(admin)
-    # La ve cualquiera del club, no solo los entrenadores.
+    # La ficha la ve cualquiera del club; su puesto y su nota, solo ella y sus entrenadores (de serie).
     profile = luis.get(f"/api/players/{player_of(db, ana)}/profile")
     assert profile.status_code == 200, profile.text
     data = profile.json()
     assert data["player"]["name"] == "Ana" and data["counts"]["week_wins"] == 1
     assert data["titles"][0]["title"] == "Jugador de la semana" or data["titles"][0]["place"] == 1
-    assert data["ranking"]["rank"] == 1 and data["ranking"]["of"] == 2
+    assert data["ranking"] is None
+    own = ana.get(f"/api/players/{player_of(db, ana)}/profile").json()
+    assert own["ranking"]["rank"] == 1 and own["ranking"]["overall"] == 90
     assert luis.get("/api/players/nadie/profile").status_code == 404

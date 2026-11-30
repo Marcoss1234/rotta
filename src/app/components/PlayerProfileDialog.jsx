@@ -162,10 +162,12 @@ export default function PlayerProfileDialog({ player, onClose, onEdit = null, on
                   <span className="font-display text-4xl font-extrabold leading-none">
                     {ranking.rank}º<span className="ml-1 text-base font-bold text-ink-muted">de {ranking.of}</span>
                   </span>
-                  <span className="ml-auto text-right">
-                    <OverallNumber overall={ranking.overall} className="text-3xl" />
-                    <span className="block text-xs text-ink-muted">nota de la semana</span>
-                  </span>
+                  {ranking.overall !== null && (
+                    <span className="ml-auto text-right">
+                      <OverallNumber overall={ranking.overall} className="text-3xl" />
+                      <span className="block text-xs text-ink-muted">nota de la semana</span>
+                    </span>
+                  )}
                 </div>
                 <div className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs text-ink-muted">
                   <MovementPill value={ranking.movement} hasPrevious />

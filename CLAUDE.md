@@ -33,11 +33,13 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 
 - Rediseño Premium deportivo (26-11-2026, rama `claude/amazing-euler-emy9p1`, publicado en `main`): plan y estado en `docs/rediseno-premium.md`. Tres identidades (Lima, Naranja, Tinta) con piezas comunes en `src/app/ui` (`PageHeader`, `Dialog` con `placement="auto"`, `Tabs`, `ChipGroup`, `Stage`...). Normas: pantalla fija en el móvil (la página no se desplaza; lo largo, por dentro), móvil compacto (raíz de 15 px, letra mínima 12 px), sin degradados de marca, no estirar pistas ni dibujos, no gastar franjas en cosas pequeñas (saludo, coins y título de la pantalla van en la barra de arriba; `src/app/coins.js`). Cada bloque se publica también en `main`.
 
+- Permisos de las notas (30-11-2026, rama `claude/zealous-cerf-yddmcf`, sin publicar en `main`): el detalle, la evolución y los comentarios solo los ven el jugador y los entrenadores de su equipo (`_sees_detail` y `_rated_teams` en `backend/ranking.py`); ser admin no da permisos de notas. Lo que ven los compañeros del ranking va por grupo en la estructura del club: `ranking_visibility` = `nada` (de serie) / `podio` / `puesto` / `nota` (`backend/teams.py`; se cambia con `tools/estructura-club.py`). Sin pantalla aún; los premios del ranking (Q3) y la escala 0–100 (Q4) siguen pendientes.
+
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
 El plan de trabajo está en `docs/roadmap.md` (referencia principal, aprobado el 30-11-2026). Alta de clubs: por ahora con `tools/crear-club.py` y `tools/estructura-club.py`; la pantalla queda en el roadmap.
 
 ## Probar
-- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (643 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
+- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (645 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
 - Coste: MongoDB Atlas gratis aguanta unos 15-18 clubs (límite de colecciones) y 512 MB; las fotos del chat son lo que más ocupa.

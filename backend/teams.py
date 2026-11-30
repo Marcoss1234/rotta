@@ -84,6 +84,10 @@ class GroupConfig(BaseModel):
     teams: Annotated[list[str], Field(min_length=1)]
     # El premio al primero del mes: «Jugadora del mes», «Estrella del mes»...
     month_title: str = Field(default="Mejor del mes", min_length=1, max_length=40)
+    # Qué ven los compañeros del ranking (el propio jugador y sus entrenadores lo ven siempre todo):
+    # «nada» (cada uno solo lo suyo), «podio» (los tres primeros, sin nota), «puesto» (la lista, sin nota)
+    # o «nota» (la lista con la nota global). Nunca el detalle por habilidad ni los comentarios.
+    ranking_visibility: Literal["nada", "podio", "puesto", "nota"] = "nada"
 
 
 class ClubStructure(BaseModel):
@@ -225,9 +229,14 @@ def match_teams(team_id):
 
 
 def groups():
-    """Los grupos del ranking: {id: {"name", "teams"}}, en orden."""
+    """Los grupos del ranking: {id: {"name", "teams", "month_title", "ranking_visibility"}}, en orden."""
     return {
-        group.id: {"name": group.name, "teams": tuple(group.teams), "month_title": group.month_title}
+        group.id: {
+            "name": group.name,
+            "teams": tuple(group.teams),
+            "month_title": group.month_title,
+            "ranking_visibility": group.ranking_visibility,
+        }
         for group in structure().groups
     }
 

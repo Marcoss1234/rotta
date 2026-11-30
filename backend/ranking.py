@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from pymongo import ASCENDING
 from pymongo.errors import DuplicateKeyError
 
-from auth import _admin_emails, characters_by_user, heights_by_user, pictures_by_user
+from auth import characters_by_user, heights_by_user, pictures_by_user
 from database import get_db
 from honors import crowns_by_user, give_honor
 from notifications import send_notifications, team_member_ids
@@ -103,23 +103,27 @@ def _check_week(week):
 
 
 def _rated_teams(user):
-    """El administrador principal puede puntuar todos los equipos; los demás, los que entrenan.
-    Quien entra con usuario y contraseña no tiene correo (email None): no es el principal."""
+    """Los equipos cuyas notas ve y pone esta persona: los que entrena. Ser administrador no da permisos sobre las
+    notas (decisión de Marcos, 30-11-2026): un administrador que entrena un equipo lo puntúa como su entrenador."""
     coached = set(user.get("coached_team_ids", []))
-    if user.get("role") == "admin" and (user.get("email") or "").casefold() in _admin_emails():
-        return {team for group in groups().values() for team in group["teams"]}
-    if user.get("role") == "entrenador":
-        return coached | {user.get("team_id")}
-    return coached if user.get("role") == "admin" else set()
+    if user.get("role") == "entrenador" and user.get("team_id"):
+        coached.add(user["team_id"])
+    return coached
 
 
 def _can_view(user, group_id):
-    # Todo el club ve el ranking de todos los equipos, menos las familias.
+    # Las familias no ven nada del ranking. Lo que ve cada uno dentro lo decide _sees_detail y la visibilidad del grupo.
     return user.get("role") != "familia"
 
 
 def _can_rate(user, group_id):
     return bool(_rated_teams(user) & set(groups()[group_id]["teams"]))
+
+
+def _sees_detail(user, player):
+    """Las notas completas de un jugador (detalle, comentario, evolución) solo las ven él y sus entrenadores."""
+    own = bool(player.get("user_id")) and player.get("user_id") == user["id"]
+    return own or player.get("team_id") in _rated_teams(user)
 
 
 def _require_view(user, group_id):
@@ -129,7 +133,7 @@ def _require_view(user, group_id):
 
 def _require_rate(user, group_id):
     if not _can_rate(user, group_id):
-        raise HTTPException(status_code=403, detail="Solo el entrenador de este equipo o el administrador principal pone notas")
+        raise HTTPException(status_code=403, detail="Solo el entrenador de este equipo pone notas")
 
 
 async def _ensure_indexes(db):
@@ -304,7 +308,7 @@ def _standings(ratings, window, roster_ids):
 @router.get("/ranking/groups")
 async def list_groups(user=Depends(require_approved)):
     return [
-        {"id": group_id, "name": group["name"], "can_rate": _can_rate(user, group_id)}
+        {"id": group_id, "name": group["name"], "can_rate": _can_rate(user, group_id), "visibility": group["ranking_visibility"]}
         for group_id, group in groups().items()
         if _can_view(user, group_id)
     ]
@@ -380,7 +384,12 @@ async def get_ranking(
             }
         )
     entries.sort(key=lambda entry: (entry["rank"], entry["name"].casefold()))
-    waiting = sorted((person(player_id) for player_id in pending), key=lambda entry: entry["name"].casefold())
+    entries = _visible_entries(user, entries, by_id, groups()[group_id]["ranking_visibility"])
+    # Quién está aún sin puesto: solo para sus entrenadores (y cada uno, él mismo).
+    waiting = sorted(
+        (person(player_id) for player_id in pending if _sees_detail(user, by_id[player_id])),
+        key=lambda entry: entry["name"].casefold(),
+    )
     return {
         "group_id": group_id,
         "period": period,
@@ -392,7 +401,23 @@ async def get_ranking(
         "entries": entries,
         "pending": waiting,
         "my_player_id": mine,
+        "visibility": groups()[group_id]["ranking_visibility"],
+        # Cuántos tienen puesto (para «5º de 12»), aunque esta persona no vea a todos.
+        "ranked": len(places),
     }
+
+
+def _visible_entries(user, entries, by_id, visibility):
+    """Lo que esta persona ve de la clasificación. Sus filas y las de los jugadores que entrena, enteras;
+    las de los demás, según la visibilidad del grupo y siempre sin nota salvo con «nota»."""
+    result = []
+    for entry in entries:
+        if _sees_detail(user, by_id[entry["player_id"]]):
+            result.append({**entry, "detail": True})
+        elif visibility == "nota" or visibility == "puesto" or (visibility == "podio" and entry["rank"] <= 3):
+            hidden = {} if visibility == "nota" else {"overall": None, "week_overall": None, "provisional": False}
+            result.append({**entry, **hidden, "detail": False})
+    return result
 
 
 @router.get("/ranking/honors")
@@ -438,12 +463,14 @@ async def get_player_history(
     user=Depends(require_approved),
     db=Depends(get_db),
 ):
-    """Las notas publicadas las ve todo el que ve el ranking; el comentario, solo el propio jugador y sus entrenadores."""
+    """Las notas de un jugador (detalle, comentario, evolución): solo él y sus entrenadores."""
     _require_view(user, group_id)
     player = await db.players.find_one({"id": player_id, "team_id": {"$in": list(groups()[group_id]["teams"])}})
     if not player:
         raise HTTPException(status_code=404, detail="Jugador no encontrado")
-    with_comment = player.get("user_id") == user["id"] or user.get("role") == "admin" or _can_rate(user, group_id)
+    if not _sees_detail(user, player):
+        raise HTTPException(status_code=403, detail="Las notas de cada jugador solo las ven él y sus entrenadores")
+    with_comment = True
     published = (await _published_weeks(db, group_id))[:HISTORY_WEEKS]
     ratings = await db.ratings.find({"group_id": group_id, "player_id": player_id, "week": {"$in": published}}).to_list(100)
     ratings.sort(key=lambda rating: rating["week"], reverse=True)
@@ -461,6 +488,8 @@ async def get_sheet(
     _require_rate(user, group_id)
     week_key = _check_week(week)
     players, pictures = await _roster(db, group_id)
+    # Un grupo puede juntar varios equipos: cada entrenador ve y puntúa solo a los suyos.
+    players = [player for player in players if player["team_id"] in _rated_teams(user)]
     ratings = await db.ratings.find({"group_id": group_id, "week": week_key}).to_list(500)
     by_player = {rating["player_id"]: rating for rating in ratings}
     published = await db.rating_weeks.find_one({"group_id": group_id, "week": week_key})
@@ -488,7 +517,8 @@ async def save_rating(body: RatingSave, user=Depends(require_approved), db=Depen
     """Guarda las notas de un jugador. Sin ninguna nota, queda sin puntuar esa semana."""
     _require_rate(user, body.group_id)
     week_key = _check_week(body.week)
-    if not await db.players.find_one({"id": body.player_id, "team_id": {"$in": list(groups()[body.group_id]["teams"])}}):
+    teams = set(groups()[body.group_id]["teams"]) & _rated_teams(user)
+    if not await db.players.find_one({"id": body.player_id, "team_id": {"$in": list(teams)}}):
         raise HTTPException(status_code=404, detail="Ese jugador no está en este equipo")
     key = {"group_id": body.group_id, "week": week_key, "player_id": body.player_id}
     if not body.scores:
@@ -541,10 +571,9 @@ async def publish_week(body: WeekPublish, user=Depends(require_approved), db=Dep
 
 @router.post("/ranking/award")
 async def award_published_week(body: WeekPublish, user=Depends(require_approved), db=Depends(get_db)):
-    """Solo administradores: dar los premios de una semana ya publicada que se quedó sin ellos
+    """Los entrenadores del grupo: dar los premios de una semana ya publicada que se quedó sin ellos
     (por ejemplo, porque se publicó antes de que existieran). Si ya estaban dados, no se dan otra vez."""
-    if user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Solo los administradores dan premios de semanas pasadas")
+    _require_rate(user, body.group_id)
     week_key = _check_week(body.week)
     if not await db.rating_weeks.find_one({"group_id": body.group_id, "week": week_key}):
         raise HTTPException(status_code=422, detail="Esa semana no está publicada")
@@ -585,12 +614,13 @@ async def get_player_profile(player_id: str, user=Depends(require_approved), db=
     if group_id and _can_view(user, group_id):
         board = await get_ranking(group_id=group_id, period="week", user=user, db=db)
         entry = next((item for item in board["entries"] if item["player_id"] == player_id), None)
-        if entry:
+        # Con «podio» no se dice de cuántos es el ranking a quien no lo ve entero.
+        if entry and (entry["detail"] or board["visibility"] in ("puesto", "nota")):
             ranking = {
                 "group_id": group_id,
                 "group_name": groups()[group_id]["name"],
                 "rank": entry["rank"],
-                "of": len(board["entries"]),
+                "of": board["ranked"],
                 "overall": entry["overall"],
                 "week_overall": entry["week_overall"],
                 "movement": entry["movement"],

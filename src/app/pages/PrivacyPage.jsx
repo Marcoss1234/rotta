@@ -95,8 +95,8 @@ export default function PrivacyPage() {
 
         <Section title="Quién los ve">
           <ul className="list-disc space-y-1 pl-5">
-            <li>Tus compañeros ven tu nombre, foto, posición, si vas a entrenar y tu nota media del ranking.</li>
-            <li>Los comentarios de las notas solo los ves tú, tus entrenadores y los administradores del club.</li>
+            <li>Tus compañeros ven tu nombre, foto, posición y si vas a entrenar.</li>
+            <li>Tus notas (cada habilidad, la nota global, su evolución y los comentarios) solo las ves tú y los entrenadores de tu equipo. Si el club lo activa para tu grupo, tus compañeros pueden ver tu puesto en el ranking y, como mucho, tu nota global.</li>
             <li>Las familias solo ven los horarios, partidos y el chat de familias.</li>
           </ul>
         </Section>

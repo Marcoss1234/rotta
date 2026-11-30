@@ -44,6 +44,9 @@ Rotta, abramos los chats que abramos. Reglas:
 | D21 | **Las evaluaciones son de 0 a 100 y no tienen frecuencia semanal obligatoria** | «ayer» | dada en chat (**ver Q4**) |
 | D22 | **Se conserva el histórico de evaluaciones** | «ayer» | dada en chat (**ver Q5**) |
 
+| D23 | **Rotta no copia la estructura del TNT.** Qué ven los compañeros del ranking lo decide cada club, por grupo: «nada» (de serie), «podio», «puesto» o «nota» (como mucho la nota global). El detalle, la evolución y los comentarios solo los ven el propio jugador y los entrenadores de su equipo | 30-11 | dada en chat (resuelve Q1, Q2 y Q7 en el servidor) |
+| D24 | **Ser administrador no da permisos sobre las notas**: las ven y las ponen solo los entrenadores de cada equipo (un admin que entrena lo hace como entrenador). Marcos propone además **que no exista el administrador** y sus tareas pasen a los entrenadores: pendiente de estudiar (Q14) | 30-11 | dada en chat (resuelve Q8) |
+
 ### Dudas por recuperar (no se han resuelto ni inventado; hay que preguntarlas)
 
 | Id | Duda |
@@ -60,6 +63,7 @@ Rotta, abramos los chats que abramos. Reglas:
 | Q10 | **Playa** no está en ningún grupo (no tiene ranking). ¿Se evalúa o no? ¿Y los equipos nuevos de otros clubs: cuál es la regla por defecto (¿privado, como Masculino/Femenino, y el club activa el ranking público?) |
 | Q11 | **Resto de la ficha del jugador** (estatura, foto, personaje, títulos): hoy la ve cualquier persona aprobada de cualquier equipo, incluidas familias. Mi propuesta anterior de limitar la estatura **no fue una decisión de Marcos**. ¿Qué se enseña de otros jugadores? |
 | Q12 | **El README tiene un «Plan» antiguo** (marca como pendiente lo que ya está hecho). Para que haya una sola fuente de verdad, ¿lo sustituimos por un enlace a este archivo? |
+| Q14 | **¿Quitar el papel de administrador?** Hoy el administrador aprueba solicitudes, cambia roles, colores, nombre y escudo, descarga copias y gestiona la tienda. ¿Todo eso pasa a los entrenadores (¿a todos o a uno «responsable»?), o se queda un administrador solo para esas tareas? |
 | Q13 | **Decisiones de chats anteriores que no estén aquí** y que Marcos recuerde (por ejemplo sobre precios, marca, módulos o diseño): hay que apuntarlas cuando salgan. |
 
 ---
@@ -133,7 +137,7 @@ escudo y colores) y tiene identidad visual propia.
 | # | Tarea | Por qué | Depende de |
 | --- | --- | --- | --- |
 | A1 | **Política con el nombre y el contacto del club** que la lee (TODO en `PrivacyPage.jsx:9`) y decidir si hacen falta aviso legal y condiciones de uso | El club es el responsable de los datos y Rotta trabaja por encargo suyo: tiene que verse quién es | A2 |
-| A2 | **Limitar lo que el servidor deja ver de las evaluaciones** según la matriz del apartado 3 (D14–D22) y dejar la política diciendo exactamente eso. Incluye cambiar la escala (0 a 100) y la frecuencia (sin semana obligatoria) | Hoy el servidor enseña más de lo que dice la política; lo más delicado son los menores | Aprobar la matriz y resolver Q1–Q6 y Q8; A9; A10 |
+| A2 | **(Permisos hechos el 30-11, rama `claude/zealous-cerf-yddmcf`; falta escala 0–100, frecuencia y pantalla de ajuste)** **Limitar lo que el servidor deja ver de las evaluaciones** según la matriz del apartado 3 (D14–D22) y dejar la política diciendo exactamente eso. Incluye cambiar la escala (0 a 100) y la frecuencia (sin semana obligatoria) | Hoy el servidor enseña más de lo que dice la política; lo más delicado son los menores | Aprobar la matriz y resolver Q1–Q6 y Q8; A9; A10 |
 | A3 | **Instalar la app con la marca del club**: nombre e icono del manifest y moneda («Club Coins») hoy son los de Rotta | Cada club ve su app, no la de otro | Fase 3 (hecha) |
 | A4 | **Unirse con enlace o QR por equipo** | Hoy cada persona entra por solicitud de acceso; con varios clubs es mucho trabajo para el administrador | Nada |
 | A5 | **Revisión legal** de política, reparto de responsabilidades y contrato con el club. **Sin persona confirmada**: requisito pendiente | No lo puede dar por bueno el desarrollo | A1, A2 |

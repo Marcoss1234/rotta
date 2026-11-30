@@ -33,6 +33,16 @@ function FewWeeksTag() {
   );
 }
 
+// Las notas de un jugador solo las abren él y sus entrenadores (entry.detail): para los demás, la fila no es un botón.
+function Opener({ entry, onOpen, className, children }) {
+  if (!entry.detail) return <div className={className}>{children}</div>;
+  return (
+    <button type="button" onClick={onOpen} aria-label={`Ver las notas de ${entry.name}`} className={className}>
+      {children}
+    </button>
+  );
+}
+
 // El podio, compacto: dentro del escenario (oscuro siempre), con los pedestales de oro, plata y bronce.
 function PodiumPlace({ entry, index, place, mine, hasPrevious, showMovement, onOpen }) {
   const medal = MEDALS[index];
@@ -43,7 +53,7 @@ function PodiumPlace({ entry, index, place, mine, hasPrevious, showMovement, onO
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: [0.2, 0.08, 0.32][index], duration: 0.4, ease: "easeOut" }}
     >
-      <button type="button" onClick={onOpen} aria-label={`Ver las notas de ${entry.name}`} className="flex w-full flex-col items-center rounded-t-inner transition-ui hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-on-stage">
+      <Opener entry={entry} onOpen={onOpen} className="flex w-full flex-col items-center rounded-t-inner transition-ui hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-on-stage">
         <span className="relative mb-1.5 block">
           {index === 0 && <Crown aria-hidden="true" className="absolute -top-4 left-1/2 h-5 w-5 -translate-x-1/2 fill-gold text-gold" />}
           <Avatar name={entry.name} picture={entry.picture} className={`${medal.avatar} ring-[3px] ${medal.ring}`} />
@@ -56,14 +66,16 @@ function PodiumPlace({ entry, index, place, mine, hasPrevious, showMovement, onO
           {showMovement && <MovementPill value={entry.movement} hasPrevious={hasPrevious} />}
         </span>
         <span className={`flex w-full flex-col items-center justify-start rounded-t-inner bg-gradient-to-b pt-1.5 text-[#0B0C0F] ${medal.pedestal}`}>
-          <span className="font-score text-3xl leading-none">
-            <span className="sr-only">Nota global </span>{formatOverall(entry.overall)}
-          </span>
-          <span className="mt-0.5 text-xs font-bold">
+          {entry.overall !== null && (
+            <span className="font-score text-3xl leading-none">
+              <span className="sr-only">Nota global </span>{formatOverall(entry.overall)}
+            </span>
+          )}
+          <span className={entry.overall !== null ? "mt-0.5 text-xs font-bold" : "font-score text-2xl leading-none"}>
             <span className="sr-only">Puesto </span>{place}º
           </span>
         </span>
-      </button>
+      </Opener>
     </motion.li>
   );
 }
@@ -72,10 +84,9 @@ function PodiumPlace({ entry, index, place, mine, hasPrevious, showMovement, onO
 function RankRow({ entry, place, mine, hasPrevious, showMovement, showLastWeek, onOpen, delay }) {
   return (
     <motion.li initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay, duration: 0.25 }}>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Ver las notas de ${entry.name}`}
+      <Opener
+        entry={entry}
+        onOpen={onOpen}
         className={`flex min-h-[3.5rem] w-full items-center gap-3 px-3 py-2 text-left transition-ui focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rotta-text ${mine ? "bg-club-soft" : "hover:bg-raised"}`}
       >
         <span className="w-7 shrink-0 text-center font-score text-xl leading-none text-ink-muted">
@@ -91,8 +102,8 @@ function RankRow({ entry, place, mine, hasPrevious, showMovement, showLastWeek, 
           </span>
         </span>
         {showMovement && <MovementPill value={entry.movement} hasPrevious={hasPrevious} />}
-        <OverallNumber overall={entry.overall} className="w-10 shrink-0 text-right text-2xl" />
-      </button>
+        {entry.overall !== null && <OverallNumber overall={entry.overall} className="w-10 shrink-0 text-right text-2xl" />}
+      </Opener>
     </motion.li>
   );
 }
@@ -259,6 +270,8 @@ export default function RankingPage({ user, onAccessLost }) {
   };
   const periodLabel = ranking?.week ? (period === "month" ? `Mes de ${ranking.month_label}` : weekLabel(ranking.week)) : "";
 
+  // Sin ranking a la vista (visibilidad «nada») y sin entrenar el grupo: no hay podio, solo lo tuyo.
+  const onlyMine = Boolean(ranking && ranking.visibility === "nada" && !group?.can_rate);
   const myEntry = ranking?.entries.find((entry) => entry.player_id === ranking.my_player_id) ?? null;
   const hasMyCard = Boolean(myHistory && myHistory.weeks.length > 0);
   const openMine = () => setViewing({ player_id: ranking.my_player_id, name: myEntry?.name ?? "Tu ficha", mine: true });
@@ -293,7 +306,7 @@ export default function RankingPage({ user, onAccessLost }) {
 
       {groups && <GroupPicker groups={groups} groupId={groupId} onChange={(id) => changeParam("grupo", id)} />}
       {groups?.length > 0 && <PeriodPicker value={period} onChange={(id) => changeParam("vista", id === "month" ? "mes" : "")} />}
-      {ranking?.week && <PositionFilter positions={positions} value={position} onChange={setPosition} />}
+      {ranking?.week && !onlyMine && <PositionFilter positions={positions} value={position} onChange={setPosition} />}
 
       {/* Acceso rápido a tu ficha (además de al final): tu puesto y tu nota de un vistazo. Solo en el móvil y tableta. */}
       {ranking?.week && hasMyCard && (
@@ -329,8 +342,14 @@ export default function RankingPage({ user, onAccessLost }) {
           <div className="-mx-gutter min-h-0 space-y-3 overflow-y-auto overscroll-contain px-gutter pb-2 md:mx-0 md:overflow-visible md:px-0" data-testid="ranking-scroll">
             <HonorsBanner honors={honors} />
 
+            {onlyMine && (
+              <p className="ui-card rounded-card bg-card p-card text-sm text-ink-muted">
+                En {group.name} cada uno ve solo su puesto y sus notas.{myEntry ? ` Vas ${myEntry.rank}º de ${ranking.ranked}.` : ""}
+              </p>
+            )}
+
             {/* Con el filtro cambian los puestos: se vuelve a montar para que repita la entrada. */}
-            <div key={`${groupId}-${position}`} className="space-y-3">
+            {!onlyMine && <div key={`${groupId}-${position}`} className="space-y-3">
               {visible.length > 0 && (
                 <Stage decoration={false} className="px-3 pt-7">
                   <ol aria-label="Podio" className="relative grid grid-cols-3 items-end gap-2">
@@ -347,13 +366,13 @@ export default function RankingPage({ user, onAccessLost }) {
                   ))}
                 </ol>
               )}
-            </div>
+            </div>}
 
-            <p className="text-center text-xs text-ink-muted">
+            {!onlyMine && <p className="text-center text-xs text-ink-muted">
               {period === "month"
                 ? `Media de ${ranking.weeks === 1 ? "la semana publicada" : `las ${ranking.weeks} semanas publicadas`} de ${ranking.month_label}`
                 : "Nota de la última semana publicada"}
-            </p>
+            </p>}
 
             {ranking.pending.length > 0 && !position && (
               <section aria-labelledby="pending-title" className="rounded-card border border-dashed border-line p-4">

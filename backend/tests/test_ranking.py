@@ -85,6 +85,16 @@ def table(client, group="masculino"):
     return response.json()
 
 
+def with_visibility(monkeypatch, value):
+    """El club decide qué ven los compañeros del ranking (de serie, «nada»)."""
+    original = ranking.groups
+    monkeypatch.setattr(ranking, "groups", lambda: {key: {**group, "ranking_visibility": value} for key, group in original().items()})
+
+
+def history_status(client, player_id, group="masculino"):
+    return client.get(f"/api/ranking/players/{player_id}?group_id={group}").status_code
+
+
 ALL_EIGHT = {skill["id"]: 8 for skill in ranking.SKILLS}
 
 
@@ -153,26 +163,28 @@ def history(client, player_id, group="masculino"):
     return response.json()["weeks"]
 
 
-def test_el_jugador_ve_las_notas_de_otros_sin_el_comentario(admin):
+def test_el_jugador_no_ve_las_notas_de_otros(admin, monkeypatch):
     other = add_player(admin, "Lola")
     ana = member(admin)
     rate_ok(admin, other, ALL_EIGHT, comment="Privado")
     publish_ok(admin)
+    # De serie no ve ni la fila de otro; con «nota» ve la nota global, pero nunca el detalle ni el comentario.
+    assert table(ana)["entries"] == []
+    with_visibility(monkeypatch, "nota")
     entry = table(ana)["entries"][0]
+    assert entry["overall"] == 80 and entry["detail"] is False
     assert "scores" not in entry and "comment" not in entry
-    [seen] = history(ana, other)
-    assert seen["scores"] == ALL_EIGHT and seen["overall"] == 80
-    assert seen["comment"] == ""
+    assert history_status(ana, other) == 403
 
 
-def test_el_borrador_de_otro_no_se_ve(admin):
-    other = add_player(admin, "Lola")
+def test_el_borrador_no_se_ve(admin, db):  # noqa: F811
     ana = member(admin)
-    rate_ok(admin, other, ALL_EIGHT)
-    assert history(ana, other) == []
+    mine = asyncio.run(db.players.find_one({"user_id": ana.get("/api/auth/me").json()["id"]}))["id"]
+    rate_ok(admin, mine, ALL_EIGHT)
+    assert history(ana, mine) == []
 
 
-def test_el_comentario_solo_lo_ven_sus_entrenadores(admin):
+def test_las_notas_solo_las_ven_sus_entrenadores(admin):
     other = add_player(admin, "Lola")
     rate_ok(admin, other, ALL_EIGHT, comment="Privado")
     publish_ok(admin)
@@ -180,7 +192,8 @@ def test_el_comentario_solo_lo_ven_sus_entrenadores(admin):
     other_coach = member(admin, "token-luis", role="entrenador", team="femenino")
     assert history(admin, other)[0]["comment"] == "Privado"
     assert history(own_coach, other)[0]["comment"] == "Privado"
-    assert history(other_coach, other)[0]["comment"] == ""
+    assert history_status(other_coach, other) == 403
+    assert table(other_coach)["entries"] == []
 
 
 def test_el_jugador_ve_su_ficha_publicada(admin, db):  # noqa: F811
@@ -238,12 +251,13 @@ def test_ser_administrador_no_da_permiso_para_poner_notas(admin, team):
     assert other.get(f"/api/ranking/sheet?group_id=masculino&week={week()}").status_code == 403
 
 
-def test_el_administrador_que_no_entrena_ve_el_comentario(admin):
+def test_el_administrador_que_no_entrena_no_ve_las_notas(admin):
     other = member(admin, role="admin", team="femenino", coached=[])
     player = add_player(admin, "Lola")
     rate_ok(admin, player, ALL_EIGHT, comment="Privado")
     publish_ok(admin)
-    assert history(other, player)[0]["comment"] == "Privado"
+    assert history_status(other, player) == 403
+    assert table(other)["entries"] == []
 
 
 def test_equipos_que_entrena_cuentan(admin):
@@ -262,14 +276,34 @@ def test_el_jugador_no_pone_notas(admin):
     assert ana.get(f"/api/ranking/sheet?group_id=masculino&week={week()}").status_code == 403
 
 
-def test_todos_ven_el_ranking_de_todos_los_equipos(admin):
-    lola = add_player(admin, "Lola")
-    rate_ok(admin, lola, ALL_EIGHT)
+def test_la_visibilidad_del_grupo_decide_que_ven_los_companeros(admin, monkeypatch):
+    names = ["Uno", "Dos", "Tres", "Cuatro"]
+    for index, name in enumerate(names):
+        rate_ok(admin, add_player(admin, name), {"saque": 9 - index})
     publish_ok(admin)
     nino = member(admin, team="escuela-lm")
     assert [group["id"] for group in nino.get("/api/ranking/groups").json()] == ["masculino", "femenino", "escuela"]
-    assert [entry["name"] for entry in table(nino)["entries"]] == ["Lola"]
-    assert history(nino, lola)[0]["overall"] == 80
+    assert table(nino)["entries"] == [] and table(nino)["visibility"] == "nada"
+    with_visibility(monkeypatch, "podio")
+    seen = table(nino)["entries"]
+    assert [entry["name"] for entry in seen] == names[:3]
+    assert all(entry["overall"] is None and entry["week_overall"] is None for entry in seen)
+    with_visibility(monkeypatch, "puesto")
+    seen = table(nino)["entries"]
+    assert [entry["rank"] for entry in seen] == [1, 2, 3, 4] and all(entry["overall"] is None for entry in seen)
+    with_visibility(monkeypatch, "nota")
+    assert [entry["overall"] is not None for entry in table(nino)["entries"]] == [True] * 4
+
+
+def test_cada_uno_ve_su_puesto_y_su_nota(admin, db):  # noqa: F811
+    rate_ok(admin, add_player(admin, "Lola"), {"saque": 9})
+    ana = member(admin)
+    mine = asyncio.run(db.players.find_one({"user_id": ana.get("/api/auth/me").json()["id"]}))["id"]
+    rate_ok(admin, mine, {"saque": 7})
+    publish_ok(admin)
+    [entry] = table(ana)["entries"]
+    assert entry["player_id"] == mine and entry["rank"] == 2 and entry["overall"] == 70 and entry["detail"] is True
+    assert history(ana, mine)[0]["overall"] == 70
 
 
 def test_ver_otro_equipo_no_deja_puntuarlo(admin):
@@ -294,15 +328,30 @@ def test_playa_no_tiene_ranking(admin):
     assert admin.get("/api/ranking?group_id=playa").status_code == 422
 
 
-def test_las_dos_escuelas_comparten_ranking(admin):
+def test_las_dos_escuelas_comparten_ranking(admin, monkeypatch):
     lunes = add_player(admin, "Lunes", team="escuela-lm")
     martes = add_player(admin, "Martes", team="escuela-mj")
     rate_ok(admin, lunes, {"saque": 9}, group="escuela")
     rate_ok(admin, martes, {"saque": 7}, group="escuela")
     publish_ok(admin, group="escuela")
     assert [entry["name"] for entry in table(admin, "escuela")["entries"]] == ["Lunes", "Martes"]
+    with_visibility(monkeypatch, "puesto")
     student = member(admin, team="escuela-mj")
     assert [entry["name"] for entry in table(student, "escuela")["entries"]] == ["Lunes", "Martes"]
+
+
+def test_el_entrenador_de_una_escuela_solo_ve_y_puntua_a_los_suyos(admin):
+    lunes = add_player(admin, "Lunes", team="escuela-lm")
+    martes = add_player(admin, "Martes", team="escuela-mj")
+    rate_ok(admin, lunes, {"saque": 9}, group="escuela")
+    rate_ok(admin, martes, {"saque": 7}, group="escuela")
+    publish_ok(admin, group="escuela")
+    coach = member(admin, "token-luis", role="entrenador", team="escuela-lm")
+    assert rate(coach, martes, {"saque": 5}, group="escuela").status_code == 404
+    sheet = coach.get(f"/api/ranking/sheet?group_id=escuela&week={week()}").json()
+    assert [row["name"] for row in sheet["rows"]] == ["Lunes"]
+    assert [entry["name"] for entry in table(coach, "escuela")["entries"]] == ["Lunes"]
+    assert history_status(coach, martes, "escuela") == 403
 
 
 def test_la_posicion_de_la_semana_decide_la_formula(admin):
@@ -468,13 +517,11 @@ def test_jugador_de_otro_equipo_no_se_puntua(admin):
     assert rate(admin, lola, ALL_EIGHT).status_code == 404
 
 
-def test_el_administrador_principal_puede_poner_notas_a_todos(admin, monkeypatch):
+def test_ser_administrador_no_da_permisos_sobre_las_notas(admin):
+    # Ni siquiera el principal (ADMIN_EMAILS): solo puntúa quien entrena el equipo.
     set_coached(admin, [])
-    assert groups_rated(admin) == set(ranking.groups())
-    assert rate(admin, add_player(admin, "Nino", team="escuela-lm"), ALL_EIGHT, group="escuela").status_code == 200
-    # Otro administrador que no es el principal sigue sin poder.
-    other = member(admin, role="admin", team="masculino", coached=[])
-    assert rate(other, add_player(admin, "Lola"), ALL_EIGHT).status_code == 403
+    assert groups_rated(admin) == set()
+    assert rate(admin, add_player(admin, "Nino", team="escuela-lm"), ALL_EIGHT, group="escuela").status_code == 403
 
 
 def test_el_admin_da_los_premios_de_una_semana_pasada_que_se_quedo_sin_ellos(admin, db, monkeypatch):  # noqa: F811
