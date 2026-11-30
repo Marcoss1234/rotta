@@ -1960,6 +1960,14 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
       poser.bones.Head.rotateY(Math.sin(t * 1.7) * 0.06 * talk);
       poser.bones.spine_03.rotateY(Math.sin(t * 2.1) * 0.05 * talk);
       poser.bones.spine_03.rotateX(Math.sin(t * 6) * 0.02 * talk);
+      // Los brazos «explican»: cada antebrazo se abre y sube hacia fuera, uno y otro a su ritmo (en Z, con el signo
+      // contrario en cada lado; medido en el modelo).
+      const left = 0.5 + 0.5 * Math.sin(t * 3.1 + 0.5);
+      const right = 0.5 + 0.5 * Math.sin(t * 2.5 + 2.0);
+      poser.bones.lowerarm_l.rotateZ(1.0 * left * talk);
+      poser.bones.upperarm_l.rotateZ(0.35 * left * talk);
+      poser.bones.lowerarm_r.rotateZ(-1.0 * right * talk);
+      poser.bones.upperarm_r.rotateZ(-0.35 * right * talk);
     }
     if (eyeMesh) {
       // Los ojos siguen el punto con rapidez, dentro del blanco del ojo.
