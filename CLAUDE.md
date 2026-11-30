@@ -39,11 +39,13 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 
 - Canchas reales (30-11-2026, D27): parqué naranja, zona libre azul y líneas blancas (playa: arena y cintas azules) en todas las pistas: `src/app/courtColors.js` (CourtDrawing de Plantilla, directo y pizarra) y `.court-*` en `src/index.css` (pista de quien va en Inicio, con zona libre alrededor). Ya no hay pista «del tema» (`themed` y `ThemedCourt` quitados).
 
+- Equipos a medida (30-11-2026, D25/D26, fases 1 y 2): cada equipo con `category`, `gender` y `letter` opcionales (`backend/teams.py`, `suggested_name`). La estructura del TNT es ahora `EXAMPLE_STRUCTURE` (pruebas, por `backend/tests/conftest.py`, y demo); `DEFAULT_STRUCTURE` es un equipo neutro («Primer equipo»). `PUT /api/club/structure` (responsable = rol `admin`; 409 si se quita un equipo con gente). Pantalla `/app/equipos` (`pages/ClubTeamsPage.jsx`, menú «Equipos del club»): modelos (cantera, solo sénior, playa), equipos y rankings con su visibilidad. Fase 3 pendiente: ver `docs/progreso.md`.
+
 - Limpieza de estilos antiguos (`bg-panel`, `text-zinc-…`, `bg-tnt`, `text-ember`): intentada el 26-11-2026 con reemplazos automáticos y revertida porque rompía colores (`bg-brand` no existe; los textos oscuros pasaban a claros). Sigue pendiente; hay que hacerla pantalla a pantalla y mirándola.
 
 ## Siguiente
 El plan de trabajo está en `docs/roadmap.md` (referencia principal, aprobado el 30-11-2026). Alta de clubs: por ahora con `tools/crear-club.py` y `tools/estructura-club.py`; la pantalla queda en el roadmap.
 
 ## Probar
-- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (645 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
+- Tests: `python3 -m venv .venv && .venv/bin/pip install -U pip setuptools && .venv/bin/pip install -r requirements.txt -r backend/requirements-dev.txt`, luego `cd backend && ../.venv/bin/python -m pytest -q` (651 pasan, 30-11-2026). Sin venv falla `http-ece` por el setuptools del sistema. Web: `npm run build`.
 - Coste: MongoDB Atlas gratis aguanta unos 15-18 clubs (límite de colecciones) y 512 MB; las fotos del chat son lo que más ocupa.

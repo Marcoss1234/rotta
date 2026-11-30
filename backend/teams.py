@@ -1,8 +1,9 @@
 """La estructura de cada club: sus equipos, qué equipos juegan juntos, los grupos del ranking y el horario de serie.
 
 Cada club la guarda en su base de datos (`club_settings`, documento `{"id": "club"}`, campo `structure`).
-Si no tiene, vale DEFAULT_STRUCTURE (los equipos con los que nació la app), y así un club recién
-creado, la demo y los tests funcionan sin configurar nada.
+Si no tiene, vale DEFAULT_STRUCTURE: un solo equipo neutro, para que la app funcione hasta que el responsable del
+club ponga los suyos (pantalla «Equipos del club», PUT /api/club/structure). EXAMPLE_STRUCTURE es un club de ejemplo
+(sénior masculino y femenino, dos escuelas y playa) que usan las pruebas y la demo; no es la de serie (D25).
 
 `get_db` la carga en cada petición (use_club_structure) y la deja en una ContextVar: el resto del código
 la consulta con las funciones de abajo (teams(), team_name(), match_teams(), groups()...).
@@ -60,11 +61,39 @@ def check_sessions(sessions):
 Sessions = Annotated[list[Session], Field(min_length=1, max_length=7), AfterValidator(check_sessions)]
 
 
+# Cómo se suelen organizar los clubs de voley: por categoría de edad, por sexo y, si hay varios, con una letra (A, B).
+CATEGORIES = {
+    "escuela": "Escuela",
+    "benjamin": "Benjamín",
+    "alevin": "Alevín",
+    "infantil": "Infantil",
+    "cadete": "Cadete",
+    "juvenil": "Juvenil",
+    "junior": "Júnior",
+    "senior": "Sénior",
+    "veteranos": "Veteranos",
+    "otra": "Otra",
+}
+GENDERS = {"masculino": "Masculino", "femenino": "Femenino", "mixto": "Mixto"}
+Category = Literal["escuela", "benjamin", "alevin", "infantil", "cadete", "juvenil", "junior", "senior", "veteranos", "otra"]
+Gender = Literal["masculino", "femenino", "mixto"]
+
+
+def suggested_name(category=None, gender=None, letter=None, beach=False):
+    """El nombre que sale solo: «Cadete Femenino A», «Sénior Masculino Playa»…"""
+    parts = [CATEGORIES.get(category) if category and category != "otra" else None, GENDERS.get(gender), "Playa" if beach else None, letter]
+    return " ".join(part for part in parts if part) or "Equipo"
+
+
 class TeamConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(pattern=TEAM_ID.pattern)
     name: str = Field(min_length=1, max_length=60)
+    # Todo opcional: una estructura guardada antes de tenerlos sigue valiendo.
+    category: Optional[Category] = None
+    gender: Optional[Gender] = None
+    letter: Optional[str] = Field(default=None, pattern=r"^[A-Z]$")
     # Cómo se nombra en el calendario: «Partido del Femenino». Si no se pone: «Partido de <nombre>».
     match_phrase: Optional[str] = Field(default=None, max_length=60)
     # Vóley playa: la pista se pinta de arena y no sale el pabellón.
@@ -120,23 +149,29 @@ class ClubStructure(BaseModel):
         return self
 
 
-DEFAULT_STRUCTURE = ClubStructure.model_validate(
+EXAMPLE_STRUCTURE = ClubStructure.model_validate(
     {
         "teams": [
             {
                 "id": "masculino",
+                "category": "senior",
+                "gender": "masculino",
                 "name": "Club Masculino",
                 "match_phrase": "del Masculino",
                 "schedule": [{"days": [1, 3], "start": "19:15", "end": "20:45"}],
             },
             {
                 "id": "femenino",
+                "category": "senior",
+                "gender": "femenino",
                 "name": "Club Senior Femenino",
                 "match_phrase": "del Femenino",
                 "schedule": [{"days": [1, 3], "start": "20:45", "end": "22:15"}],
             },
             {
                 "id": "escuela-lm",
+                "category": "escuela",
+                "gender": "mixto",
                 "name": "Club Escuela LM",
                 "match_phrase": "de la Escuela",
                 "best_of": 3,
@@ -144,6 +179,8 @@ DEFAULT_STRUCTURE = ClubStructure.model_validate(
             },
             {
                 "id": "escuela-mj",
+                "category": "escuela",
+                "gender": "mixto",
                 "name": "Club Escuela MJ",
                 "match_phrase": "de la Escuela",
                 "best_of": 3,
@@ -151,6 +188,8 @@ DEFAULT_STRUCTURE = ClubStructure.model_validate(
             },
             {
                 "id": "playa",
+                "category": "senior",
+                "gender": "mixto",
                 "name": "Club Playa",
                 "match_phrase": "de Playa",
                 "beach": True,
@@ -165,6 +204,11 @@ DEFAULT_STRUCTURE = ClubStructure.model_validate(
             {"id": "escuela", "name": "Club Escuela", "teams": ["escuela-lm", "escuela-mj"], "month_title": "Estrella del mes"},
         ],
     }
+)
+
+# Un club sin configurar: un solo equipo neutro hasta que el responsable ponga los suyos.
+DEFAULT_STRUCTURE = ClubStructure.model_validate(
+    {"teams": [{"id": "equipo", "name": "Primer equipo", "schedule": [{"days": [1, 3]}]}]}
 )
 
 _current = ContextVar("club_structure", default=DEFAULT_STRUCTURE)

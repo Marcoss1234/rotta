@@ -45,7 +45,7 @@ import ranking  # noqa: E402
 from database import get_db  # noqa: E402
 from roster_sync import ensure_user_index, sync_player_with_user  # noqa: E402
 from server import app  # noqa: E402
-from teams import use_club_structure  # noqa: E402
+from teams import EXAMPLE_STRUCTURE, use_club_structure  # noqa: E402
 
 
 
@@ -172,6 +172,9 @@ attendance_weekdays = {}
 
 
 async def seed():
+    # El club de la demo: el de ejemplo (sénior masculino y femenino, dos escuelas y playa). El de serie es neutro (D25).
+    await db.club_settings.update_one({"id": "club"}, {"$set": {"structure": EXAMPLE_STRUCTURE.model_dump()}}, upsert=True)
+    await use_club_structure(db)
     await auth._ensure_indexes(db)
     await ensure_user_index(db)
     await players_module._ensure_indexes(db)
@@ -339,7 +342,7 @@ async def seed():
 
 asyncio.run(seed())
 # Para probar otros equipos: DEMO_ESTRUCTURA=tools/estructura-ejemplo.json npm run demo
-# (los datos de la demo son de los equipos de serie; con otra estructura salen los equipos vacíos).
+# (los datos de la demo son de los equipos del club de ejemplo; con otra estructura salen los equipos vacíos).
 if os.environ.get("DEMO_ESTRUCTURA"):
     structure = json.loads((ROOT / os.environ["DEMO_ESTRUCTURA"]).read_text(encoding="utf-8"))
     asyncio.run(db.club_settings.update_one({"id": "club"}, {"$set": {"structure": structure}}, upsert=True))

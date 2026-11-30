@@ -52,7 +52,7 @@ async def main(args):
 
     if args[1] == "--de-serie":
         await db.club_settings.update_one({"id": "club"}, {"$unset": {"structure": ""}})
-        print("Vuelve a tener los equipos de serie.")
+        print("Vuelve a tener los equipos de serie (un solo equipo neutro, «Primer equipo»).")
         return 0
 
     try:

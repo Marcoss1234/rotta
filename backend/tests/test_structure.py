@@ -8,7 +8,8 @@ from pydantic import ValidationError
 
 from database import get_db
 from server import app
-from teams import DEFAULT_STRUCTURE, ClubStructure, load_club_structure, use_club_structure
+import teams
+from teams import ClubStructure, load_club_structure, suggested_name, use_club_structure
 from test_auth import client_for, db  # noqa: F401
 
 EXAMPLE = json.loads((Path(__file__).resolve().parents[2] / "tools" / "estructura-ejemplo.json").read_text(encoding="utf-8"))
@@ -38,7 +39,7 @@ def test_el_ejemplo_es_una_estructura_valida():
 def test_sin_estructura_guardada_valen_los_equipos_de_serie(db):  # noqa: F811
     response = client_for().get("/api/club/structure")
     assert response.status_code == 200
-    assert response.json() == DEFAULT_STRUCTURE.model_dump()
+    assert response.json() == teams.EXAMPLE_STRUCTURE.model_dump()
     assert [team["id"] for team in admin_client().get("/api/teams").json()] == [
         "masculino",
         "femenino",
@@ -97,7 +98,7 @@ def test_los_grupos_del_ranking_son_los_del_club(club):
 
 def test_una_estructura_guardada_que_no_vale_no_rompe_el_club(db):  # noqa: F811
     asyncio.run(db.club_settings.insert_one({"id": "club", "structure": {"teams": []}}))
-    assert asyncio.run(load_club_structure(db)) == DEFAULT_STRUCTURE
+    assert asyncio.run(load_club_structure(db)) == teams.DEFAULT_STRUCTURE
 
 
 @pytest.mark.parametrize(
@@ -116,3 +117,55 @@ def test_estructuras_mal_hechas_no_valen(change, message):
     change(data)
     with pytest.raises(ValidationError, match=message):
         ClubStructure.model_validate(data)
+
+
+def test_un_club_sin_configurar_no_tiene_los_equipos_del_tnt():
+    neutral = teams.NEUTRAL
+    assert [team.name for team in neutral.teams] == ["Primer equipo"] and neutral.groups == []
+
+
+def test_el_nombre_sale_de_la_categoria_el_sexo_y_la_letra():
+    assert suggested_name("cadete", "femenino", "A") == "Cadete Femenino A"
+    assert suggested_name("senior", "mixto", beach=True) == "Sénior Mixto Playa"
+    assert suggested_name() == "Equipo"
+
+
+NEW_STRUCTURE = {
+    "teams": [
+        {"id": "masculino", "name": "Sénior Masculino", "category": "senior", "gender": "masculino", "schedule": [{"days": [1, 3]}]},
+        {"id": "femenino", "name": "Sénior Femenino", "category": "senior", "gender": "femenino", "schedule": [{"days": [1, 3]}]},
+        {"id": "escuela-lm", "name": "Escuela", "category": "escuela", "schedule": [{"days": [0, 2]}]},
+        {"id": "escuela-mj", "name": "Escuela 2", "category": "escuela", "schedule": [{"days": [1, 3]}]},
+        {"id": "playa", "name": "Playa", "beach": True, "schedule": [{"days": [5]}]},
+        {"id": "cadete-f-a", "name": "Cadete Femenino A", "category": "cadete", "gender": "femenino", "letter": "A", "schedule": [{"days": [0, 2], "start": "17:00", "end": "18:30"}]},
+    ],
+    "groups": [{"id": "cadete", "name": "Cadete", "teams": ["cadete-f-a"], "ranking_visibility": "podio"}],
+}
+
+
+def test_el_responsable_guarda_los_equipos_del_club(db):  # noqa: F811
+    admin = admin_client()
+    response = admin.put("/api/club/structure", json=NEW_STRUCTURE)
+    assert response.status_code == 200, response.text
+    saved = asyncio.run(load_club_structure(db)).model_dump()
+    assert saved["teams"][-1]["name"] == "Cadete Femenino A" and saved["teams"][-1]["letter"] == "A"
+    assert saved["groups"][0]["ranking_visibility"] == "podio"
+
+
+def test_no_se_quita_un_equipo_con_gente(db):  # noqa: F811
+    admin = admin_client()
+    assert admin.post("/api/players", json={"team_id": "playa", "name": "Ana", "position": "Receptor"}).status_code == 201
+    without_beach = {**NEW_STRUCTURE, "teams": [team for team in NEW_STRUCTURE["teams"] if team["id"] != "playa"]}
+    response = admin.put("/api/club/structure", json=without_beach)
+    assert response.status_code == 409 and "Playa" in response.json()["detail"]
+
+
+def test_solo_el_responsable_cambia_los_equipos(db):  # noqa: F811
+    player = client_for("token-ana")
+    assert player.put("/api/club/structure", json=NEW_STRUCTURE).status_code == 403
+
+
+def test_una_estructura_que_no_vale_no_se_guarda(db):  # noqa: F811
+    admin = admin_client()
+    bad = {**NEW_STRUCTURE, "teams": [{**NEW_STRUCTURE["teams"][0], "letter": "ab"}]}
+    assert admin.put("/api/club/structure", json=bad).status_code == 422

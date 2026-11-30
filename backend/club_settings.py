@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from auth import require_admin
 from clubs import with_club
 from database import get_db
-from teams import structure
+from teams import ClubStructure, structure
 
 router = APIRouter(prefix="/api")
 
@@ -29,6 +29,25 @@ async def get_club_structure(_db=Depends(get_db)):
     """Los equipos del club, qué equipos juegan juntos y los grupos del ranking (ver teams.py).
     Pública, como los colores: la app la carga al arrancar. get_db ya la ha dejado a mano."""
     return structure().model_dump()
+
+
+@router.put("/club/structure")
+async def save_club_structure(body: ClubStructure, _admin=Depends(require_admin), db=Depends(get_db)):
+    """El responsable del club guarda sus equipos (pantalla «Equipos del club»). No deja quitar un equipo que aún
+    tiene gente (jugadores o cuentas): primero hay que pasarlos a otro equipo."""
+    kept = {team.id for team in body.teams}
+    in_use = set(await db.users.distinct("team_id")) | set(await db.players.distinct("team_id"))
+    removed = sorted(team for team in in_use if team and team not in kept and team in {t.id for t in structure().teams})
+    if removed:
+        names = ", ".join(team_name_of(team) for team in removed)
+        raise HTTPException(status_code=409, detail=f"Estos equipos tienen gente: {names}. Pásala a otro equipo antes de quitarlos.")
+    await db.club_settings.update_one({"id": "club"}, {"$set": {"structure": body.model_dump()}}, upsert=True)
+    return body.model_dump()
+
+
+def team_name_of(team_id):
+    return next((team.name for team in structure().teams if team.id == team_id), team_id)
+
 
 
 # ---------- Nombre y escudo ----------

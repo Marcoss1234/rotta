@@ -23,6 +23,7 @@ import RewardsPage from "@/app/pages/RewardsPage.jsx";
 import RatingSheetPage from "@/app/pages/RatingSheetPage.jsx";
 import RosterPage from "@/app/pages/RosterPage.jsx";
 import UsersPage from "@/app/pages/UsersPage.jsx";
+import ClubTeamsPage from "@/app/pages/ClubTeamsPage.jsx";
 import { syncPushSubscription } from "@/app/notifications.js";
 
 // La pizarra pesa bastante: solo se descarga al entrar en ella.
@@ -103,6 +104,7 @@ export default function PrivateApp() {
           path="usuarios"
           element={isAdmin ? <UsersPage currentUser={session.user} onAccessLost={refresh} /> : <Navigate to="/app" replace />}
         />
+        <Route path="equipos" element={isAdmin ? <ClubTeamsPage onAccessLost={refresh} /> : <Navigate to="/app" replace />} />
         <Route path="perfil" element={<ProfilePage user={session.user} onSignedOut={signedOut} onUserChanged={signedIn} onAccessLost={refresh} />} />
         <Route path="*" element={<Navigate to="/app" replace />} />
       </Routes>

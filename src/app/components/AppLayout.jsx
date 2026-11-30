@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, CircleUser, Coins, Crown, ClipboardList, History, House, Menu, MessagesSquare, Presentation, ShoppingBag, Trophy, UserCog, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CircleUser, Coins, Crown, ClipboardList, History, House, Menu, MessagesSquare, Presentation, ShoppingBag, Trophy, UserCog, UserPlus, Users, Shirt } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { listChatChannels } from "@/app/api.js";
 import Avatar from "@/app/components/Avatar.jsx";
@@ -42,6 +42,7 @@ function menuGroups(items, user) {
     { to: "/app/partidos/jugados", label: "Partidos jugados", icon: History },
     ...(staff ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
     ...(staff ? [{ to: "/app/solicitudes", label: "Solicitudes de acceso", icon: UserPlus }] : []),
+    ...(user.role === "admin" ? [{ to: "/app/equipos", label: "Equipos del club", icon: Shirt }] : []),
   ];
   return [
     { title: "Secciones", items },
@@ -64,6 +65,7 @@ function desktopGroups(items, user) {
     ...(staff ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
     ...(staff ? [{ to: "/app/solicitudes", label: "Solicitudes de acceso", icon: UserPlus }] : []),
     find("/app/usuarios"),
+    ...(user.role === "admin" ? [{ to: "/app/equipos", label: "Equipos del club", icon: Shirt }] : []),
   ].filter(Boolean);
   return [
     { title: "Equipo", items: team },

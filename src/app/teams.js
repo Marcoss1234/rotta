@@ -82,3 +82,17 @@ export const isBeachTeam = (id) => structure.teams.some((team) => team.id === id
 // Equipos que entrenan aparte pero juegan los mismos partidos (como las dos Escuelas).
 export const shareMatches = (first, second) =>
   first === second || structure.shared_matches.some((together) => together.includes(first) && together.includes(second));
+
+// Cómo se suelen organizar los clubs de voley (igual que CATEGORIES y GENDERS en backend/teams.py).
+export const CATEGORIES = [
+  ["escuela", "Escuela"], ["benjamin", "Benjamín"], ["alevin", "Alevín"], ["infantil", "Infantil"], ["cadete", "Cadete"],
+  ["juvenil", "Juvenil"], ["junior", "Júnior"], ["senior", "Sénior"], ["veteranos", "Veteranos"], ["otra", "Otra"],
+];
+export const GENDERS = [["masculino", "Masculino"], ["femenino", "Femenino"], ["mixto", "Mixto"]];
+const label = (list, id) => list.find(([value]) => value === id)?.[1];
+
+/** El nombre que sale solo: «Cadete Femenino A» (como suggested_name en el servidor). */
+export function suggestedTeamName({ category, gender, letter, beach }) {
+  const parts = [category && category !== "otra" ? label(CATEGORIES, category) : null, label(GENDERS, gender), beach ? "Playa" : null, letter];
+  return parts.filter(Boolean).join(" ") || "Equipo";
+}

@@ -19,8 +19,10 @@ Documento operativo: en qué punto está la tarea actual (el plan general está 
   web), demo con un club de categorías.
 
 ### Estado
-- [ ] Fase 1 servidor  - [ ] Fase 1 pruebas  - [ ] Fase 2 pantalla  - [ ] Fase 2 pruebas y capturas  - [ ] Publicar
+- [x] Fase 1 servidor  - [x] Fase 1 pruebas  - [x] Fase 2 pantalla  - [x] Fase 2 pruebas y capturas  - [x] Publicar (30-11-2026)
 
 ### Próximo paso exacto
-Implementar la fase 1 en `backend/teams.py` y `backend/club_settings.py`; fixture en `backend/tests/conftest.py`
-que use `EXAMPLE_STRUCTURE`; la demo guarda `EXAMPLE_STRUCTURE` si no se le pasa `DEMO_ESTRUCTURA`.
+Fase 3: quitar de la web la lista de equipos del TNT escrita por dentro (`DEFAULT_STRUCTURE` de `src/app/teams.js`,
+que debería ser el equipo neutro) y el muñeco de chica por el nombre «femenino» (usar `gender` del equipo; sitios:
+`grep -rn '"femenino"' src/app`). Pasar la demo a un club de categorías. Pendiente también: que el responsable pueda
+elegir qué equipos comparten partidos (`shared_matches`) y el título del mes de cada ranking desde la pantalla.
