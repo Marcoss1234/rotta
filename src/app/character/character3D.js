@@ -12,8 +12,9 @@ export const JERSEYS = {
 };
 export const POSITION_SHORT = { Líbero: "LIB", Colocador: "COL", Receptor: "REC", Central: "CEN", Opuesto: "OPU" };
 import { attachAccessories } from "@/app/character/accessories3D.js";
+import { EXTRA_HAIR, attachExtraHair } from "@/app/character/hair3D.js";
 import { ACTION_KEYS, baseOf, capturedOf, gesturePlan, jumpAt } from "@/app/character/gestureTimes.js";
-import { accentHex, hairHex, hairHex2, lookFromSeed, normalizeLook, skinHex } from "@/app/character/looks.js";
+import { EYE_COLORS, accentHex, hairHex, hairHex2, lookFromSeed, normalizeLook, skinHex } from "@/app/character/looks.js";
 
 // El muñeco 3D: el mismo en la pizarra y en el perfil. Mide 1,75 m y las medidas van en metros.
 
@@ -858,21 +859,34 @@ function shortsTexture(jersey) {
 const EYE_GROW = 1.55;
 // Separación de cada ojo al centro de la cara, en la textura (antes 28: con ojos más grandes, algo más).
 const EYE_GAP = 31;
+// Forma de cada tipo de ojo: tamaño, inclinación (positiva = la punta de fuera sube) y párpado caído (parte tapada).
+const EYE_SHAPES = {
+  almond: { width: 11, height: 6.5 },
+  grandes: { width: 11.2, height: 11.5, iris: 8.4 },
+  pequenos: { width: 6.8, height: 6.8, iris: 4.7 },
+  felinos: { width: 11.5, height: 6, tilt: 0.3 },
+  tristes: { width: 10, height: 8.5, tilt: -0.28 },
+  dormilones: { width: 10, height: 8.5, lid: 0.5 },
+};
 function eyeSize(look) {
-  return look.eyes === "almond" ? { width: 11 * EYE_GROW, height: 6.5 * EYE_GROW } : { width: 9.5 * EYE_GROW, height: 9 * EYE_GROW };
+  const shape = EYE_SHAPES[look.eyes] ?? { width: 9.5, height: 9 };
+  return { width: shape.width * EYE_GROW, height: shape.height * EYE_GROW, tilt: shape.tilt ?? 0, lid: shape.lid ?? 0, iris: (shape.iris ?? 6) * EYE_GROW };
 }
+// Los ojos que se dibujan: el guiño deja un ojo cerrado (lo pinta la cara).
+const eyeSides = (look) => (look.eyes === "guino" ? [1] : [-1, 1]);
 
 function eyeLayer(look) {
   if (look.eyes === "smiley") return null;
-  const { width, height } = eyeSize(look);
+  const { width, height, tilt, lid, iris: irisRadius } = eyeSize(look);
   const eyes = (draw) => canvasTexture(512, 256, (context, w) => {
-    [-1, 1].forEach((side) => draw(context, w * 0.75 + side * EYE_GAP, 122));
+    eyeSides(look).forEach((side) => draw(context, w * 0.75 + side * EYE_GAP, 122));
   });
+  const irisColor = EYE_COLORS.find((item) => item.id === look.eye_color) ?? EYE_COLORS[0];
   const iris = eyes((context, x, y) => {
-    const radius = 6 * EYE_GROW;
+    const radius = irisRadius;
     const gradient = context.createRadialGradient(x, y + 2, 1, x, y, radius);
-    gradient.addColorStop(0, "#9a6a3e");
-    gradient.addColorStop(1, "#3b2416");
+    gradient.addColorStop(0, irisColor.hex);
+    gradient.addColorStop(1, irisColor.dark);
     context.fillStyle = gradient;
     context.beginPath();
     context.arc(x, y + 0.5, radius, 0, Math.PI * 2);
@@ -895,10 +909,16 @@ function eyeLayer(look) {
     context.fillStyle = "#000";
     context.fillRect(0, 0, w, h);
     context.fillStyle = "#fff";
-    [-1, 1].forEach((side) => {
+    eyeSides(look).forEach((side) => {
       context.beginPath();
-      context.ellipse(w * 0.75 + side * EYE_GAP, 122, width - 1.2, height - 1.2, 0, 0, Math.PI * 2);
+      context.ellipse(w * 0.75 + side * EYE_GAP, 122, width - 1.2, height - 1.2, -side * tilt, 0, Math.PI * 2);
       context.fill();
+      if (lid) {
+        // Párpado caído: el iris no sube por encima.
+        context.fillStyle = "#000";
+        context.fillRect(w * 0.75 + side * EYE_GAP - width - 2, 122 - height - 3, width * 2 + 4, height * 2 * lid + 3);
+        context.fillStyle = "#fff";
+      }
     });
   });
   mask.colorSpace = THREE.NoColorSpace;
@@ -907,18 +927,18 @@ function eyeLayer(look) {
 
 // Párpados cerrados: piel sobre los ojos y la línea de las pestañas. Se ve un instante al parpadear.
 function eyelidTexture(look, skin) {
-  const { width, height } = eyeSize(look);
+  const { width, height, tilt } = eyeSize(look);
   return canvasTexture(512, 256, (context, w) => {
     [-1, 1].forEach((side) => {
       const x = w * 0.75 + side * EYE_GAP;
       context.fillStyle = skin;
       context.beginPath();
-      context.ellipse(x, 122, width + 2, height + 2, 0, 0, Math.PI * 2);
+      context.ellipse(x, 122, width + 2, height + 2, -side * tilt, 0, Math.PI * 2);
       context.fill();
       context.strokeStyle = "#27272a";
       context.lineWidth = 3;
       context.beginPath();
-      context.ellipse(x, 120, width, height * 0.45, 0, Math.PI * 0.1, Math.PI * 0.9);
+      context.ellipse(x, 120, width, height * 0.45, -side * tilt, Math.PI * 0.1, Math.PI * 0.9);
       context.stroke();
     });
   });
@@ -931,8 +951,21 @@ const BROW_MOODS = {
   focus: { inner: 8, middle: 1, outer: -4 },
   up: { inner: -4, middle: -5, outer: -2 },
 };
-function browTexture(female, hairColor, mood = "normal") {
-  const weight = female ? 4.5 : 7;
+// Estilos de cejas: cuánto de gruesas son y cómo suben o bajan por dentro, por el medio y por fuera (se suman al ánimo).
+const BROW_STYLES = {
+  normal: {},
+  finas: { weight: 0.5 },
+  gruesas: { weight: 1.65 },
+  arqueadas: { middle: -6, outer: 5 },
+  rectas: { middle: 9, outer: 1 },
+  enfadadas: { inner: 9, middle: 2, outer: -5 },
+  tristes: { inner: -9, middle: -2, outer: 6 },
+  levantada: { raiseLeft: -9 },
+};
+function browTexture(female, hairColor, mood = "normal", style = "normal") {
+  if (style === "ninguna") return canvasTexture(512, 256, () => {});
+  const look = BROW_STYLES[style] ?? BROW_STYLES.normal;
+  const weight = (female ? 4.5 : 7) * (look.weight ?? 1);
   const shift = BROW_MOODS[mood] ?? BROW_MOODS.normal;
   return canvasTexture(512, 256, (context, width) => {
     const cx = width * 0.75;
@@ -941,9 +974,10 @@ function browTexture(female, hairColor, mood = "normal") {
     context.strokeStyle = "rgba(20,14,10,0.55)";
     context.lineWidth = 1;
     [-1, 1].forEach((side) => {
-      const inner = { x: cx + side * 14, y: top + shift.inner };
-      const middle = { x: cx + side * (EYE_GAP + 2), y: top - 9 + shift.middle };
-      const outer = { x: cx + side * 50, y: top + 2 + shift.outer };
+      const raise = side === -1 ? look.raiseLeft ?? 0 : 0;
+      const inner = { x: cx + side * 14, y: top + shift.inner + (look.inner ?? 0) + raise };
+      const middle = { x: cx + side * (EYE_GAP + 2), y: top - 9 + shift.middle + (look.middle ?? 0) + raise };
+      const outer = { x: cx + side * 50, y: top + 2 + shift.outer + (look.outer ?? 0) + raise };
       context.beginPath();
       context.moveTo(inner.x, inner.y - weight / 2);
       context.quadraticCurveTo(middle.x, middle.y - weight * 0.55, outer.x, outer.y);
@@ -954,6 +988,9 @@ function browTexture(female, hairColor, mood = "normal") {
     });
   });
 }
+
+// La piel un poco más oscura (o clara) para dibujar la nariz.
+const shadeOf = (hex, factor) => `#${new THREE.Color(hex).multiplyScalar(factor).getHexString()}`;
 
 function faceTexture(look, female, hairColor, skin) {
   return canvasTexture(512, 256, (context, width) => {
@@ -1035,7 +1072,7 @@ function faceTexture(look, female, hairColor, skin) {
     // Ojos con blanco, iris de color, pupila y brillo; el párpado de arriba un poco más marcado.
     [-1, 1].forEach((side) => {
       const x = cx + side * EYE_GAP;
-      if (look.eyes === "smiley") {
+      if (look.eyes === "smiley" || (look.eyes === "guino" && side === -1)) {
         context.lineWidth = 4.5;
         context.strokeStyle = ink;
         context.beginPath();
@@ -1043,29 +1080,44 @@ function faceTexture(look, female, hairColor, skin) {
         context.stroke();
         return;
       }
-      const { width, height } = eyeSize(look);
+      const { width, height, tilt, lid } = eyeSize(look);
+      const rotation = -side * tilt;
       context.save();
       context.beginPath();
-      context.ellipse(x, eyeY, width, height, 0, 0, Math.PI * 2);
+      context.ellipse(x, eyeY, width, height, rotation, 0, Math.PI * 2);
       context.fillStyle = "#FBFAF7";
       context.fill();
       context.clip();
       // Sombra suave del párpado.
       context.fillStyle = "rgba(60,40,30,0.18)";
       context.fillRect(x - width, eyeY - height, width * 2, 2.5);
+      if (lid) {
+        // Párpado caído: piel por encima y una línea marcada.
+        context.fillStyle = skin;
+        context.fillRect(x - width - 2, eyeY - height - 2, width * 2 + 4, height * 2 * lid + 2);
+        context.fillStyle = "rgba(60,40,30,0.35)";
+        context.fillRect(x - width - 2, eyeY - height + height * 2 * lid, width * 2 + 4, 2);
+      }
       context.restore();
       context.strokeStyle = ink;
       context.lineWidth = female ? 3 : 2.4;
       context.beginPath();
-      context.ellipse(x, eyeY, width, height, 0, Math.PI * 1.05, Math.PI * 1.95);
+      context.ellipse(x, eyeY, width, height, rotation, Math.PI * 1.05, Math.PI * 1.95);
       context.stroke();
+      if (lid) {
+        context.beginPath();
+        context.moveTo(x - width, eyeY - height + height * 2 * lid);
+        context.lineTo(x + width, eyeY - height + height * 2 * lid);
+        context.lineWidth = 2.6;
+        context.stroke();
+      }
       if (look.eyeliner) {
         // Raya gruesa en el párpado de arriba con la "colita" hacia fuera.
         context.strokeStyle = "#0b0b0d";
         context.fillStyle = "#0b0b0d";
         context.lineWidth = 3.6;
         context.beginPath();
-        context.ellipse(x, eyeY, width + 0.6, height + 0.6, 0, Math.PI * 1.08, Math.PI * 1.92);
+        context.ellipse(x, eyeY, width + 0.6, height + 0.6, rotation, Math.PI * 1.08, Math.PI * 1.92);
         context.stroke();
         const outer = x + side * (width + 0.4);
         context.beginPath();
@@ -1101,10 +1153,113 @@ function faceTexture(look, female, hairColor, skin) {
         context.fill();
       });
     }
-    // Boca: algo por debajo de la nariz, para que la nariz no la tape.
-    context.strokeStyle = "#9f3a3a";
-    context.fillStyle = "#9f3a3a";
+    // Nariz dibujada (si se elige), entre los ojos y la boca.
+    if (look.nose && look.nose !== "none") {
+      // Un poco más grande y más arriba: con la cabeza grande del modelo, si no se pierde.
+      context.save();
+      context.translate(cx, 149);
+      context.scale(1.2, 1.2);
+      context.translate(-cx, -153);
+      const dark = shadeOf(skin, 0.5);
+      const mid = shadeOf(skin, 0.76);
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.strokeStyle = dark;
+      context.fillStyle = dark;
+      context.lineWidth = 3;
+      const nostrils = (spread, y, size = 2.4) => {
+        context.fillStyle = dark;
+        [-1, 1].forEach((side) => {
+          context.beginPath();
+          context.ellipse(cx + side * spread, y, size, size * 0.75, 0, 0, Math.PI * 2);
+          context.fill();
+        });
+      };
+      if (look.nose === "punto") {
+        context.globalAlpha = 0.8;
+        context.beginPath();
+        context.ellipse(cx, 151, 3.4, 2.4, 0, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+      } else if (look.nose === "triangulo") {
+        context.beginPath();
+        context.moveTo(cx + 2, 137);
+        context.lineTo(cx - 5, 153);
+        context.lineTo(cx + 4, 154.5);
+        context.stroke();
+      } else if (look.nose === "respingona") {
+        context.lineWidth = 2.6;
+        context.strokeStyle = mid;
+        context.beginPath();
+        context.arc(cx, 149, 8, Math.PI * 0.2, Math.PI * 0.8);
+        context.stroke();
+        nostrils(4.8, 154.5, 2.7);
+      } else if (look.nose === "boton") {
+        const ball = context.createRadialGradient(cx - 2.5, 148, 1, cx, 151, 8);
+        ball.addColorStop(0, shadeOf(skin, 1.07));
+        ball.addColorStop(1, mid);
+        context.fillStyle = ball;
+        context.globalAlpha = 0.95;
+        context.beginPath();
+        context.arc(cx, 151, 7, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 0.55;
+        context.lineWidth = 1.8;
+        context.stroke();
+        context.globalAlpha = 1;
+      } else if (look.nose === "grande") {
+        context.fillStyle = mid;
+        context.globalAlpha = 0.85;
+        context.beginPath();
+        context.ellipse(cx, 150, 10.5, 8.5, 0, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 0.7;
+        context.lineWidth = 2;
+        context.stroke();
+        context.globalAlpha = 1;
+        nostrils(5, 154, 2.8);
+      } else if (look.nose === "aguilena") {
+        context.lineWidth = 3.2;
+        context.beginPath();
+        context.moveTo(cx + 1, 130);
+        context.quadraticCurveTo(cx + 8, 146, cx + 3, 154);
+        context.quadraticCurveTo(cx, 159, cx - 7, 156);
+        context.stroke();
+        context.globalAlpha = 0.25;
+        context.beginPath();
+        context.moveTo(cx - 2, 132);
+        context.lineTo(cx - 9, 156);
+        context.lineTo(cx, 155);
+        context.closePath();
+        context.fill();
+        context.globalAlpha = 1;
+      } else if (look.nose === "gato") {
+        context.fillStyle = "#f472a6";
+        context.strokeStyle = "#be185d";
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.moveTo(cx - 6, 147);
+        context.lineTo(cx + 6, 147);
+        context.lineTo(cx, 155);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      }
+      context.lineCap = "butt";
+      context.restore();
+    }
+    // Boca: algo por debajo de la nariz, para que la nariz no la tape. Más grande y más arriba que antes
+    // (en el modelo se quedaba en el borde de la barbilla y las bocas nuevas se cortaban).
+    context.save();
+    context.translate(cx, 163);
+    context.scale(1.25, 1.25);
+    context.translate(-cx, -171);
+    const lip = "#9f3a3a";
+    const inside = "#5b1f1f";
+    context.strokeStyle = lip;
+    context.fillStyle = lip;
     context.lineWidth = 3.5;
+    context.lineCap = "round";
     context.beginPath();
     if (look.mouth === "smile") {
       context.arc(cx, 164, 12, Math.PI * 0.2, Math.PI * 0.8);
@@ -1119,11 +1274,91 @@ function faceTexture(look, female, hairColor, skin) {
     } else if (look.mouth === "soft") {
       context.arc(cx, 168, 7, Math.PI * 0.25, Math.PI * 0.75);
       context.stroke();
+    } else if (look.mouth === "gato") {
+      // Boca de gato: dos arcos pequeños, como una «w» tumbada.
+      context.arc(cx - 6.5, 167, 6.5, 0.15, Math.PI - 0.15);
+      context.stroke();
+      context.beginPath();
+      context.arc(cx + 6.5, 167, 6.5, 0.15, Math.PI - 0.15);
+      context.stroke();
+    } else if (look.mouth === "lengua") {
+      // Sonrisa abierta con la lengua fuera.
+      context.moveTo(cx - 17, 167);
+      context.quadraticCurveTo(cx, 195, cx + 17, 167);
+      context.closePath();
+      context.fillStyle = inside;
+      context.fill();
+      context.fillStyle = "#f472a6";
+      context.beginPath();
+      context.ellipse(cx, 183, 8.5, 9, 0, 0, Math.PI);
+      context.fill();
+      context.beginPath();
+      context.moveTo(cx - 17, 167);
+      context.lineTo(cx + 17, 167);
+      context.stroke();
+    } else if (look.mouth === "asombro") {
+      context.fillStyle = inside;
+      context.beginPath();
+      context.ellipse(cx, 174, 7.5, 10, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    } else if (look.mouth === "picara") {
+      // Sonrisa torcida hacia un lado.
+      context.moveTo(cx - 11, 173);
+      context.quadraticCurveTo(cx + 3, 178, cx + 15, 165);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(cx + 15, 165);
+      context.lineTo(cx + 18, 168);
+      context.lineWidth = 2.4;
+      context.stroke();
+    } else if (look.mouth === "triste") {
+      context.arc(cx, 183, 11, Math.PI * 1.2, Math.PI * 1.8);
+      context.stroke();
+    } else if (look.mouth === "colmillos") {
+      context.arc(cx, 164, 12, Math.PI * 0.2, Math.PI * 0.8);
+      context.stroke();
+      context.fillStyle = "#FFFFFF";
+      context.strokeStyle = "#7c2d2d";
+      context.lineWidth = 1.4;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(cx + side * 8 - 3, 172);
+        context.lineTo(cx + side * 8 + 3, 172);
+        context.lineTo(cx + side * 8, 182);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      });
+    } else if (look.mouth === "dientes") {
+      // Sonrisa grande enseñando los dientes.
+      context.beginPath();
+      context.moveTo(cx - 17, 166);
+      context.quadraticCurveTo(cx, 164, cx + 17, 166);
+      context.quadraticCurveTo(cx + 15, 183, cx, 184);
+      context.quadraticCurveTo(cx - 15, 183, cx - 17, 166);
+      context.closePath();
+      context.fillStyle = "#FFFFFF";
+      context.fill();
+      context.strokeStyle = lip;
+      context.lineWidth = 3;
+      context.stroke();
+      context.lineWidth = 1.4;
+      context.beginPath();
+      context.moveTo(cx - 14, 175);
+      context.lineTo(cx + 14, 175);
+      [-6, 0, 6].forEach((dx) => {
+        context.moveTo(cx + dx, 166);
+        context.lineTo(cx + dx, 184);
+      });
+      context.stroke();
     } else {
       context.moveTo(cx - 9, 174);
       context.lineTo(cx + 9, 173);
       context.stroke();
     }
+    context.lineCap = "butt";
+    context.restore();
   });
 }
 
@@ -1462,7 +1697,7 @@ function modelFace(look, female, hairColor, skin, { happy = false, closed = fals
   const sh = 1.2 * pxPerRad;
   const base = faceTexture(happy ? { ...look, mouth: "grin" } : look, female, hairColor, skin);
   const lids = closed && look.eyes !== "smiley" ? eyelidTexture(look, skin) : null;
-  const brows = browTexture(female, hairColor, mood);
+  const brows = browTexture(female, hairColor, mood, look.eyebrows);
   // El iris no va aquí: va en su propia capa (`modelEyes`) para que pueda seguir al balón.
   const texture = canvasTexture(512, 256, (context, w, h) => {
     const crop = (image) => context.drawImage(image, 384 - sw / 2, 128 - sh / 2, sw, sh, 0, 0, w, h);
@@ -1565,7 +1800,8 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   }
 
   // Qué piezas se ven según lo elegido.
-  const hairStyle = look.hair === "calvo" ? null : look.hair;
+  // Los peinados extra (afro, rastas…) llevan debajo uno del modelo y le suman piezas.
+  const hairStyle = look.hair === "calvo" ? null : EXTRA_HAIR[look.hair]?.base ?? look.hair;
   const hasHair = Boolean(hairStyle && model.getObjectByName(`Hair_${hairStyle}`));
   model.traverse((object) => {
     const n = object.name;
@@ -1580,6 +1816,7 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
   const level = (value) => Math.max(0, (Math.min(100, Number.isFinite(value) ? value : 50) - 50) / 50);
   // Accesorios de la tienda (capas, orejas, cuernos, colas…): se cuelgan de los huesos y cuentan como piezas con trazo.
   attachAccessories(model, look).forEach((mesh) => meshes.push(mesh));
+  attachExtraHair(model, look.hair, { main: own.get("M_Hair"), tie: own.get("M_Hair2") ?? own.get("M_Hair") }).forEach((mesh) => meshes.push(mesh));
   // Brazos: el modelo solo trae las manos (flotantes). Se les ponen tubos pegados a los huesos (manga y antebrazo),
   // así siguen cualquier postura sin recalcular nada, y cuentan como piezas con trazo.
   model.updateMatrixWorld(true);
@@ -1922,14 +2159,14 @@ export function createPlayer(scene, element, player, position, female = false, {
     lids.userData.face = true;
     head.add(lids);
   }
-  const browMaps = { normal: browTexture(isFemale, hairColor) };
+  const browMaps = { normal: browTexture(isFemale, hairColor, "normal", look.eyebrows) };
   const browMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.1047, 40, 24),
     new THREE.MeshStandardMaterial({ map: browMaps.normal, transparent: true, depthWrite: false, roughness: 0.8 }),
   );
   browMesh.userData.face = true;
   head.add(browMesh);
-  const brows = { mesh: browMesh, maps: browMaps, mood: "normal", make: (mood) => browTexture(isFemale, hairColor, mood) };
+  const brows = { mesh: browMesh, maps: browMaps, mood: "normal", make: (mood) => browTexture(isFemale, hairColor, mood, look.eyebrows) };
   const faces = { normal: faceMap, happy: null, make: () => faceTexture({ ...look, mouth: "grin" }, isFemale, hairColor, skinColor) };
   // Para liberar las dos caras al quitar el personaje (solo una está puesta en cada momento).
   head.userData.faces = faces;

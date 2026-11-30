@@ -7,6 +7,8 @@ import {
   BEARDS,
   BUILDS,
   CELEBRATIONS,
+  EYE_COLORS,
+  EYEBROWS,
   EYES,
   FX_COLOCACION,
   FX_RECEPCION,
@@ -18,6 +20,7 @@ import {
   HAIR_STYLES,
   KNEEPADS,
   MOUTHS,
+  NOSES,
   SHIRTS,
   SHOES,
   SKINS,
@@ -205,6 +208,9 @@ export default function CharacterEditor({ look, onChange, onTabChange, owned = [
         {tab === "cara" && (
           <>
             <Group title="Ojos"><Chips options={EYES} value={look.eyes} onChange={set("eyes")} /></Group>
+            <Group title="Color de ojos"><Swatches label="Color de ojos" options={EYE_COLORS} value={look.eye_color ?? "marron"} onChange={set("eye_color")} /></Group>
+            <Group title="Cejas"><Chips options={EYEBROWS} value={look.eyebrows ?? "normal"} onChange={set("eyebrows")} /></Group>
+            <Group title="Nariz"><Chips options={NOSES} value={look.nose ?? "none"} onChange={set("nose")} /></Group>
             <Group title="Boca"><Chips options={MOUTHS} value={look.mouth} onChange={set("mouth")} /></Group>
             <Group title="Barba"><Chips options={BEARDS} value={look.beard} onChange={set("beard")} /></Group>
             <Group title="Detalles">

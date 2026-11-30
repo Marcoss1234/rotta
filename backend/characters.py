@@ -14,15 +14,21 @@ from user_profile import _profile_response
 # Las opciones deben coincidir con src/app/character/looks.js.
 Build = Literal["male", "female"]
 Skin = Literal["s1", "s2", "s3", "s4", "s5", "s6"]
-Hair = Literal["corto", "rapado", "tupe", "rizos", "raya", "coleta", "moño", "melena", "trenza", "media", "calvo"]
+Hair = Literal[
+    "corto", "rapado", "tupe", "rizos", "raya", "coleta", "moño", "melena", "trenza", "media", "calvo",
+    "afro", "mohicano", "puas", "coletas", "cola-alta", "monos-dobles", "bob", "trenzas-dobles", "rastas", "mullet", "tupe-alto",
+]
 HairColor = Literal[
     "negro", "moreno", "castano-oscuro", "castano", "avellana", "rubio-oscuro", "rubio", "pelirrojo",
     "platino", "gris", "azul", "rosa",
     # De la tienda:
     "neon-verde", "neon-rosa", "morado", "fuego", "plata", "oro",
 ]
-Eyes = Literal["round", "almond", "smiley"]
-Mouth = Literal["smile", "line", "grin", "soft", "open"]
+Eyes = Literal["round", "almond", "smiley", "grandes", "pequenos", "felinos", "tristes", "dormilones", "guino"]
+EyeColor = Literal["marron", "avellana", "verde", "azul", "gris", "negro", "violeta"]
+Eyebrows = Literal["normal", "finas", "gruesas", "arqueadas", "rectas", "enfadadas", "tristes", "levantada", "ninguna"]
+Nose = Literal["none", "punto", "triangulo", "respingona", "boton", "grande", "aguilena", "gato"]
+Mouth = Literal["smile", "line", "grin", "soft", "open", "gato", "lengua", "asombro", "picara", "triste", "colmillos", "dientes"]
 Beard = Literal["none", "stubble", "short", "full", "moustache", "goatee", "moustache_goatee"]
 HairSplit = Literal["vertical", "horizontal"]
 Accent = Literal["none", "blanco", "negro", "naranja", "azul", "rosa", "amarillo", "verde", "morado", "fuego", "neon", "oro"]
@@ -74,6 +80,10 @@ class Character(BaseModel):
     fx_remate: FxRemate = "none"
     fx_recepcion: FxRecepcion = "none"
     fx_colocacion: FxColocacion = "none"
+    # Cara: color de ojos, cejas y nariz (lo de antes sigue igual si no se toca).
+    eye_color: EyeColor = "marron"
+    eyebrows: Eyebrows = "normal"
+    nose: Nose = "none"
     acc_head: AccHead = "none"
     acc_back: AccBack = "none"
     acc_face: AccFace = "none"

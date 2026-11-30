@@ -26,6 +26,17 @@ export const HAIR_STYLES = [
   { id: "trenza", label: "Trenza" },
   { id: "media", label: "Media melena" },
   { id: "calvo", label: "Sin pelo" },
+  { id: "afro", label: "Afro" },
+  { id: "mohicano", label: "Mohicano" },
+  { id: "puas", label: "De puntas" },
+  { id: "coletas", label: "Coletas" },
+  { id: "cola-alta", label: "Cola alta" },
+  { id: "monos-dobles", label: "Moños dobles" },
+  { id: "bob", label: "Media melena corta" },
+  { id: "trenzas-dobles", label: "Trenzas dobles" },
+  { id: "rastas", label: "Rastas" },
+  { id: "mullet", label: "Mullet" },
+  { id: "tupe-alto", label: "Tupé alto" },
 ];
 
 export const HAIR_COLORS = [
@@ -54,6 +65,46 @@ export const EYES = [
   { id: "round", label: "Redondos" },
   { id: "almond", label: "Rasgados" },
   { id: "smiley", label: "Sonrientes" },
+  { id: "grandes", label: "Grandes" },
+  { id: "pequenos", label: "Pequeños" },
+  { id: "felinos", label: "De gato" },
+  { id: "tristes", label: "Tristes" },
+  { id: "dormilones", label: "Dormilones" },
+  { id: "guino", label: "Guiño" },
+];
+
+// Color del iris: el claro (centro) y el oscuro (borde).
+export const EYE_COLORS = [
+  { id: "marron", label: "Marrón", hex: "#9a6a3e", dark: "#3b2416" },
+  { id: "avellana", label: "Avellana", hex: "#b58a3c", dark: "#6b4a14" },
+  { id: "verde", label: "Verde", hex: "#6cc07a", dark: "#1f6a3a" },
+  { id: "azul", label: "Azul", hex: "#5aa7e6", dark: "#1d4f8c" },
+  { id: "gris", label: "Gris", hex: "#9aa6b2", dark: "#4b5563" },
+  { id: "negro", label: "Negro", hex: "#3a3a3f", dark: "#0b0b0d" },
+  { id: "violeta", label: "Violeta", hex: "#a78bfa", dark: "#5b21b6" },
+];
+
+export const EYEBROWS = [
+  { id: "normal", label: "Normales" },
+  { id: "finas", label: "Finas" },
+  { id: "gruesas", label: "Gruesas" },
+  { id: "arqueadas", label: "Arqueadas" },
+  { id: "rectas", label: "Rectas" },
+  { id: "enfadadas", label: "Enfadadas" },
+  { id: "tristes", label: "Tristes" },
+  { id: "levantada", label: "Una levantada" },
+  { id: "ninguna", label: "Sin cejas" },
+];
+
+export const NOSES = [
+  { id: "none", label: "Sin dibujar" },
+  { id: "punto", label: "Puntito" },
+  { id: "triangulo", label: "De cómic" },
+  { id: "respingona", label: "Respingona" },
+  { id: "boton", label: "De botón" },
+  { id: "grande", label: "Grande" },
+  { id: "aguilena", label: "Aguileña" },
+  { id: "gato", label: "De gato" },
 ];
 
 export const MOUTHS = [
@@ -62,6 +113,13 @@ export const MOUTHS = [
   { id: "open", label: "Abierta" },
   { id: "soft", label: "Pequeña" },
   { id: "line", label: "Seria" },
+  { id: "gato", label: "De gato" },
+  { id: "lengua", label: "Con la lengua fuera" },
+  { id: "asombro", label: "Asombrada" },
+  { id: "picara", label: "Pícara" },
+  { id: "triste", label: "Triste" },
+  { id: "colmillos", label: "Con colmillos" },
+  { id: "dientes", label: "Dientes" },
 ];
 
 export const BEARDS = [
@@ -166,6 +224,9 @@ export const normalizeLook = (look) =>
     hair_split: look.hair_split ?? "vertical",
     eyeliner: Boolean(look.eyeliner),
     glasses: look.glasses ?? "none",
+    eye_color: look.eye_color ?? "marron",
+    eyebrows: look.eyebrows ?? "normal",
+    nose: look.nose ?? "none",
     shirt: look.shirt ?? "normal",
     fx_remate: look.fx_remate ?? "none",
     fx_recepcion: look.fx_recepcion ?? "none",
@@ -224,6 +285,9 @@ export function lookFromSeed(seed, female) {
     hair_split: "vertical",
     eyeliner: false,
     glasses: "none",
+    eye_color: "marron",
+    eyebrows: "normal",
+    nose: "none",
     shirt: "normal",
     fx_remate: "none",
     fx_recepcion: "none",
@@ -242,6 +306,9 @@ export function randomLook(current) {
     hair: pick(random, HAIR_STYLES).id,
     hair_color: pick(random, free(HAIR_COLORS)).id,
     eyes: pick(random, EYES).id,
+    eye_color: pick(random, EYE_COLORS).id,
+    eyebrows: pick(random, EYEBROWS).id,
+    nose: pick(random, NOSES).id,
     mouth: pick(random, MOUTHS).id,
     beard: female ? "none" : pick(random, BEARDS).id,
     freckles: random() < 0.25,

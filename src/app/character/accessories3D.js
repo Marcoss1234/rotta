@@ -18,7 +18,7 @@ const standard = (color, { metal = 0, rough = 0.62, double = false, emissive = n
 };
 
 // `ink: false` en las piezas finas o abiertas (capas, membranas): con el trazo se verían raras.
-const piece = (geometry, color, position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1], options = {}) => {
+export const piece = (geometry, color, position = [0, 0, 0], rotation = [0, 0, 0], scale = [1, 1, 1], options = {}) => {
   const mesh = new THREE.Mesh(geometry, color.isMaterial ? color : standard(color, options));
   mesh.position.set(...position);
   mesh.rotation.set(...rotation);
@@ -27,19 +27,19 @@ const piece = (geometry, color, position = [0, 0, 0], rotation = [0, 0, 0], scal
   return mesh;
 };
 
-const sphere = (radius = 1, detail = 14) => new THREE.SphereGeometry(radius, detail, Math.round(detail * 0.7));
-const cone = (radius, height, segments = 14) => new THREE.ConeGeometry(radius, height, segments);
-const cylinder = (top, bottom, height, segments = 14) => new THREE.CylinderGeometry(top, bottom, height, segments);
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
-const torus = (radius, tube, arc = Math.PI * 2) => new THREE.TorusGeometry(radius, tube, 8, 28, arc);
+export const sphere = (radius = 1, detail = 14) => new THREE.SphereGeometry(radius, detail, Math.round(detail * 0.7));
+export const cone = (radius, height, segments = 14) => new THREE.ConeGeometry(radius, height, segments);
+export const cylinder = (top, bottom, height, segments = 14) => new THREE.CylinderGeometry(top, bottom, height, segments);
+export const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+export const torus = (radius, tube, arc = Math.PI * 2) => new THREE.TorusGeometry(radius, tube, 8, 28, arc);
 
-const group = (...children) => {
+export const group = (...children) => {
   const holder = new THREE.Group();
   children.flat(Infinity).forEach((child) => holder.add(child));
   return holder;
 };
 // Lo mismo a cada lado: `side` vale -1 (izquierda) y 1 (derecha).
-const both = (build) => [-1, 1].map((side) => build(side));
+export const both = (build) => [-1, 1].map((side) => build(side));
 
 // Cono con la punta torcida hacia fuera (orejas, cuernos).
 const horn = (side, color, { x, y, z = 0, radius, height, tilt, lean = 0 }) =>
