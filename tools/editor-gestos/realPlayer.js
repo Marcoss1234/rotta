@@ -836,21 +836,26 @@ export function createPoser(group, root, { useSavedPoses = true } = {}) {
     group.getWorldQuaternion(toWorld);
     const platform = shapeName === "plataforma";
     const setting = shapeName === "colocar";
+    // Separación de cada mano al centro del balón (más ancha que el balón: manos abiertas como en un set de verdad).
+    const SET_HAND_GAP = 0.36;
+    // Con la cabeza grande del modelo las manos tapaban la cara: se suben por encima de la frente y un poco hacia delante.
+    const SET_HAND_LIFT = 0.2;
+    const SET_HAND_FORWARD = 0.16;
     // Colocación: cada mano a un lado del balón y el codo calculado para llegar (abierto, hacia fuera y abajo).
     const elbowsAt = [null, null];
     if (setting) {
       const middle = points.hands[0].clone().lerp(points.hands[1], 0.5);
-      const ballCenter = root.localToWorld(new THREE.Vector3(-middle.x * scale, (middle.y + points.jump) * scale - 0.07, -middle.z * scale + 0.06));
+      const ballCenter = root.localToWorld(new THREE.Vector3(-middle.x * scale, (middle.y + points.jump) * scale - 0.07 + SET_HAND_LIFT, -middle.z * scale + 0.06 + SET_HAND_FORWARD));
       [0, 1].forEach((side) => {
         const outward = side === 0 ? -1 : 1;
         const shoulder = bones[`upperarm_${sides[side]}`].getWorldPosition(new THREE.Vector3());
-        const target = ballCenter.clone().add(poseVector(outward, -0.15, 0.1).multiplyScalar(0.12));
+        const target = ballCenter.clone().add(poseVector(outward, 0.05, 0.05).multiplyScalar(SET_HAND_GAP));
         const toTarget = target.clone().sub(shoulder);
         const reach = Math.min(toTarget.length(), armLengths[0] + armLengths[1] - 0.001);
         const along = toTarget.normalize();
         const a = (armLengths[0] ** 2 - armLengths[1] ** 2 + reach ** 2) / (2 * reach);
         const h = Math.sqrt(Math.max(0, armLengths[0] ** 2 - a ** 2));
-        const pole = poseVector(outward, -0.6, 0.15);
+        const pole = poseVector(outward, -0.35, 0.1);
         pole.addScaledVector(along, -pole.dot(along)).normalize();
         const elbow = shoulder.clone().addScaledVector(along, a).addScaledVector(pole, h);
         elbowsAt[side] = { elbow, hand: shoulder.clone().addScaledVector(along, reach) };

@@ -1572,6 +1572,34 @@ function createModelPlayer(scene, element, player, position, female, { showLabel
 
   // Peso y músculo (0-100; 50 es lo normal): solo hacia arriba, el modelo base ya es el normal.
   const level = (value) => Math.max(0, (Math.min(100, Number.isFinite(value) ? value : 50) - 50) / 50);
+  // Brazos: el modelo solo trae las manos (flotantes). Se les ponen tubos pegados a los huesos (manga y antebrazo),
+  // así siguen cualquier postura sin recalcular nada, y cuentan como piezas con trazo.
+  model.updateMatrixWorld(true);
+  ["l", "r"].forEach((side) => {
+    [["upperarm", "lowerarm", "M_Shirt", 0.036, 0.032], ["lowerarm", "hand", "M_Skin", 0.031, 0.026]].forEach(([from, to, materialName, start, end]) => {
+      const bone = model.getObjectByName(`${from}_${side}`);
+      const child = model.getObjectByName(`${to}_${side}`);
+      const material = own.get(materialName);
+      if (!bone || !child || !material) return;
+      const worldScale = bone.getWorldScale(new THREE.Vector3()).x || 1;
+      const offset = child.position.clone();
+      const length = offset.length();
+      if (length < 1e-5) return;
+      // Medidas en metros del modelo; los huesos pueden venir con otra escala.
+      const geometry = new THREE.CylinderGeometry(end / worldScale, start / worldScale, length, 14, 1, false);
+      const tube = new THREE.Mesh(geometry, material);
+      tube.position.copy(offset).multiplyScalar(0.5);
+      tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), offset.normalize());
+      tube.userData.arm = true;
+      bone.add(tube);
+      meshes.push(tube);
+      // Redondea la articulación (hombro o codo).
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(start / worldScale, 14, 10), material);
+      joint.userData.arm = true;
+      bone.add(joint);
+      meshes.push(joint);
+    });
+  });
   meshes.forEach((mesh) => {
     const dictionary = mesh.morphTargetDictionary;
     if (dictionary?.Weight !== undefined) mesh.morphTargetInfluences[dictionary.Weight] = level(look.weight);
