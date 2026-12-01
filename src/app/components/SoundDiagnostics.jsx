@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Dialog } from "@/app/ui/index.js";
-import { soundEvents, soundReport, testAudioElement, testWebAudio } from "@/app/components/board/boardSounds.js";
+import { soundEvents, soundReport, testAudioElement, testRenderedAudio, testWebAudio } from "@/app/components/board/boardSounds.js";
 
 // Para saber por qué no suena: enseña cómo está el audio y deja probar los dos caminos (Web Audio y un <audio> normal).
 // Se puede copiar el texto y mandármelo.
@@ -30,8 +30,11 @@ export default function SoundDiagnostics({ onClose }) {
           <button type="button" className={button} onClick={() => run("audio normal", testAudioElement)}>
             Prueba 2 (pitido grave)
           </button>
+          <button type="button" className={button} onClick={() => run("sonido fabricado", testRenderedAudio)}>
+            Prueba 3 (pitido muy agudo)
+          </button>
         </div>
-        <p className="text-xs text-ink-muted">Dime si oyes la 1, la 2, las dos o ninguna. Mira también que el interruptor de silencio del lateral no esté en naranja.</p>
+        <p className="text-xs text-ink-muted">Dime cuáles oyes (1, 2, 3) o si no oyes ninguna. Mira también que el interruptor de silencio del lateral no esté en naranja.</p>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-control bg-raised p-3 text-[11px] leading-snug text-ink">{text}</pre>
         <div className="flex gap-2">
           <button type="button" className={button} onClick={() => refresh((value) => value + 1)}>

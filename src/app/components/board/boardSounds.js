@@ -649,3 +649,54 @@ export async function testAudioElement() {
     return `el navegador la ha rechazado (${error?.name ?? "error"})`;
   }
 }
+
+// Un audio ya hecho (AudioBuffer) a un archivo WAV de 16 bits, para poder sonar con un <audio> normal.
+export function wavFromBuffer(buffer) {
+  const samples = buffer.getChannelData(0);
+  const bytes = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(bytes);
+  const text = (offset, value) => [...value].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((sample, index) => view.setInt16(44 + index * 2, Math.max(-1, Math.min(1, sample)) * 32767, true));
+  return new Blob([bytes], { type: "audio/wav" });
+}
+
+// Prueba 3: el sonido se fabrica sin altavoz (OfflineAudioContext) y suena con un <audio>. Si esta se oye y la 1 no, el
+// sonido de la app puede ir por aquí cuando Web Audio no arranca.
+export async function testRenderedAudio() {
+  const Offline = window.OfflineAudioContext ?? window.webkitOfflineAudioContext;
+  if (!Offline) return "este navegador no puede fabricar sonidos aparte";
+  try {
+    const rate = 44100;
+    const offline = new Offline(1, Math.floor(rate * 0.45), rate);
+    const oscillator = offline.createOscillator();
+    const gain = offline.createGain();
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, 0);
+    gain.gain.exponentialRampToValueAtTime(0.4, 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, 0.44);
+    oscillator.connect(gain).connect(offline.destination);
+    oscillator.start();
+    const buffer = await offline.startRendering();
+    const url = URL.createObjectURL(wavFromBuffer(buffer));
+    const element = new window.Audio(url);
+    await element.play();
+    element.onended = () => URL.revokeObjectURL(url);
+    soundLog("prueba 3: sonido fabricado y reproducido");
+    return "enviado";
+  } catch (error) {
+    soundLog(`prueba 3: ${error?.name ?? "error"}`);
+    return `no se pudo (${error?.name ?? "error"})`;
+  }
+}

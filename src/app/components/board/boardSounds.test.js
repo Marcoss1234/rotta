@@ -25,6 +25,22 @@ class FakeContext {
   createBufferSource() { return { connect: () => {}, start: () => {} }; }
 }
 
+describe("sonidos fabricados aparte", () => {
+  it("un audio hecho se convierte en un WAV válido de 16 bits", async () => {
+    const { wavFromBuffer } = await import("@/app/components/board/boardSounds.js");
+    const data = new Float32Array([0, 0.5, -0.5, 1]);
+    const blob = wavFromBuffer({ sampleRate: 44100, getChannelData: () => data });
+    expect(blob.size).toBe(44 + 8);
+    const bytes = new Uint8Array(await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsArrayBuffer(blob);
+    }));
+    expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
+    expect(new DataView(bytes.buffer).getInt16(44 + 6, true)).toBe(32767);
+  });
+});
+
 describe("el audio de la app en el iPhone", () => {
   beforeEach(() => {
     created.length = 0;
