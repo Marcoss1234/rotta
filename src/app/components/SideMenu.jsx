@@ -3,7 +3,6 @@ import { ChevronRight, Volume2, VolumeX, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import Avatar from "@/app/components/Avatar.jsx";
 import { roleLabel } from "@/app/roles.js";
-import SoundDiagnostics from "@/app/components/SoundDiagnostics.jsx";
 import { playTap, resetSound, setSoundEnabled, soundEnabled } from "@/app/components/board/boardSounds.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { useClubIdentity } from "@/app/clubIdentity.js";
@@ -18,7 +17,6 @@ export default function SideMenu({ open, onClose, user, groups, unread }) {
   const panelRef = useRef(null);
   // Sonidos de la app (el "plup" de los botones y los golpes de la pizarra 3D).
   const [sound, setSound] = useState(soundEnabled);
-  const [diagnostics, setDiagnostics] = useState(false);
 
   // Al cerrar se deja un momento montado para que salga deslizándose.
   useEffect(() => {
@@ -142,12 +140,6 @@ export default function SideMenu({ open, onClose, user, groups, unread }) {
               <span className="flex-1">¿No suena? Toca aquí para reactivarlo</span>
             </button>
           )}
-          {sound && (
-            <button type="button" onClick={() => setDiagnostics(true)} className="flex min-h-11 w-full items-center gap-3 rounded-control px-4 text-left text-sm text-ink-muted transition-ui hover:bg-raised">
-              <span className="flex-1">Diagnóstico de sonido</span>
-            </button>
-          )}
-          {diagnostics && <SoundDiagnostics onClose={() => setDiagnostics(false)} />}
         </div>
       </nav>
     </div>
