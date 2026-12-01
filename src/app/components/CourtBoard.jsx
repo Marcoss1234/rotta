@@ -50,43 +50,6 @@ function courtLayout(width, height, figure = 1) {
   const cy = spare + HEADROOM - FAR.y * w;
   return { w, cx: width / 2, cy, height: Math.ceil(needed) };
 }
-// Si dos personajes quedan tan cerca que se tapan (o se pisan los nombres), se apartan un poco al dibujarlos, sobre todo
-// de lado. Solo cambia cómo se ven: su sitio guardado es el mismo. Unas pocas vueltas bastan para que todos tengan hueco.
-function spreadOut(items) {
-  const placed = items.map((item) => ({ ...item }));
-  for (let round = 0; round < 12; round += 1) {
-    let moved = false;
-    for (let a = 0; a < placed.length; a += 1) {
-      for (let b = a + 1; b < placed.length; b += 1) {
-        const one = placed[a];
-        const two = placed[b];
-        const size = (one.size + two.size) / 2;
-        // Lo que ocupa cada uno: el ancho de su nombre (unos 80 px) y el alto de la figura.
-        const minX = 88 * Math.max(0.9, Math.min(1.25, size));
-        const minY = FIGURE_H * size * 0.62;
-        const dx = two.left - one.left;
-        const dy = two.top - one.top;
-        if (Math.abs(dx) >= minX || Math.abs(dy) >= minY) continue;
-        // Se separan por donde menos cuesta: de lado si ya casi caben, si no también un poco hacia arriba y abajo.
-        const pushX = (minX - Math.abs(dx)) / 2;
-        const pushY = (minY - Math.abs(dy)) / 2;
-        if (pushX <= pushY * 1.6) {
-          const side = dx === 0 ? (a % 2 ? 1 : -1) : Math.sign(dx);
-          one.left -= side * pushX;
-          two.left += side * pushX;
-        } else {
-          const side = dy === 0 ? 1 : Math.sign(dy);
-          one.top -= side * pushY;
-          two.top += side * pushY;
-        }
-        moved = true;
-      }
-    }
-    if (!moved) break;
-  }
-  return placed;
-}
-
 // El puesto abreviado, debajo de cada personaje.
 const POSITION_ABBR = { Colocador: "COL", Opuesto: "OPU", Receptor: "REC", Central: "CEN", Líbero: "LÍB" };
 // En las pruebas (sin 3D) se quedan las chapas.
@@ -524,13 +487,11 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
   const onCourt = players.filter((player) => player.court);
   const onBench = players.filter((player) => !player.court);
   const moving = drag?.moved ? drag : null;
-  // Dónde se dibuja cada uno en la pista inclinada (apartados un poco si se tapan).
-  const placed = spreadOut(
-    onCourt.map((player) => {
-      const at = projectCourt(player.court.x, player.court.y);
-      return { player, at, left: layout.cx + at.x * layout.w, top: layout.cy + at.y * layout.w, size: at.s * figure };
-    }),
-  );
+  // Dónde se dibuja cada uno en la pista inclinada: justo donde se ha puesto (se pueden juntar).
+  const placed = onCourt.map((player) => {
+    const at = projectCourt(player.court.x, player.court.y);
+    return { player, at, left: layout.cx + at.x * layout.w, top: layout.cy + at.y * layout.w };
+  });
   const counter = (
     <span className="flex shrink-0 items-center gap-1">
       <span className="text-xs font-semibold text-ink-muted">
