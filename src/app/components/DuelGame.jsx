@@ -460,8 +460,6 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     });
     if (corners.every((corner) => !corner.behind && Number.isFinite(corner.x))) hitbox = corners.map((corner) => `${corner.x},${corner.y}`).join(" ");
   }
-  // Dónde se ve el balón en la pantalla (para el aro con el que se empieza a deslizar).
-  const ballScreen = phase === "swipe" && project.current && ballWorld ? project.current(...ballWorld) : null;
   const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
 
   const banner = (() => {
@@ -533,14 +531,6 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
             onKeyDown={onKey}
             className="absolute inset-0 z-[5] touch-none select-none focus-visible:outline-none"
           />
-          {/* El aro sobre el balón: ahí se empieza a deslizar, hacia arriba. */}
-          {ballScreen && !trail.length && (
-            <span aria-hidden="true" className="pointer-events-none absolute z-[6] flex flex-col items-center" style={{ left: ballScreen.x, top: ballScreen.y, transform: "translate(-50%, -50%)" }}>
-              <span className="h-20 w-20 animate-ping rounded-full border-4 border-white/80" />
-              <span className="absolute h-14 w-14 rounded-full border-4 border-white shadow-[0_0_18px_rgba(255,255,255,0.9)]" />
-              <span className="absolute -bottom-16 font-score text-3xl text-white drop-shadow">↑</span>
-            </span>
-          )}
         </>
       )}
 
@@ -587,7 +577,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
 
       {phase === "swipe" && (
         <p className="pointer-events-none absolute inset-x-0 top-24 z-10 animate-pulse text-center" role="status">
-          <span className="inline-block rounded-full bg-black/65 px-5 py-2 font-title text-xl text-white">¡Desliza desde el balón!</span>
+          <span className="inline-block rounded-full bg-black/65 px-5 py-2 font-title text-xl text-white">¡Desliza hacia la red!</span>
           {swipeNote && <span className="mt-2 block text-sm font-semibold text-amber-200 drop-shadow">{swipeNote}</span>}
           {live && (
             <span className="mt-2 inline-block rounded-full px-4 py-1 font-title text-lg text-black" style={{ background: trailColor(live.level) }}>
