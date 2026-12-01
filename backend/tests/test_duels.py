@@ -88,11 +88,16 @@ def test_el_viento_mueve_el_balon_igual_para_los_dos():
     assert all(abs(wind["x"]) <= duels.WIND_SIDE and abs(wind["d"]) <= duels.WIND_DEPTH for wind in winds)
 
 
-def test_recibir_solo_dentro_del_radio_y_a_tiempo():
+def test_recibir_solo_dentro_del_rectangulo_y_a_tiempo():
     shot = {"x": 0.5, "depth": 0.5, "points": 1}
+    w, d = duels.RECEIVE_HALF_WIDTH, duels.RECEIVE_HALF_DEPTH
     assert duels.is_received(shot, hit(0.5, 0.5), 0)
-    assert duels.is_received(shot, hit(0.5 + duels.RECEIVE_RADIUS - 0.01, 0.5), 0)
-    assert not duels.is_received(shot, hit(0.5 + duels.RECEIVE_RADIUS + 0.02, 0.5), 0)
+    # Es un rectángulo (más ancho que largo), no un círculo: cabe más de lado que de largo.
+    assert duels.is_received(shot, hit(0.5 + w - 0.005, 0.5 + d - 0.005), 0)
+    assert duels.is_received(shot, hit(0.5 - w + 0.005, 0.5 - d + 0.005), 0)
+    assert not duels.is_received(shot, hit(0.5 + w + 0.01, 0.5), 0)
+    assert not duels.is_received(shot, hit(0.5, 0.5 + d + 0.01), 0)
+    assert duels.is_received(shot, hit(0.5 + d + 0.01, 0.5), 0)  # a lo ancho aún entra donde a lo largo ya no
     assert not duels.is_received(shot, None, 0)
     # A tiempo: cada saque va más rápido, con una pequeña tolerancia.
     assert duels.flight_ms(1) < duels.flight_ms(0)
@@ -267,7 +272,7 @@ def test_efecto_y_flotante_cambian_donde_cae_y_lo_dificil_que_es_recibirlo():
     # El flotante llega más despacio, el potente antes; y a un flotante hay que acercarse más.
     assert duels.flight_ms(0, "power") == duels.flight_ms(0) < duels.flight_ms(0, "float")
     spot = {"x": 0.5, "depth": 0.5, "points": 1}
-    near = hit(0.5 + duels.RECEIVE_RADIUS - 0.01, 0.5)
+    near = hit(0.5 + duels.RECEIVE_HALF_WIDTH - 0.01, 0.5)
     assert duels.is_received(spot, near, 0) and not duels.is_received({**spot, "kind": "float"}, near, 0)
     # No llega a las esquinas del fondo: como mucho 2 puntos.
     shots, _ = duels.score_serves([{**CORNER, "kind": "float"}, CORNER], CALM)
@@ -286,3 +291,17 @@ def test_los_saques_nuevos_se_validan_y_llegan_al_que_recibe(admin):
     assert (incoming[0]["kind"], incoming[0]["curve"]) == ("float", 0.5) and (incoming[1]["kind"], incoming[1]["curve"]) == ("power", 0.0)
     # Los duelos y saques de antes (sin curva ni tipo) siguen valiendo.
     assert turn(luis, duel["id"], receptions=NOTHING, serves=[MIDDLE] * 5).status_code == 200
+
+
+def test_el_trazo_del_dedo_se_guarda_y_le_llega_al_que_recibe(admin):
+    ana, _ = member(admin, "token-ana")
+    luis, luis_id = member(admin, "token-luis")
+    duel = ana.post("/api/duelos", json={"rival_id": luis_id}).json()
+    path = [0, 0.4, 0.8, 1, 0.8, 0.4, 0.1, 0]
+    # El trazo son hasta 8 números de -1 a 1; si no, no vale.
+    assert turn(ana, duel["id"], serves=[{**CORNER, "path": [0, 2]}] * 5).status_code == 422
+    assert turn(ana, duel["id"], serves=[{**CORNER, "path": [0.1] * 9}] * 5).status_code == 422
+    served = turn(ana, duel["id"], serves=[{**CORNER, "curve": 0.6, "path": path}, *[CORNER] * 4])
+    assert served.status_code == 200, served.text
+    incoming = mine(luis, duel["id"])["incoming"]
+    assert incoming[0]["path"] == path and incoming[1]["path"] is None

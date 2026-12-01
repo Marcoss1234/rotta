@@ -132,50 +132,41 @@ export function serveBallSpot(scene, time) {
 
 // El efecto del saque en el aire: el balón se abulta hacia el lado de la curva y vuelve a la línea al caer; el flotante tiembla.
 // Devuelve cuánto se desvía en x (pizarra) en ese momento, o 0 antes del golpe y después de llegar.
+// Lo que se desvía a un lado el balón con una curva dibujada al máximo (en la pizarra: 0,22 de ancho = 2,2 m). Una curva del 20 % de la longitud del trazo ya cuenta como máxima.
+export const PATH_REACH = 0.22;
 export function flightOffset(scene, time) {
-  const { curve = 0, kind = "power" } = scene.fx ?? {};
+  const { curve = 0, kind = "power", path = null } = scene.fx ?? {};
   if (time <= scene.contact || time >= scene.arrival) return 0;
   const f = (time - scene.contact) / Math.max(1, scene.arrival - scene.contact);
   const side = scene.runId === "rival" ? -1 : 1; // el rival mira al revés: su derecha es nuestra izquierda
-  const bulge = curve * 0.05 * Math.sin(Math.PI * f);
+  // Si hay trazo del dedo, el balón se desvía siguiendo su forma (hasta PATH_REACH, 2,2 m, con la curva más fuerte que se puede dibujar); si no, un arco sencillo del lado del efecto.
+  let bulge;
+  if (Array.isArray(path) && path.length > 1) {
+    const at = f * (path.length - 1);
+    const i = Math.min(path.length - 2, Math.floor(at));
+    bulge = (path[i] + (path[i + 1] - path[i]) * (at - i)) * PATH_REACH;
+  } else {
+    bulge = curve * 0.05 * Math.sin(Math.PI * f);
+  }
   const wobble = kind === "float" ? 0.012 * Math.sin(f * 22) * Math.sin(Math.PI * Math.min(1, f * 1.15)) : 0;
   return side * (bulge + wobble);
 }
 
-// Recibir arrastrando: el jugador va hacia donde pones el dedo, con una velocidad máxima y con aceleración y frenado (si no, bastaría tocar
-// donde cae el balón, y se movería a trompicones).
-export const RECEIVE_SPEED = 5.2; // m/s
-export const RECEIVE_ACCEL = 17; // m/s²
-const STEP_MS = 8;
-/**
- * Un paso de `ms` milisegundos de quien se mueve: `state` = { pos (pizarra, de 0 a 1; la pista mide 10 x 19 m), vel (m/s) }.
- * Acelera hacia `target`, frena a tiempo para llegar parado y no se pasa. Sin `target` solo frena.
- */
-export function steer(state, target, ms) {
-  let { pos, vel } = state;
-  let left = Math.min(100, Math.max(0, ms));
-  while (left > 0) {
-    const dt = Math.min(STEP_MS, left) / 1000;
-    left -= STEP_MS;
-    const dx = target ? (target.x - pos.x) * 10 : 0;
-    const dy = target ? (target.y - pos.y) * 19 : 0;
-    const distance = Math.hypot(dx, dy);
-    // La velocidad que querría llevar: la máxima, o la que permite frenar justo en el destino.
-    const wanted = target ? Math.min(RECEIVE_SPEED, Math.sqrt(2 * RECEIVE_ACCEL * 0.9 * distance)) : 0;
-    const want = distance > 1e-6 ? { x: (dx / distance) * wanted, y: (dy / distance) * wanted } : { x: 0, y: 0 };
-    // Cambia su velocidad hacia la que quiere, como mucho lo que acelera en este paso.
-    let ax = want.x - vel.x;
-    let ay = want.y - vel.y;
-    const change = Math.hypot(ax, ay);
-    const room = RECEIVE_ACCEL * dt;
-    if (change > room) {
-      ax = (ax / change) * room;
-      ay = (ay / change) * room;
-    }
-    vel = { x: vel.x + ax, y: vel.y + ay };
-    pos = { x: pos.x + (vel.x * dt) / 10, y: pos.y + (vel.y * dt) / 19 };
-    // Llega: se queda parado en el destino.
-    if (target && distance < 0.04 && Math.hypot(vel.x, vel.y) < 0.4) return { pos: { x: target.x, y: target.y }, vel: { x: 0, y: 0 } };
-  }
-  return { pos, vel };
+// Recibir arrastrando: el jugador va pegado al dedo, a la misma velocidad que lo mueves (sin límite de velocidad: por muy rápido que
+// vayas, te sigue). Solo se suaviza un instante (35 ms) para que los pasos no den saltos en la pantalla.
+export const FOLLOW_MS = 35;
+/** Un paso de `ms` ms: `state` = { pos (pizarra, de 0 a 1), vel (m/s, solo para la animación) }; sin `target` se queda donde está. */
+export function follow(state, target, ms) {
+  if (!target) return { pos: state.pos, vel: { x: 0, y: 0 } };
+  const k = 1 - Math.exp(-Math.max(0, ms) / FOLLOW_MS);
+  const pos = { x: state.pos.x + (target.x - state.pos.x) * k, y: state.pos.y + (target.y - state.pos.y) * k };
+  const dt = Math.max(1, ms) / 1000;
+  return { pos, vel: { x: ((pos.x - state.pos.x) * 10) / dt, y: ((pos.y - state.pos.y) * 19) / dt } };
 }
+
+// El rectángulo de recepción que lleva el dedo (en la pizarra, medio ancho y medio largo): lo que mide en el campo del que saca
+// (RECEIVE_HALF_*) pasado a la pizarra (el ancho del campo es 0,9 de la pizarra; el largo, 90/190).
+export const receiveBox = (kind = "power") => {
+  const scale = kind === "float" ? 0.8 : 1;
+  return { halfX: 0.09 * 0.9 * scale, halfY: (0.06 * 90) / 190 * scale };
+};

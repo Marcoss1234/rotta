@@ -4,14 +4,16 @@
 export const SERVES = 5;
 // Recibir (igual que en backend/duels.py): a cuánto del bote hay que tocar, lo que tarda en llegar cada saque (cada uno
 // un poco más rápido) y lo que vale recibir o que el saque no entre.
-export const RECEIVE_RADIUS = 0.12;
+// El que recibe lleva en el dedo un rectángulo pequeño en el suelo: si el balón cae dentro, lo recibe (medio rectángulo, en fracción del campo).
+export const RECEIVE_HALF_WIDTH = 0.09;
+export const RECEIVE_HALF_DEPTH = 0.06;
 export const RECEIVE_POINTS = 2;
 export const FAULT_POINTS = 1;
 export const TIME_GRACE_MS = 150;
 // Tipos de saque (como en backend/duels.py): el potente llega antes; el flotante, más tarde, tiembla y no pasa de 2 puntos.
-export const FLOAT_RADIUS = 0.1;
+export const FLOAT_BOX_SCALE = 0.8; // el rectángulo, un 20 % más pequeño ante un flotante
 export const FLOAT_MAX_POINTS = 2;
-export const CURVE_SIDE = 0.12;
+export const CURVE_SIDE = 0.25;
 const FLOAT_WOBBLE_SIDE = 0.1;
 const FLOAT_WOBBLE_DEPTH = 0.07;
 const FLIGHT_BY_KIND = { power: 0.92, float: 1.1 };
@@ -21,7 +23,8 @@ export const flightMs = (index, kind = "power") => Math.round(1500 * 0.93 ** ind
 export function isReceived(shot, tap, index) {
   const kind = shot.kind ?? "power";
   if (!tap || tap.time > flightMs(index, kind) + TIME_GRACE_MS) return false;
-  return Math.hypot(tap.x - shot.x, tap.depth - shot.depth) <= (kind === "float" ? FLOAT_RADIUS : RECEIVE_RADIUS);
+  const scale = kind === "float" ? FLOAT_BOX_SCALE : 1;
+  return Math.abs(tap.x - shot.x) <= RECEIVE_HALF_WIDTH * scale && Math.abs(tap.depth - shot.depth) <= RECEIVE_HALF_DEPTH * scale;
 }
 
 // Qué pasa con un saque que llega: "fault" (red o fuera), "received" o "ace" (cae sin que lo reciban).

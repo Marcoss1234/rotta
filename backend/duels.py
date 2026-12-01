@@ -8,7 +8,7 @@ Saque contra recepción, en tres turnos (cada uno con 48 h):
 Cada saque son dos toques en el móvil: la dirección (`aim`, de 0 a 1, de izquierda a derecha) y la fuerza (`power`,
 de 0 a 1). El servidor calcula dónde cae el balón en el campo contrario, con un poco de viento que es el mismo para los
 dos, y cuántos puntos vale. Para recibir, el móvil manda dónde tocó el jugador y cuánto tardó (`Reception`): si estaba
-a menos de RECEIVE_RADIUS del bote y a tiempo, el saque se recibe. Al final se dan los Club Coins (con tope diario).
+dentro del rectángulo de recepción (RECEIVE_HALF) alrededor del bote y a tiempo, el saque se recibe. Al final se dan los Club Coins (con tope diario).
 
 Lo calcula el servidor (no el móvil), con la misma cuenta que usa la web para la animación (src/app/duels.js).
 """
@@ -45,7 +45,10 @@ WIND_SIDE = 0.08
 WIND_DEPTH = 0.06
 # Recibir: a cuánto del bote (en fracción del campo) hay que tocar, lo que tarda en llegar cada saque (cada uno un poco
 # más rápido) y la tolerancia de tiempo (el móvil mide el tiempo, no el servidor).
-RECEIVE_RADIUS = 0.12
+# El que recibe tiene en el dedo un rectángulo pequeño (en el suelo): si el balón cae dentro, lo ha recibido. Medidas de medio rectángulo,
+# en fracción del campo (de 9 m): 0,09 de ancho (0,8 m) y 0,06 de largo (0,55 m); un flotante, un 20 % más pequeño.
+RECEIVE_HALF_WIDTH = 0.09
+RECEIVE_HALF_DEPTH = 0.06
 RECEIVE_POINTS = 2
 FAULT_POINTS = 1
 FLIGHT_MS = 1500
@@ -54,10 +57,10 @@ TIME_GRACE_MS = 150
 # Tipos de saque (se eligen al deslizar el dedo): el potente llega antes; el flotante tarda más, tiembla en el aire (por eso es
 # más difícil de colocarse bajo él: radio menor) y no llega a las esquinas del fondo (como mucho 2 puntos).
 FLIGHT_BY_KIND = {"power": 0.92, "float": 1.1}
-FLOAT_RADIUS = 0.10
+FLOAT_BOX_SCALE = 0.8
 FLOAT_MAX_POINTS = 2
 # Efecto: cuánto desvía a un lado el balón el efecto máximo (curva de 1), y cuánto tiembla un flotante.
-CURVE_SIDE = 0.12
+CURVE_SIDE = 0.25
 FLOAT_WOBBLE_SIDE = 0.10
 FLOAT_WOBBLE_DEPTH = 0.07
 
@@ -80,6 +83,8 @@ class Serve(BaseModel):
     power: Unit
     curve: Annotated[float, Field(ge=-1, le=1)] = 0.0
     kind: Literal["power", "float"] = "power"
+    # La forma del trazo del dedo (desvío a un lado en 8 puntos del recorrido, de -1 a 1): solo para dibujar el vuelo igual que el trazo.
+    path: Optional[List[Annotated[float, Field(ge=-1, le=1)]]] = Field(default=None, max_length=8)
 
 
 class Reception(BaseModel):
@@ -166,14 +171,14 @@ def flight_ms(index, kind="power"):
 
 
 def is_received(shot, reception, index):
-    """¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? (solo tiene sentido si el saque entró)."""
+    """¿Estaba a tiempo y con el rectángulo de recepción sobre donde cayó el saque? (solo tiene sentido si el saque entró)."""
     if not reception:
         return False
     kind = shot.get("kind", "power")
     if reception["time"] > flight_ms(index, kind) + TIME_GRACE_MS:
         return False
-    radius = FLOAT_RADIUS if kind == "float" else RECEIVE_RADIUS
-    return math.hypot(reception["x"] - shot["x"], reception["depth"] - shot["depth"]) <= radius
+    scale = FLOAT_BOX_SCALE if kind == "float" else 1
+    return abs(reception["x"] - shot["x"]) <= RECEIVE_HALF_WIDTH * scale and abs(reception["depth"] - shot["depth"]) <= RECEIVE_HALF_DEPTH * scale
 
 
 def judge(shot, reception, index):
@@ -192,7 +197,7 @@ def score_serves(serves, winds):
         points = points_at(x, depth)
         if kind == "float":
             points = min(points, FLOAT_MAX_POINTS)
-        shots.append({"aim": serve["aim"], "power": serve["power"], "curve": curve, "kind": kind, "x": x, "depth": depth, "points": points})
+        shots.append({"aim": serve["aim"], "power": serve["power"], "curve": curve, "kind": kind, "path": serve.get("path"), "x": x, "depth": depth, "points": points})
     return shots, sum(shot["points"] for shot in shots)
 
 
@@ -349,7 +354,7 @@ def _view(duel, me, people):
         "expires_at": duel["expires_at"],
         "winds": duel["winds"],
         # Los saques del otro que me toca recibir: dónde caen (coordenadas de su campo).
-        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"], "kind": shot.get("kind", "power"), "curve": shot.get("curve", 0.0)} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
+        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"], "kind": shot.get("kind", "power"), "curve": shot.get("curve", 0.0), "path": shot.get("path")} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
         "mine": summary.get(me) if finished else None,
         "theirs": summary.get(other) if finished else None,
         "result": None if not finished else "tie" if winner is None else "won" if winner == me else "lost",
@@ -401,10 +406,11 @@ async def list_duels(user=Depends(require_approved), db=Depends(get_db)):
             "win_coins": WIN_COINS,
             "play_coins": PLAY_COINS,
             "daily_coins": DAILY_COINS,
-            "receive_radius": RECEIVE_RADIUS,
+            "receive_half_width": RECEIVE_HALF_WIDTH,
+            "receive_half_depth": RECEIVE_HALF_DEPTH,
             "receive_points": RECEIVE_POINTS,
             "fault_points": FAULT_POINTS,
-            "float_radius": FLOAT_RADIUS,
+            "float_box_scale": FLOAT_BOX_SCALE,
             "float_max_points": FLOAT_MAX_POINTS,
         },
     }

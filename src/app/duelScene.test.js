@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECEIVE_ACCEL, RECEIVE_SPEED, steer, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { FOLLOW_MS, PATH_REACH, flightOffset, follow, receiveBox, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
 
@@ -92,47 +92,56 @@ describe("duelScene", () => {
     expect(reacted.recording.tracks.some((track) => track.id === "me")).toBe(true);
   });
 
-  it("steer: arranca acelerando, no pasa de la velocidad máxima, frena y llega parado sin pasarse", () => {
-    const start = { pos: { x: 0.5, y: 0.82 }, vel: { x: 0, y: 0 } };
-    const far = { x: 0.9, y: 0.55 };
-    const speedOf = (state) => Math.hypot(state.vel.x, state.vel.y);
-    // No sale de golpe a toda velocidad: en 50 ms va a menos de la mitad de la máxima.
-    const early = steer(start, far, 50);
-    expect(speedOf(early)).toBeLessThan(RECEIVE_SPEED / 2);
-    expect(speedOf(early)).toBeCloseTo(RECEIVE_ACCEL * 0.05, 0);
-    // Corriendo no pasa de la máxima.
-    let state = start;
-    let fastest = 0;
-    for (let ms = 0; ms < 1500; ms += 16) {
-      state = steer(state, far, 16);
-      fastest = Math.max(fastest, speedOf(state));
+  it("follow: el jugador va pegado al dedo a la misma velocidad que lo mueves, sin límite, y sin dedo se queda quieto", () => {
+    // Un dedo que va rapidísimo (9 m en 120 ms, mucho más que un jugador): a los 4 pasos ya está casi encima.
+    let state = { pos: { x: 0.5, y: 0.82 }, vel: { x: 0, y: 0 } };
+    const target = { x: 0.95, y: 0.6 };
+    for (let ms = 0; ms < 120; ms += 16) state = follow(state, target, 16);
+    const missing = Math.hypot((target.x - state.pos.x) * 10, (target.y - state.pos.y) * 19);
+    expect(missing).toBeLessThan(0.5);
+    // Si el dedo se mueve despacio, va igual que él (con un retraso de unos 35 ms: casi nada).
+    let slow = { pos: { x: 0.5, y: 0.8 }, vel: { x: 0, y: 0 } };
+    let finger = { x: 0.5, y: 0.8 };
+    for (let ms = 0; ms < 1000; ms += 16) {
+      finger = { x: finger.x + 0.0016, y: finger.y };
+      slow = follow(slow, finger, 16);
     }
-    expect(fastest).toBeLessThanOrEqual(RECEIVE_SPEED + 0.05);
-    expect(fastest).toBeGreaterThan(RECEIVE_SPEED - 0.5);
-    // Llega parado exactamente al destino y no se pasa nunca de él (a lo largo del camino, la posición no supera el destino).
-    const way = { x: (far.x - start.pos.x) * 10, y: (far.y - start.pos.y) * 19 };
-    const length = Math.hypot(way.x, way.y);
-    let pastTarget = -Infinity;
-    for (let ms = 0; ms < 4000; ms += 16) {
-      state = steer(state, far, 16);
-      const along = (((state.pos.x - far.x) * 10) * way.x + ((state.pos.y - far.y) * 19) * way.y) / length;
-      pastTarget = Math.max(pastTarget, along);
-    }
-    expect(state.pos).toEqual(far);
-    expect(state.vel).toEqual({ x: 0, y: 0 });
-    expect(pastTarget).toBeLessThanOrEqual(0.02); // como mucho 2 cm: no se nota
-    // Sin destino, frena (a trozos: un paso largo se recorta para que no dé saltos).
-    let coasting = { pos: start.pos, vel: { x: 5, y: 0 } };
-    for (let ms = 0; ms < 600; ms += 16) coasting = steer(coasting, null, 16);
-    expect(speedOf(coasting)).toBeLessThan(0.1);
-    expect(steer(start, far, 99999).pos.x).toBeLessThan(0.9 + 1e-9);
+    expect(Math.hypot((finger.x - slow.pos.x) * 10, (finger.y - slow.pos.y) * 19)).toBeLessThan(0.45);
+    expect(FOLLOW_MS).toBeLessThanOrEqual(50);
+    // Sin destino, quieto.
+    expect(follow(state, null, 16).pos).toBe(state.pos);
+    // Es continuo: un paso no teletransporta a la meta.
+    expect(follow({ pos: { x: 0.5, y: 0.8 }, vel: { x: 0, y: 0 } }, { x: 0.9, y: 0.6 }, 16).pos.x).toBeLessThan(0.9);
   });
 
-  it("steer: cambiar de destino sobre la marcha gira sin teletransportarse (la posición es continua)", () => {
-    let state = { pos: { x: 0.5, y: 0.82 }, vel: { x: 0, y: 0 } };
-    for (let ms = 0; ms < 400; ms += 16) state = steer(state, { x: 0.9, y: 0.6 }, 16);
-    const before = state.pos;
-    const after = steer(state, { x: 0.1, y: 0.95 }, 16).pos;
-    expect(Math.hypot((after.x - before.x) * 10, (after.y - before.y) * 19)).toBeLessThan(0.12);
+  it("receiveBox: el rectángulo es más ancho que largo y el del flotante, más pequeño", () => {
+    const box = receiveBox("power");
+    expect(box.halfX * 10).toBeCloseTo(0.81, 1); // ~1,6 m de ancho
+    expect(box.halfY * 19).toBeCloseTo(0.54, 1); // ~1,1 m de largo
+    expect(box.halfX * 10).toBeGreaterThan(box.halfY * 19);
+    expect(receiveBox("float").halfX).toBeLessThan(box.halfX);
+  });
+
+  it("flightOffset: el balón se desvía siguiendo la forma del trazo y llega a su línea", () => {
+    const scene = { contact: 1000, arrival: 2000, runId: "me", fx: { curve: 0.6, kind: "power", path: [0, 0.5, 1, 0.5, 0, -0.5, -1, 0] } };
+    const at = (f) => flightOffset(scene, 1000 + f * 1000);
+    expect(at(0)).toBe(0);
+    expect(at(1)).toBe(0);
+    expect(at(2 / 7)).toBeGreaterThan(0.07); // a la derecha (positivo) en la primera mitad
+    expect(at(6 / 7)).toBeLessThan(-0.07); // y a la izquierda al final, como el trazo
+    // El rival mira al revés: su derecha es nuestra izquierda.
+    expect(flightOffset({ ...scene, runId: "rival" }, 1000 + (2 / 7) * 1000)).toBeLessThan(-0.07);
+    // Sin trazo, un arco sencillo del lado del efecto.
+    expect(flightOffset({ ...scene, fx: { curve: 0.8, kind: "power" } }, 1500)).toBeCloseTo(0.04, 2);
+  });
+
+  it("flightOffset: con la curva más fuerte el balón se aparta de verdad (más de 2 m), no un desvío tímido", () => {
+    const scene = { contact: 0, arrival: 1000, runId: "me", fx: { curve: 1, kind: "power", path: [0, 0.7, 1, 1, 1, 0.7, 0.3, 0] } };
+    const peak = Math.max(...Array.from({ length: 50 }, (_, i) => Math.abs(flightOffset(scene, 10 + i * 19))));
+    expect(PATH_REACH * 10).toBeGreaterThanOrEqual(2); // metros de ancho de la pista de 10
+    expect(peak * 10).toBeGreaterThan(1.9);
+    // Y con media curva, la mitad.
+    const half = { ...scene, fx: { ...scene.fx, path: scene.fx.path.map((v) => v / 2) } };
+    expect(Math.max(...Array.from({ length: 50 }, (_, i) => Math.abs(flightOffset(half, 10 + i * 19))))).toBeCloseTo(peak / 2, 2);
   });
 });

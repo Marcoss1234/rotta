@@ -99,4 +99,29 @@ describe("analyzeSwipe", () => {
     expect(fingerSpeed(swipe(200, 600, 200, 300, 110))).toBeGreaterThan(0.8);
     expect(fingerSpeed([])).toBe(0);
   });
+
+  it("el trazo del dedo se guarda con su forma: un arco a la derecha desvía el medio a la derecha y los extremos no", () => {
+    const arc = analyzeSwipe(swipe(200, 600, 200, 300, 200, 50));
+    expect(arc.path).toHaveLength(8);
+    expect(arc.path[0]).toBe(0);
+    expect(arc.path[7]).toBe(0);
+    expect(Math.max(...arc.path)).toBeGreaterThan(0.6);
+    expect(arc.path.indexOf(Math.max(...arc.path))).toBeGreaterThanOrEqual(2);
+    expect(arc.path.indexOf(Math.max(...arc.path))).toBeLessThanOrEqual(5);
+    // A la izquierda, al revés; recto, casi plano; flotante, sin trazo.
+    expect(Math.min(...analyzeSwipe(swipe(200, 600, 200, 300, 200, -50)).path)).toBeLessThan(-0.6);
+    expect(Math.max(...analyzeSwipe(swipe(200, 600, 200, 300, 150)).path.map(Math.abs))).toBeLessThan(0.15);
+    expect(analyzeSwipe(swipe(200, 600, 200, 400, 700)).path).toBeNull();
+  });
+
+  it("una S (derecha y luego izquierda) se dibuja como una S: el balón la sigue", () => {
+    const steps = 16;
+    const s = Array.from({ length: steps + 1 }, (_, i) => {
+      const f = i / steps;
+      return { x: 200 + 45 * Math.sin(2 * Math.PI * f), y: 600 - 300 * f, t: f * 220 };
+    });
+    const { path } = analyzeSwipe(s);
+    expect(Math.max(...path.slice(0, 4))).toBeGreaterThan(0.3);
+    expect(Math.min(...path.slice(4))).toBeLessThan(-0.3);
+  });
 });

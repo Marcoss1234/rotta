@@ -10,7 +10,7 @@ import { normalizeLook } from "@/app/character/looks.js";
 import { FAULT_POINTS, RECEIVE_POINTS, SERVES, flightMs, judge, landing, pointsAt } from "@/app/duels.js";
 import { analyzeSwipe, fingerSpeed, previewSwipe } from "@/app/swipe.js";
 import { DOLLY_MS, INTRO_MS, cameraFor, worldOf } from "@/app/duelCamera.js";
-import { HOME, faceOffScene, flightOffset, incomingScene, incomingTarget, serveBallSpot, serveScene, serveTarget, steer, tapToField } from "@/app/duelScene.js";
+import { HOME, faceOffScene, flightOffset, incomingScene, follow, incomingTarget, receiveBox, serveBallSpot, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 
 // Duelo de saques en 3D (el mismo pabellón y personajes de la pizarra), por turnos: según lo que te toque, recibes los 5
@@ -92,7 +92,6 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const swipe = useRef(null);
   // Al recibir: dónde está mi jugador (lo lleva el dedo), adónde va y dónde tengo el dedo en la pantalla.
   const ctrl = useRef({ pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null });
-  const [finger, setFinger] = useState(null);
   const swipeStart = useRef(0);
   const [live, setLive] = useState(null); // lo que saldría con lo que lleva el dedo (mientras desliza)
   const project = useRef(null); // del visor: de metros a píxeles de la pantalla (para dibujar el aro sobre el balón)
@@ -121,7 +120,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const [scene, setScene] = useState(() => faceOffScene(names));
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
-  const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names, null, { curve: duel.incoming[0].curve, kind: duel.incoming[0].kind }) : serveScene({ x: 0.5, y: 0.25 }, names));
+  const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names, null, { curve: duel.incoming[0].curve, kind: duel.incoming[0].kind, path: duel.incoming[0].path }) : serveScene({ x: 0.5, y: 0.25 }, names));
 
   // El reloj de la jugada (solo mientras hay algo moviéndose); al recibir, cada saque llega más rápido.
   // Al sacar, tras el corte la imagen se queda parada; al recibir, la jugada sigue hasta el final.
@@ -139,7 +138,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       clock.current.t += dt * rate * slow * windup;
       clock.current.last = now;
       if (mode === "receive") {
-        const next = steer(ctrl.current, ctrl.current.target, dt);
+        const next = follow(ctrl.current, ctrl.current.target, dt);
         ctrl.current = { ...ctrl.current, pos: next.pos, vel: next.vel };
       }
       setT(clock.current.t);
@@ -262,15 +261,15 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   // Recibir: poco antes de que llegue el balón se mira dónde está mi jugador: si está donde cae, lo juega; si no, se tira y no llega.
   useEffect(() => {
     if (phase !== "incoming" || !incomingShot || tap || t < scene.arrival - contactTime("recepcion")) return;
-    const field = tapToField(ctrl.current.pos);
+    // La que cuenta es la del rectángulo que lleva el dedo (sin dedo, donde está el jugador).
+    const field = tapToField(ctrl.current.target ?? ctrl.current.pos);
     const reached = { x: field.x, depth: field.depth, time: Math.round(0.85 * flightMs(index, incomingShot.kind)) };
     const received = judge(incomingShot, reached, index) === "received";
     const landingSpot = incomingTarget(incomingShot);
     setTap(reached);
-    setScene(incomingScene(landingSpot, names, { at: t, spot: ctrl.current.pos, received }, { curve: incomingShot.curve, kind: incomingShot.kind }));
+    setScene(incomingScene(landingSpot, names, { at: t, spot: ctrl.current.pos, received }, { curve: incomingShot.curve, kind: incomingShot.kind, path: incomingShot.path }));
     // Si lo recibe, acaba de ponerse justo bajo el balón.
-    ctrl.current.target = received ? landingSpot : ctrl.current.pos;
-    setFinger(null);
+    ctrl.current.target = received ? landingSpot : (ctrl.current.target ?? ctrl.current.pos);
   }, [phase, incomingShot, tap, t, scene.arrival, index, names]);
 
   // Recibir: el balón llega. Se mira si lo has recibido y se apunta.
@@ -309,11 +308,10 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
         barStart.current = performance.now();
         setTrail([]);
         ctrl.current = { pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null };
-        setFinger(null);
         clock.current = { t: 0, last: performance.now() };
         setT(0);
         if (nextMode === "receive") {
-          setScene(incomingScene(incomingTarget(duel.incoming[nextIndex]), names, null, { curve: duel.incoming[nextIndex].curve, kind: duel.incoming[nextIndex].kind }));
+          setScene(incomingScene(incomingTarget(duel.incoming[nextIndex]), names, null, { curve: duel.incoming[nextIndex].curve, kind: duel.incoming[nextIndex].kind, path: duel.incoming[nextIndex].path }));
           setPhase("ready");
         } else {
           setScene(serveScene({ x: 0.5, y: 0.25 }, names));
@@ -333,7 +331,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       setPhase("sending");
       try {
         const play = {};
-        if (serving) play.serves = serves.map(({ aim, power, curve, kind }) => ({ aim, power, curve, kind }));
+        if (serving) play.serves = serves.map(({ aim, power, curve, kind, path }) => ({ aim, power, curve, kind, ...(path ? { path } : {}) }));
         if (receiving) play.receptions = receptions;
         setResult(await playDuel(duel.id, play));
       } catch (requestError) {
@@ -364,9 +362,9 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     if (phase !== "swipe") return;
     swipe.current = null;
     const shot = servedAt(raw);
-    setScene(serveScene(serveTarget(shot), names, { curve: shot.curve, kind: shot.kind }));
+    setScene(serveScene(serveTarget(shot), names, { curve: shot.curve, kind: shot.kind, path: shot.path }));
     setVerdict({ outcome: shot.points ? "serve" : "fault", earned: shot.points, shot, serve: shot });
-    setTrail([]);
+    // El trazo del dedo NO se borra: se queda de principio a final mientras vuela el balón (se quita al empezar el siguiente saque).
     setLive(null);
     navigator.vibrate?.(shot.kind === "float" ? 12 : 30);
     setPhase("flying");
@@ -389,7 +387,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     const batch = event.nativeEvent?.getCoalescedEvents?.() ?? [];
     for (const item of batch.length ? batch : [event]) current.points.push({ x: item.clientX, y: item.clientY, t: item.timeStamp || event.timeStamp || performance.now() });
     const level = fingerSpeed(current.points, window.innerHeight);
-    setTrail(current.points.slice(-24).map(({ x, y }) => ({ x, y, level })));
+    setTrail(current.points.map(({ x, y }) => ({ x, y, level })));
     const preview = previewSwipe(current.points, window.innerHeight);
     setLive(preview ? { ...preview, level } : null);
   };
@@ -409,16 +407,12 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     commitServe(raw);
   };
   // Recibir: se pone el dedo en el suelo y mi jugador va hacia él (con una velocidad máxima); se puede arrastrar por toda la pista.
-  const onFloorPointer = (spot, kind, event) => {
+  const onFloorPointer = (spot, kind) => {
     unlockSound();
     if (phase !== "incoming" || tap) return;
-    if (kind === "up") {
-      setFinger(null);
-      return;
-    }
-    if (!spot) return;
+    // Al soltar, el jugador y el rectángulo se quedan donde estaban.
+    if (kind === "up" || !spot) return;
     ctrl.current.target = tapToField(spot).board;
-    setFinger({ x: event.clientX, y: event.clientY });
   };
   const onKey = (event) => {
     if (event.key !== " " && event.key !== "Enter") return;
@@ -455,6 +449,17 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const shake = impact > 0 ? { transform: `translate(${(Math.sin(sinceHit * 0.9) * 9 * impact).toFixed(1)}px, ${(Math.cos(sinceHit * 1.3) * 7 * impact).toFixed(1)}px)` } : undefined;
   const ballElement = shown.find((element) => element.type === "ball");
   const ballWorld = ballElement ? worldOf(ballElement, ballState.heights.get("ball") ?? 0) : null;
+  // El rectángulo de recepción en la pantalla: sus 4 esquinas sobre el suelo, alrededor de donde tienes el dedo (o del jugador).
+  let hitbox = null;
+  if (mode === "receive" && phase === "incoming" && !tap && project.current) {
+    const centre = ctrl.current.target ?? ctrl.current.pos;
+    const { halfX, halfY } = receiveBox(incomingShot?.kind);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) => {
+      const [x, y, z] = worldOf({ x: centre.x + dx * halfX, y: centre.y + dy * halfY }, 0);
+      return project.current(x, y + 0.02, z);
+    });
+    if (corners.every((corner) => !corner.behind && Number.isFinite(corner.x))) hitbox = corners.map((corner) => `${corner.x},${corner.y}`).join(" ");
+  }
   // Dónde se ve el balón en la pantalla (para el aro con el que se empieza a deslizar).
   const ballScreen = phase === "swipe" && project.current && ballWorld ? project.current(...ballWorld) : null;
   const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
@@ -505,6 +510,15 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       {phase === "start" && (
         <button type="button" onPointerDown={onPointer} onKeyDown={onKey} aria-label="Empezar el saque" className="absolute inset-0 z-[5] cursor-pointer touch-manipulation select-none focus-visible:outline-none" />
       )}
+      {/* El trazo del dedo, de principio a final: se queda mientras vuela el balón (así se ve la curva que has dibujado). */}
+      {mode === "serve" && (phase === "swipe" || phase === "flying" || phase === "landed") && trail.length > 1 && (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6] h-full w-full" data-testid="finger-trail" style={{ opacity: phase === "landed" ? 0.6 : 1, transition: "opacity 0.6s" }}>
+          <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeOpacity="0.32" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx={trail[0].x} cy={trail[0].y} r="7" fill="white" fillOpacity="0.9" />
+          <circle cx={trail.at(-1).x} cy={trail.at(-1).y} r="11" fill={trailColor(trail.at(-1).level ?? 0)} />
+        </svg>
+      )}
       {/* Tiempo parado en el golpe: se desliza el dedo desde el balón hacia la red. */}
       {phase === "swipe" && (
         <>
@@ -519,13 +533,6 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
             onKeyDown={onKey}
             className="absolute inset-0 z-[5] touch-none select-none focus-visible:outline-none"
           />
-          {trail.length > 1 && (
-            <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6] h-full w-full">
-              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeOpacity="0.32" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
-              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx={trail.at(-1).x} cy={trail.at(-1).y} r="11" fill={trailColor(trail.at(-1).level ?? 0)} />
-            </svg>
-          )}
           {/* El aro sobre el balón: ahí se empieza a deslizar, hacia arriba. */}
           {ballScreen && !trail.length && (
             <span aria-hidden="true" className="pointer-events-none absolute z-[6] flex flex-col items-center" style={{ left: ballScreen.x, top: ballScreen.y, transform: "translate(-50%, -50%)" }}>
@@ -613,7 +620,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
               </div>
             </div>
           )}
-          {(phase === "ready" || phase === "incoming") && <p className="font-title text-base">Pon el dedo y <strong>arrástralo</strong>: tu jugador te sigue. Colócalo <strong>donde caerá</strong> el balón</p>}
+          {(phase === "ready" || phase === "incoming") && <p className="font-title text-base">Mueve el dedo: tu jugador te sigue. Que el balón caiga <strong>dentro del rectángulo</strong></p>}
           {phase === "sending" && <p role="status" className="text-sm text-white/70">Guardando tu turno…</p>}
           {phase === "done" && (
             <div className="space-y-3">
@@ -630,9 +637,12 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
         </div>
       )}
 
-      {/* Donde tienes el dedo al llevar a tu jugador. */}
-      {finger && phase === "incoming" && (
-        <span aria-hidden="true" className="pointer-events-none absolute z-[9] h-14 w-14 rounded-full border-4 border-white/80 bg-white/15 shadow-[0_0_0_3px_rgba(0,0,0,0.25)]" style={{ left: finger.x, top: finger.y, transform: "translate(-50%, -50%)" }} />
+      {/* El rectángulo de recepción: va en tu dedo, sobre el suelo; si el balón cae dentro, lo recibes. */}
+      {hitbox && (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[9] h-full w-full">
+          <polygon points={hitbox} fill="rgba(255,255,255,0.16)" stroke="white" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points={hitbox} fill="none" stroke="rgba(0,0,0,0.35)" strokeWidth="1" strokeLinejoin="round" />
+        </svg>
       )}
 
       {/* Efectos del golpe: destello blanco y líneas de velocidad desde el centro. */}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOLLY_MS, INTRO_MS, PLAY_CAM, SERVE_CAM, SWIPE_CAM, cameraFor, worldOf } from "@/app/duelCamera.js";
+import { DOLLY_MS, INTRO_MS, PLAY_CAM, SERVE_CAM, SWIPE_CAM, cameraFor, swipeShot, worldOf } from "@/app/duelCamera.js";
 
 const near = (a, b) => a.forEach((value, i) => expect(value).toBeCloseTo(b[i], 5));
 
@@ -14,7 +14,7 @@ describe("duelCamera", () => {
     near(cameraFor({ phase: "runup", mode: "serve", t: 0, contact: 2265 }).position, SERVE_CAM.position);
     near(cameraFor({ phase: "runup", mode: "serve", t: 2265 - 170, contact: 2265 }).position, SWIPE_CAM.position);
     const start = cameraFor({ phase: "flying", mode: "serve", t: 0, ball: [0, 3, 9] });
-    near(start.target, SWIPE_CAM.target);
+    near(start.target, swipeShot([0, 3, 9]).target);
     const end = cameraFor({ phase: "landed", mode: "serve", t: 5000, ball: [-2, 0, -8] });
     expect(end.position[2]).toBeGreaterThanOrEqual(2.5);
     expect(end.target[2]).toBeLessThan(-8);
@@ -71,6 +71,43 @@ describe("duelCamera", () => {
       for (const mode of ["serve", "receive"]) {
         const { position, target } = cameraFor({ phase, mode, st: NaN, t: NaN, contact: 0, ball: [NaN, NaN, NaN], wall: NaN });
         expect([...position, ...target].every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+
+  it("al parar el tiempo en el golpe, el balón queda en la parte baja de la pantalla (sitio arriba para trazar la línea)", () => {
+    // Dónde se ve un punto en la pantalla (0 = arriba, 1 = abajo) con la lente vertical de 68° de un móvil.
+    const sub = (a, b) => a.map((v, i) => v - b[i]);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+    const norm = (a) => a.map((v) => v / Math.hypot(...a));
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const fromTop = (cam, point) => {
+      const f = norm(sub(cam.target, cam.position));
+      const right = norm(cross(f, [0, 1, 0]));
+      const up = cross(right, f);
+      const v = sub(point, cam.position);
+      return 0.5 - dot(v, up) / dot(v, f) / Math.tan((34 * Math.PI) / 180) / 2;
+    };
+    for (const ball of [[0.4, 2.9, 8.9], [0.4, 3.4, 9.0], [0.5, 4.0, 8.7], [0.3, 3.2, 9.4]]) {
+      const frac = fromTop(swipeShot(ball), ball);
+      expect(frac, `balón a ${ball}`).toBeGreaterThan(0.58);
+      expect(frac).toBeLessThan(0.76);
+    }
+    // Con el momento de parar de verdad (cámara de ese plano), igual.
+    const frozen = cameraFor({ phase: "swipe", mode: "serve", t: 2000, contact: 2265, ball: [0.45, 3.4, 9.0], wall: 0 });
+    expect(fromTop(frozen, [0.45, 3.4, 9.0])).toBeGreaterThan(0.58);
+    expect(swipeShot(null)).toBe(SWIPE_CAM);
+    expect(swipeShot([NaN, 1, 1])).toBe(SWIPE_CAM);
+  });
+
+  it("ninguna cámara mira por encima del horizonte (el visor la recolocaría y las imágenes no saldrían donde se calcula)", () => {
+    const phases = [["dolly", "serve"], ["start", "serve"], ["runup", "serve"], ["swipe", "serve"], ["flying", "serve"], ["landed", "serve"], ["ready", "receive"], ["incoming", "receive"], ["landed", "receive"], ["intro", "serve"], ["done", "serve"]];
+    for (const [phase, mode] of phases) {
+      for (let step = 0; step <= 30; step += 1) {
+        for (const ball of [[0.3, 2.9, 8.9], [0.4, 3.4, 9.0], [0.5, 4.2, 8.7], [-2, 0.3, -8], [0, 1, 4]]) {
+          const { position, target } = cameraFor({ phase, mode, st: step * 100, t: step * 110, contact: 2265, ball, wall: step * 40 });
+          expect(target[1], `${phase} ${mode} ${step} ${ball}`).toBeLessThanOrEqual(position[1] + 1e-9);
+        }
       }
     }
   });

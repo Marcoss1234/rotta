@@ -5,7 +5,8 @@
 //  · lo curvado → el efecto, hacia el lado al que se curva el dedo;
 //  · lento, corto y recto → flotante.
 // Todo se mide con la altura de la pantalla (en una tableta o un móvil grande el mismo gesto da el mismo saque).
-// Devuelve { aim, power, curve, kind } (lo que acepta el servidor) o null si no se puede leer (muy corto, hacia atrás…).
+// También devuelve `path`: la forma del trazo (cuánto se aparta a un lado en 8 puntos del recorrido), para que el balón vuele siguiendo tu línea.
+// Devuelve { aim, power, curve, kind, path } (lo que acepta el servidor) o null si no se puede leer (muy corto, hacia atrás…).
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const round = (value) => Math.round(value * 1000) / 1000;
 const REFERENCE_HEIGHT = 844; // el móvil con el que se afinaron los números
@@ -13,7 +14,7 @@ const REFERENCE_HEIGHT = 844; // el móvil con el que se afinaron los números
 export const SWIPE = {
   minLength: 36, // px (a 844 de alto): menos es un toque, no un deslizamiento
   previewLength: 18, // px: a partir de aquí ya se enseña lo que saldría mientras se desliza
-  maxAngle: 32, // grados a cada lado de «recto hacia la red» que cubren de lado a lado de la pista
+  maxAngle: 26, // grados a cada lado de «recto hacia la red» que cubren de lado a lado de la pista
   slowSpeed: 260, // px/s: por debajo, el saque sale muy corto
   fastSpeed: 2400, // px/s: a partir de aquí, la fuerza es la máxima
   floatSpeed: 700, // px/s: más lento que esto (y recto) es un flotante
@@ -24,6 +25,34 @@ export const SWIPE = {
 };
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+export const PATH_POINTS = 8;
+
+/** La forma del trazo: cuánto se aparta a un lado de la cuerda en PATH_POINTS puntos del recorrido (de -1 a 1; positivo = a la derecha). */
+function pathShape(path, first, dx, dy, chord) {
+  const along = path.map((point) => ({
+    f: ((point.x - first.x) * dx + (point.y - first.y) * dy) / (chord * chord),
+    // positivo = el dedo se aparta a la derecha de su recorrido (con y hacia abajo en la pantalla)
+    side: -(((point.x - first.x) * dy - (point.y - first.y) * dx) / chord / chord / SWIPE.curveFull),
+  }));
+  const shape = Array.from({ length: PATH_POINTS }, (_, k) => {
+    const f = k / (PATH_POINTS - 1);
+    // El punto del trazo más cercano (por delante y por detrás) en ese tramo, mezclados.
+    let before = null;
+    let after = null;
+    for (const item of along) {
+      if (item.f <= f && (!before || item.f > before.f)) before = item;
+      if (item.f >= f && (!after || item.f < after.f)) after = item;
+    }
+    if (!before || !after) return 0;
+    const span = after.f - before.f;
+    const value = span < 1e-6 ? before.side : before.side + ((after.side - before.side) * (f - before.f)) / span;
+    return round(clamp(value, -1, 1));
+  });
+  // El balón sale y llega por su línea: los extremos no se desvían.
+  shape[0] = 0;
+  shape[PATH_POINTS - 1] = 0;
+  return shape;
+}
 
 /** Quita lo que el dedo hace antes de arrancar de verdad (apoyarlo y temblar). */
 function trimmed(points, scale) {
@@ -82,9 +111,9 @@ export function analyzeSwipe(points, { height = REFERENCE_HEIGHT, preview = fals
 
   if (speed < SWIPE.floatSpeed && Math.abs(curve) < SWIPE.floatCurve) {
     // Flotante: siempre dentro de la pista y sin potencia (llega a mitad o al fondo).
-    return { aim, power: round(0.52 + norm * 0.4), curve: 0, kind: "float", speed: round(speed / SWIPE.fastSpeed) };
+    return { aim, power: round(0.52 + norm * 0.4), curve: 0, kind: "float", path: null, speed: round(speed / SWIPE.fastSpeed) };
   }
-  return { aim, power: round(0.22 + norm * 0.78), curve: round(curve), kind: "power", speed: round(speed / SWIPE.fastSpeed) };
+  return { aim, power: round(0.22 + norm * 0.78), curve: round(curve), kind: "power", path: pathShape(path, first, dx, dy, chord), speed: round(speed / SWIPE.fastSpeed) };
 }
 
 /** Lo que saldría con lo que lleva el dedo (para enseñarlo mientras se desliza), o null si aún es muy corto. */
