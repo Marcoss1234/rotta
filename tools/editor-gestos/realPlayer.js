@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { actionTimeline, canvasTexture, keyPosePoints, posePoints } from "@/app/character/character3D.js";
-import { baseOf } from "@/app/character/gestureTimes.js";
+import { baseOf, takeoffFraction } from "@/app/character/gestureTimes.js";
 import savedGestures from "./gestures.json";
 
 // En el ordenador, al guardar posturas desde el editor se actualizan aquí sin recargar ninguna página.
@@ -586,6 +586,9 @@ const SHAPE_OF_POSE = {
   serveToss: "abierta", serveHit: "abierta", serveFollow: "abierta",
   blockLoad: "relajada", blockRise: "bloqueo", block: "bloqueo", cheer: "abierta", fistLoad: "puno", fistPump: "puno",
 };
+// Gestos que empiezan con la carrera de batida y cuánto antes de despegar pasan a las posturas del gesto (de 0 a 1 del gesto).
+const JUMPING_APPROACH = new Set(["remate"]);
+const APPROACH_BLEND = 0.1;
 // Mano con la que se toca el balón en cada gesto (índice), o las dos (null).
 const STRIKES = { saque: 1, remate: 1 };
 
@@ -1002,6 +1005,23 @@ export function createPoser(group, root, { useSavedPoses = true } = {}) {
     if (timeline) {
       // Los gestos se hacen con las posturas clave (las tuyas si las has guardado).
       blendKeyPoses(timeline.from, timeline.to, timeline.t, timeline.jump);
+      // Con carrera de batida (el remate con sitio para coger carrerilla), hasta poco antes de despegar sigue corriendo y
+      // solo entonces pasa a las posturas del gesto. Sin carrera (ya está en su sitio), salta directamente.
+      const running = (options.run ?? 0) * (options.amount ?? 0) > 0.25 && JUMPING_APPROACH.has(action.action);
+      const takeoff = takeoffFraction(action.action);
+      if (running && takeoff && action.progress < takeoff) {
+        const keyed = takeSnapshot();
+        solve(posePoints(smooth, { ...options, action: null }), "relajada");
+        const runPose = takeSnapshot();
+        const weight = smoothStep(takeoff - APPROACH_BLEND, takeoff, action.progress);
+        const mixed = { bones: {}, pelvis: runPose.pelvis.map((value, index) => value + (keyed.pelvis[index] - value) * weight) };
+        SAVED_BONES.forEach((name) => {
+          mixed.bones[name] = qa.fromArray(runPose.bones[name]).slerp(qb.fromArray(keyed.bones[name]), weight).toArray();
+        });
+        applySnapshot(mixed);
+        lookAt(options.lookAt);
+        return STRIKES[action.action] ?? null;
+      }
       // Lo que se calcula entre frames (como andar) sigue teniendo dónde empezar.
       posePoints(smooth, options);
     } else {

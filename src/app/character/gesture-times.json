@@ -1,45 +1,37 @@
 {
  "remate": {
-  "duration": 2410,
+  "duration": 1814,
   "keys": [
    [
     0,
     "ready"
    ],
    [
-    0.39,
-    "spikeLoad"
+    0.22,
+    "rem_carga"
    ],
    [
-    0.4523,
-    "extra_mwbdfsig"
+    0.3,
+    "rem_salto"
    ],
    [
-    0.5685,
-    "extra_mwbczl3g"
+    0.42,
+    "rem_armado"
    ],
    [
-    0.6929,
-    "spikeRise"
+    0.521,
+    "rem_golpe"
    ],
    [
-    0.7344,
-    "spikeArm"
+    0.63,
+    "rem_sigue"
    ],
    [
-    0.7884,
-    "spikeArm"
+    0.8,
+    "land"
    ],
    [
-    0.8174,
-    "spikeHit"
-   ],
-   [
-    0.8838,
-    "spikeFollow"
-   ],
-   [
-    0.9544,
+    0.9,
     "land"
    ],
    [
@@ -47,33 +39,25 @@
     "ready"
    ]
   ],
-  "jumpKeys": [
-   3,
-   9
-  ],
   "jump": [
-   0.5685,
-   0.9544,
-   1.2
+   0.3,
+   0.8,
+   1.5
   ],
-  "hang": 0.706,
+  "hang": 1,
   "bases": {
-   "extra_mwbcrgic": "spikeLoad",
-   "extra_mwbcs1k8": "spikeLoad",
-   "extra_mwbcscoc": "spikeLoad",
-   "extra_mwbcsp85": "spikeLoad",
-   "extra_mwbcxlnu": "spikeLoad",
-   "extra_mwbczl3g": "spikeLoad",
-   "extra_mwbdfsig": "spikeLoad"
+   "rem_carga": "spikeLoad",
+   "rem_salto": "spikeRise",
+   "rem_armado": "spikeArm",
+   "rem_golpe": "spikeHit",
+   "rem_sigue": "spikeFollow"
   },
   "labels": {
-   "extra_mwbcrgic": "batida 2",
-   "extra_mwbcs1k8": "batida 3",
-   "extra_mwbcscoc": "batida 4",
-   "extra_mwbcsp85": "batida 5",
-   "extra_mwbcxlnu": "preparacion",
-   "extra_mwbczl3g": "batida 2",
-   "extra_mwbdfsig": "vatida"
+   "rem_carga": "remate: carga",
+   "rem_salto": "remate: salto",
+   "rem_armado": "remate: brazo atrás",
+   "rem_golpe": "remate: golpe",
+   "rem_sigue": "remate: sigue"
   }
  },
  "saque": {

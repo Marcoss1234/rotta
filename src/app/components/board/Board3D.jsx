@@ -276,6 +276,23 @@ function middleHeight(action, from, to, distance) {
   }
 }
 
+// El balón que cruza la red pasa siempre por encima de ella (con algo de margen), venga de donde venga: si el vuelo recto
+// no llega, se curva hacia arriba lo justo. La red de la pizarra está en la mitad de la pista (y = 0,5) y mide 2,43 m;
+// con el balón (de 0,16 m de radio) y un poco de aire, su parte baja ha de pasar a 2,53 m. Se pasa a las unidades de
+// altura de la pizarra con la misma cuenta que el 3D (lift = (altura + 2) / 1,3 · FIG − 0,11).
+const NET_Y_SPOT = 0.5;
+const NET_CLEAR_UNITS = ((2.43 + 0.1 + 0.11) * 1.3) / (1.75 / 24) - 2;
+const MAX_NET_LIFT = 90;
+export function clearNet(flight, h0, h1, control) {
+  const { y0, y1 } = flight;
+  if (y0 === undefined || y1 === undefined || (y0 - NET_Y_SPOT) * (y1 - NET_Y_SPOT) >= 0) return control;
+  const p = (NET_Y_SPOT - y0) / (y1 - y0);
+  const base = (1 - p) * (1 - p) * h0 + p * p * h1;
+  const reach = 2 * (1 - p) * p;
+  const wanted = (NET_CLEAR_UNITS - base) / reach;
+  return Math.min(Math.max(control, wanted), control + MAX_NET_LIFT);
+}
+
 function flightsOf(points) {
   const flights = [];
   let start = 0;
@@ -287,7 +304,7 @@ function flightsOf(points) {
     const first = points[start];
     const last = previous;
     const distance = Math.hypot((last[1] - first[1]) * W, (last[2] - first[2]) * H);
-    if (last[0] > first[0] && distance > 0) flights.push({ t0: first[0], t1: last[0], distance });
+    if (last[0] > first[0] && distance > 0) flights.push({ t0: first[0], t1: last[0], distance, y0: first[2], y1: last[2] });
     start = index;
   }
   return flights;
@@ -329,8 +346,9 @@ export function ballStateAt(recording, time, ballIds) {
       const middle = from?.action === "colocacion" && TEMPO_RISE[from.tempo] !== undefined
         ? Math.max(h0, h1) + TEMPO_RISE[from.tempo]
         : middleHeight(from?.action, h0, h1, flight.distance);
-      const control = (4 * middle - h0 - h1) / 2;
+      let control = (4 * middle - h0 - h1) / 2;
       const p = (time - flight.t0) / (flight.t1 - flight.t0);
+      control = clearNet(flight, h0, h1, control);
       height = (1 - p) * (1 - p) * h0 + 2 * (1 - p) * p * control + p * p * h1;
     } else {
       const next = flights.find((item) => item.t0 > time);

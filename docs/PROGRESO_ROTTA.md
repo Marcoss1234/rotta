@@ -355,3 +355,8 @@ Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar
 - `audioSession.js` (instalado en `main.jsx`): cualquier toque (touchend/pointerup/click/tecla) reactiva el audio suspendido o interrumpido.
 - La voz que esperaba un toque usa esos eventos y no `pointerdown`; `speechSynthesis.resume()` antes de hablar.
 - Siguiente paso: que Marcos lo pruebe en el iPhone (apagar pantalla, llamada, volver a la app) y avise si se repite.
+
+## 2026-12-01 — Remate arreglado (tiempo, altura y red) — sin subir
+- **Causa**: la pizarra contaba con el gesto «capturado» de vídeo (golpe a los 945 ms, `captured-gestures.json`) pero el personaje modelado usaba el plan del editor (otra duración, golpe a 0,82): el balón llegaba mucho antes que la mano y se «tiraba» hacia ella. Además la mano llegaba a 2,1 m (bajo la red de 2,43 m) y el balón rozaba la red.
+- **Hecho** (medido en un laboratorio con Playwright y reloj virtual): un solo plan de remate (`gesture-times.json`: 1814 ms, despegue 0,30, golpe 0,521 = 945 ms como antes, así las jugadas guardadas cuadran, aterriza 0,80, salto 1,5 → mano a ~2,7 m); `captured-gestures.json` vacío; `hitFraction` entiende posturas con otro nombre (`bases`); con sitio, corre la batida hasta poco antes de despegar (`realPlayer.js`, `JUMPING_APPROACH`) y sin sitio salta en el sitio; mira a la red al saltar (`Viewer3D.jsx`, `spiking`); el balón que cruza la red pasa siempre por encima (`clearNet`, `Board3D.jsx`); cámara de la tienda más alejada.
+- **Pruebas**: `gestures.test.js` (golpe, salto, red). Falta verlo en la app real.

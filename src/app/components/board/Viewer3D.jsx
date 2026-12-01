@@ -1200,7 +1200,18 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         } else if (ballSpot) {
           ballInSight = true;
         }
-        if (running) {
+        // El que remata: poco antes de despegar y hasta caer mira a la red (de frente a donde va el golpe) y solo se abre un poco
+        // hacia donde llega el balón; si no, en el aire se quedaba de lado o dando la espalda a la red.
+        const spikeNow = current.actions?.get(element.id);
+        const spiking = spikeNow?.action === "remate" && spikeNow.progress > takeoffTime("remate") / actionDuration("remate") - 0.1 && spikeNow.progress < 0.88;
+        if (spiking) {
+          let side = ballSpot ? Math.atan2(-(ballSpot.x - at.x), -(ballSpot.z - at.z)) - baseYaw : 0;
+          while (side > Math.PI) side -= Math.PI * 2;
+          while (side < -Math.PI) side += Math.PI * 2;
+          wanted = baseYaw + Math.max(-0.35, Math.min(0.35, side * 0.4));
+          ballInSight = true;
+        }
+        if (running && !spiking) {
           // Al correr se gira hacia donde va... salvo que se desplace de lado o hacia atrás sin mucha velocidad con el
           // balón a la vista: entonces sigue mirándolo y da pasos laterales o hacia atrás, como en defensa o bloqueo.
           let delta = travelYaw - wanted;

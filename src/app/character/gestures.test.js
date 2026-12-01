@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ACTION_KEYS, gestureDuration, gesturePlan, jumpAt, takeoffFraction } from "@/app/character/gestureTimes.js";
 import { actionDuration, contactTime, takeoffTime } from "@/app/boardRecording.js";
 import { keyPose, posePoints, strideAdvance } from "@/app/character/character3D.js";
+import { clearNet } from "@/app/components/board/Board3D.jsx";
+import { hitFraction } from "@/app/character/gestureTimes.js";
 
 // En qué momento (0-1) del gesto está la postura clave que toca el balón.
 const keyAt = (action, name) => gesturePlan(action).keys.find(([, key]) => key === name)?.[0];
@@ -151,5 +153,40 @@ describe("los pies no patinan en ninguna dirección", () => {
         expect(ratio, `${name} ${run}`).toBeLessThan(0.35);
       });
     });
+  });
+
+  it("el remate toca el balón en el aire, a lo más alto del salto y cuando lo espera la pizarra", () => {
+    const plan = gesturePlan("remate");
+    const hit = hitFraction("remate");
+    // El golpe cae en la postura de golpe del plan, y la pizarra cuenta con ese mismo momento (945 ms desde el inicio).
+    expect(hit).toBeCloseTo(0.521, 3);
+    expect(contactTime("remate")).toBeCloseTo(945, 0);
+    expect(actionDuration("remate")).toBe(1814);
+    const [start, end, height] = plan.jump;
+    expect(takeoffTime("remate")).toBeCloseTo(start * 1814, 0);
+    // Despega antes del golpe, golpea con casi todo el salto y cae después.
+    expect(start).toBeLessThan(hit);
+    expect(end).toBeGreaterThan(hit);
+    expect(jumpAt(plan, hit)).toBeGreaterThan(height * 0.95);
+    // El salto es lo bastante alto para tocar por encima de la red (el modelo sube 0,7 m por cada punto de salto).
+    expect(height).toBeGreaterThanOrEqual(1.4);
+    // La carrera de batida tiene tiempo: entre el inicio y el despegue hay al menos 0,4 s.
+    expect(takeoffTime("remate")).toBeGreaterThan(400);
+  });
+
+  it("el balón que cruza la red pasa siempre por encima de ella", () => {
+    const NET = 45; // unidades de altura de la pizarra a 2,53 m (la red mide 2,43)
+    const heightAt = (p, h0, h1, control) => (1 - p) ** 2 * h0 + 2 * (1 - p) * p * control + p ** 2 * h1;
+    // Un remate pegado a la red que baja recto al suelo del otro campo rozaría la red; con el ajuste pasa.
+    [[0.62, 0.15], [0.7, 0.3], [0.95, 0.05]].forEach(([y0, y1]) => {
+      const flight = { y0, y1 };
+      const p = (0.5 - y0) / (y1 - y0);
+      const control = clearNet(flight, 47, 0, (4 * 20 - 47) / 2);
+      expect(heightAt(p, 47, 0, control)).toBeGreaterThanOrEqual(NET - 0.01);
+    });
+    // Un vuelo que no cruza la red se queda como estaba.
+    expect(clearNet({ y0: 0.9, y1: 0.7 }, 47, 0, 3)).toBe(3);
+    // Uno que ya pasa de sobra tampoco cambia.
+    expect(clearNet({ y0: 0.7, y1: 0.3 }, 60, 60, 120)).toBe(120);
   });
 });

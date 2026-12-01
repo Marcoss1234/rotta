@@ -19,7 +19,7 @@ const SCENES = {
       { playerId: "mate", action: "colocacion", target: { x: 0.2, y: 0.565 } },
       { playerId: "me", action: "remate", target: { x: 0.64, y: 0.2 } },
     ],
-    camera: { position: [-7, 2.3, 2.4], target: [-2.5, 1.8, 1.6] },
+    camera: { position: [-8.6, 2.7, 3.2], target: [-2.4, 2.1, 1.5] },
   },
   recepcion: {
     players: { me: [0.5, 0.8], mate: [0.62, 0.59], rival: [0.5, 0.03] },

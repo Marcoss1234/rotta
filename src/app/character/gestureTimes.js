@@ -83,7 +83,7 @@ export function hitFraction(action) {
   if (captured && Number.isFinite(captured.hit)) return captured.hit;
   const plan = customTimes[action];
   if (!plan) return null;
-  const key = plan.keys.find(([, name]) => name === HIT_KEY[action]);
+  const key = plan.keys.find(([, name]) => name === HIT_KEY[action] || plan.bases?.[name] === HIT_KEY[action]);
   return key ? key[0] : null;
 }
 
