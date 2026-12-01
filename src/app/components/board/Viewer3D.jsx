@@ -182,11 +182,13 @@ function buildNet(scene, top) {
 // `teamId`: el equipo de la jugada. En un equipo femenino, las rivales también son chicas.
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null }) {
+// `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
+// `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
-  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove });
-  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove };
+  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot });
+  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot };
   const [camera, setCamera] = useState("detras");
   const [sound, setSound] = useState(soundEnabled);
   const [low, setLow] = useState(readLow);
@@ -1441,6 +1443,13 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       state.drag = null;
       if (drag.moved && drag.last) latest.current.onMove?.(drag.id, drag.last.x, drag.last.y, true);
     };
+    // Un toque en el suelo (el duelo: tocar donde caerá el balón).
+    const onFloorDown = (event) => {
+      if (!latest.current.onFloorTap || (event.pointerType === "mouse" && event.button !== 0)) return;
+      const point = floorPoint(event);
+      if (point) latest.current.onFloorTap(fromWorld(point));
+    };
+    mount.addEventListener("pointerdown", onFloorDown);
     // En fase de captura, en el contenedor: así llega antes que a los controles de la cámara.
     mount.addEventListener("pointerdown", onDragStart, true);
     mount.addEventListener("pointermove", onDragMove, true);
@@ -1611,6 +1620,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
           controls.target.lerp(ball.mesh.position, 0.12);
         }
       }
+      if (current.cameraShot) {
+        view.position.set(...current.cameraShot.position);
+        controls.target.set(...current.cameraShot.target);
+      }
       controls.update();
       arena.update(view);
       // Sacudida de cámara en los golpes fuertes.
@@ -1634,6 +1647,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       observer.disconnect();
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
+      mount.removeEventListener("pointerdown", onFloorDown);
       mount.removeEventListener("pointerdown", onDragStart, true);
       mount.removeEventListener("pointermove", onDragMove, true);
       mount.removeEventListener("pointerup", onDragEnd, true);

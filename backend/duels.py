@@ -1,16 +1,22 @@
 """Duelo de saques: un minijuego 1v1 por turnos entre dos personas del club.
 
-Uno reta a otro; cada uno hace 5 saques cuando quiera (el retado tiene 48 h). Cada saque son dos toques en el móvil:
-la dirección (`aim`, de 0 a 1, de izquierda a derecha) y la fuerza (`power`, de 0 a 1). El servidor calcula dónde cae
-el balón en el campo contrario, con un poco de viento que es el mismo para los dos, y cuántos puntos vale. Cuando los dos
-han jugado sale el resultado y se dan los Club Coins (con tope diario).
+Saque contra recepción, en tres turnos (cada uno con 48 h):
+  1. Quien reta hace sus 5 saques.
+  2. El retado recibe esos 5 y hace sus 5 saques.
+  3. Quien retó recibe los 5 del otro: sale el resultado.
+
+Cada saque son dos toques en el móvil: la dirección (`aim`, de 0 a 1, de izquierda a derecha) y la fuerza (`power`,
+de 0 a 1). El servidor calcula dónde cae el balón en el campo contrario, con un poco de viento que es el mismo para los
+dos, y cuántos puntos vale. Para recibir, el móvil manda dónde tocó el jugador y cuánto tardó (`Reception`): si estaba
+a menos de RECEIVE_RADIUS del bote y a tiempo, el saque se recibe. Al final se dan los Club Coins (con tope diario).
 
 Lo calcula el servidor (no el móvil), con la misma cuenta que usa la web para la animación (src/app/duels.js).
 """
 
+import math
 import random
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -29,14 +35,26 @@ SERVES = 5
 ANSWER_HOURS = 48
 # Retos que puede lanzar cada uno al día, y coins de los duelos que puede ganar al día (para que no se juegue solo por
 # monedas ni se haga trampa retándose sin parar).
-CHALLENGES_PER_DAY = 3
-WIN_COINS = 5
-PLAY_COINS = 1
-DAILY_COINS = 15
+CHALLENGES_PER_DAY = 2
+WIN_COINS = 3
+PLAY_COINS = 0
+DAILY_COINS = 6
 MAX_LISTED = 30
 # Viento de cada saque: cuánto puede desviar el balón de lado y de largo (en fracción del campo).
 WIND_SIDE = 0.08
 WIND_DEPTH = 0.06
+# Recibir: a cuánto del bote (en fracción del campo) hay que tocar, lo que tarda en llegar cada saque (cada uno un poco
+# más rápido) y la tolerancia de tiempo (el móvil mide el tiempo, no el servidor).
+RECEIVE_RADIUS = 0.12
+RECEIVE_POINTS = 2
+FAULT_POINTS = 1
+FLIGHT_MS = 1500
+FLIGHT_FASTER = 0.93
+TIME_GRACE_MS = 150
+
+# Quién juega en cada turno y qué hace.
+TURN_TODO = {1: "serve", 2: "receive+serve", 3: "receive"}
+LAST_TURN = 3
 
 router = APIRouter(prefix="/api/duelos")
 _indexes_ready = False
@@ -51,6 +69,16 @@ class Serve(BaseModel):
     power: Unit
 
 
+class Reception(BaseModel):
+    """Dónde y cuándo tocó el que recibe, en el campo de quien sacó (x y depth como en `landing`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    x: Unit
+    depth: Unit
+    time: Annotated[int, Field(ge=0, le=10000)]
+
+
 class Challenge(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -58,9 +86,12 @@ class Challenge(BaseModel):
 
 
 class Play(BaseModel):
+    """Lo que se juega en un turno: los 5 saques y/o las 5 recepciones (null = no llegó a tocar)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    serves: List[Serve] = Field(min_length=SERVES, max_length=SERVES)
+    serves: Optional[List[Serve]] = Field(default=None, min_length=SERVES, max_length=SERVES)
+    receptions: Optional[List[Optional[Reception]]] = Field(default=None, min_length=SERVES, max_length=SERVES)
 
 
 async def _ensure_indexes(db):
@@ -112,12 +143,60 @@ def points_at(x, depth):
     return 1
 
 
+def flight_ms(index):
+    """Lo que tarda en llegar el saque número `index` (0 a 4): cada uno, un poco más rápido."""
+    return round(FLIGHT_MS * FLIGHT_FASTER**index)
+
+
+def is_received(shot, reception, index):
+    """¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? (solo tiene sentido si el saque entró)."""
+    if not reception:
+        return False
+    if reception["time"] > flight_ms(index) + TIME_GRACE_MS:
+        return False
+    return math.hypot(reception["x"] - shot["x"], reception["depth"] - shot["depth"]) <= RECEIVE_RADIUS
+
+
+def judge(shot, reception, index):
+    """Qué pasó con un saque: «fault» (red o fuera: punto para quien recibe), «received» (recibido: punto para quien
+    recibe) o «ace» (cae sin que lo reciba: los puntos de su zona para quien saca)."""
+    if shot["points"] == 0:
+        return "fault"
+    return "received" if is_received(shot, reception, index) else "ace"
+
+
 def score_serves(serves, winds):
     shots = []
     for serve, wind in zip(serves, winds):
         x, depth = landing(serve["aim"], serve["power"], wind)
         shots.append({"aim": serve["aim"], "power": serve["power"], "x": x, "depth": depth, "points": points_at(x, depth)})
     return shots, sum(shot["points"] for shot in shots)
+
+
+def summarize(duel):
+    """Resultado de cada uno cuando han jugado los tres turnos: puntos (los de sus saques que no se recibieron más los
+    de lo que recibió del otro), aces, recepciones y sus saques con lo que pasó con cada uno."""
+    summary = {}
+    for player in duel["players"]:
+        other = [p for p in duel["players"] if p != player][0]
+        mine_shots = duel["serves"][player]
+        mine_receptions = duel["receptions"][other]  # lo que el otro recibió de mis saques
+        their_shots = duel["serves"][other]
+        my_receptions = duel["receptions"][player]  # lo que yo recibí de los suyos
+        outcomes = [judge(shot, mine_receptions[i], i) for i, shot in enumerate(mine_shots)]
+        received_outcomes = [judge(shot, my_receptions[i], i) for i, shot in enumerate(their_shots)]
+        ace_points = sum(shot["points"] for shot, outcome in zip(mine_shots, outcomes) if outcome == "ace")
+        received = sum(1 for outcome in received_outcomes if outcome == "received")
+        faults = sum(1 for outcome in received_outcomes if outcome == "fault")
+        summary[player] = {
+            "score": ace_points + received * RECEIVE_POINTS + faults * FAULT_POINTS,
+            "aces": outcomes.count("ace"),
+            "ace_points": ace_points,
+            "received": received,
+            "faults_forced": faults,
+            "shots": [{"x": s["x"], "depth": s["depth"], "points": s["points"], "outcome": o} for s, o in zip(mine_shots, outcomes)],
+        }
+    return summary
 
 
 def new_winds(rng=None):
@@ -173,66 +252,74 @@ async def _pay(db, user_id, amount, label, ref):
     return amount if await give_coins(db, user_id, amount, "duel", label, ref) else 0
 
 
-# ---------- Estados ----------
+# ---------- Turnos y estados ----------
 
 
-async def _settle(db, duel, names):
-    """Cierra el duelo si ya han jugado los dos (o caduca si se acabó el plazo). Devuelve el duelo al día."""
-    if duel["status"] != "pending":
+def _turn_player(duel):
+    """Quién tiene que jugar ahora: el que retó en los turnos 1 y 3, el retado en el 2."""
+    challenger, rival = duel["players"]
+    return rival if duel["turn"] == 2 else challenger
+
+
+async def _expire(db, duel, names):
+    """Si se acabó el plazo del turno, el duelo caduca: nadie gana, y quien ya sacó se lleva solo su coin de jugar."""
+    if duel["status"] != "pending" or _aware(duel["expires_at"]) > _now():
         return duel
-    plays = duel.get("plays", {})
-    both = all(player in plays for player in duel["players"])
-    expired = not both and _aware(duel["expires_at"]) <= _now()
-    if not both and not expired:
-        return duel
-    changes = {"finished_at": _now()}
+    played = [player for player in duel["players"] if player in duel.get("serves", {})]
     coins = {}
-    if both:
-        challenger, rival = duel["players"]
-        a, b = plays[challenger]["score"], plays[rival]["score"]
-        winner = challenger if a > b else rival if b > a else None
-        changes.update({"status": "finished", "winner_id": winner})
-        for player in duel["players"]:
-            other = names.get(rival if player == challenger else challenger, "tu rival")
-            amount = PLAY_COINS + (WIN_COINS if player == winner else 0)
-            label = f"{'Ganas' if player == winner else 'Juegas'} el duelo de saques contra {other}"[:80]
-            coins[player] = await _pay(db, player, amount, label, f"duel:{duel['id']}:{player}")
-    else:
-        # Nadie gana por no presentarse el otro (si no, bastaría retar a alguien que no entra); quien jugó, su coin.
-        changes.update({"status": "expired", "winner_id": None})
-        for player in plays:
-            coins[player] = await _pay(db, player, PLAY_COINS, "Juegas un duelo de saques", f"duel:{duel['id']}:{player}")
-    changes["coins"] = coins
-    # Solo lo cierra quien llega primero (dos peticiones a la vez no dan coins dos veces: give_coins tampoco lo permitiría).
+    for player in played:
+        coins[player] = await _pay(db, player, PLAY_COINS, "Juegas un duelo de saques", f"duel:{duel['id']}:{player}")
+    changes = {"status": "expired", "winner_id": None, "finished_at": _now(), "coins": coins}
     result = await db.duels.update_one({"id": duel["id"], "status": "pending"}, {"$set": changes})
-    if result.modified_count:
-        duel = {**duel, **changes}
-        if both:
-            await _notify_result(db, duel, names)
-    else:
-        duel = await db.duels.find_one({"id": duel["id"]})
+    return {**duel, **changes} if result.modified_count else await db.duels.find_one({"id": duel["id"]})
+
+
+async def _finish(db, duel, names):
+    """Los tres turnos están jugados: se cuentan los puntos, se dan los coins y se avisa a los dos."""
+    summary = summarize(duel)
+    challenger, rival = duel["players"]
+    a, b = summary[challenger]["score"], summary[rival]["score"]
+    winner = challenger if a > b else rival if b > a else None
+    coins = {}
+    for player in duel["players"]:
+        other = names.get(rival if player == challenger else challenger, "tu rival")
+        amount = PLAY_COINS + (WIN_COINS if player == winner else 0)
+        label = f"{'Ganas' if player == winner else 'Juegas'} el duelo de saques contra {other}"[:80]
+        coins[player] = await _pay(db, player, amount, label, f"duel:{duel['id']}:{player}")
+    changes = {"status": "finished", "winner_id": winner, "finished_at": _now(), "summary": summary, "coins": coins}
+    result = await db.duels.update_one({"id": duel["id"], "status": "pending"}, {"$set": changes})
+    if not result.modified_count:
+        return await db.duels.find_one({"id": duel["id"]})
+    duel = {**duel, **changes}
+    await _notify_result(db, duel, names)
     return duel
 
 
 def _view(duel, me, people):
-    """El duelo visto por `me`: la puntuación del otro solo se ve cuando ya ha terminado."""
+    """El duelo visto por `me`: lo que pasó con los saques solo se ve cuando ya ha terminado."""
     challenger, rival = duel["players"]
     other = rival if me == challenger else challenger
-    plays = duel.get("plays", {})
+    pending = duel["status"] == "pending"
+    my_turn = pending and _turn_player(duel) == me
+    todo = TURN_TODO[duel["turn"]] if my_turn else None
     finished = duel["status"] == "finished"
-    mine = plays.get(me)
-    theirs = plays.get(other)
     winner = duel.get("winner_id")
+    summary = duel.get("summary") or {}
     return {
         "id": duel["id"],
         "status": duel["status"],
+        "turn": duel["turn"],
+        "my_turn": my_turn,
+        "todo": todo,
         "challenged_by_me": me == challenger,
         "opponent": people.get(other) or {"id": other, "name": "Alguien que ya no está"},
         "created_at": duel["created_at"],
         "expires_at": duel["expires_at"],
         "winds": duel["winds"],
-        "mine": {"score": mine["score"], "shots": mine["shots"]} if mine else None,
-        "theirs": {"played": bool(theirs), **({"score": theirs["score"], "shots": theirs["shots"]} if theirs and finished else {})},
+        # Los saques del otro que me toca recibir: dónde caen (coordenadas de su campo).
+        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"]} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
+        "mine": summary.get(me) if finished else None,
+        "theirs": summary.get(other) if finished else None,
         "result": None if not finished else "tie" if winner is None else "won" if winner == me else "lost",
         "coins": duel.get("coins", {}).get(me, 0),
     }
@@ -242,20 +329,20 @@ async def _notify_result(db, duel, names):
     challenger, rival = duel["players"]
     for player in duel["players"]:
         other = names.get(rival if player == challenger else challenger, "tu rival")
-        result = "¡Has ganado" if duel.get("winner_id") == player else "Empate" if duel.get("winner_id") is None else "Has perdido"
-        await send_notifications(
-            db, [player], "duels",
-            {"title": "Duelo de saques", "body": f"{result} contra {other}!" if result.startswith("¡") else f"{result} contra {other}", "url": "/app/duelos"},
-            topic=f"duel-{duel['id'][:20]}",
-        )
+        won = duel.get("winner_id") == player
+        tie = duel.get("winner_id") is None
+        body = f"¡Has ganado contra {other}!" if won else f"Empate contra {other}" if tie else f"Has perdido contra {other}"
+        await send_notifications(db, [player], "duels", {"title": "Duelo de saques", "body": body, "url": "/app/duelos"}, topic=f"duel-{duel['id'][:20]}")
 
 
 async def _my_duels(db, user_id):
     duels = await db.duels.find({"players": user_id}).sort("created_at", -1).to_list(MAX_LISTED)
+    # El retado no ve el reto hasta que quien lo lanzó ha hecho sus saques (antes no tiene nada que jugar).
+    duels = [duel for duel in duels if duel["challenger_id"] == user_id or duel["turn"] > 1 or duel["status"] != "pending"]
     ids = {player for duel in duels for player in duel["players"]}
     people = await _people(db, ids) if ids else {}
     names = {person_id: person["name"] for person_id, person in people.items()}
-    settled = [await _settle(db, duel, names) for duel in duels]
+    settled = [await _expire(db, duel, names) for duel in duels]
     return [_view(duel, user_id, people) for duel in settled]
 
 
@@ -264,7 +351,7 @@ async def _my_duels(db, user_id):
 
 @router.get("")
 async def list_duels(user=Depends(require_approved), db=Depends(get_db)):
-    """Tus duelos (pendientes, esperando y terminados), contra quién puedes jugar y cuánto te queda hoy."""
+    """Tus duelos (te toca, esperando y terminados), contra quién puedes jugar y cuánto te queda hoy."""
     _require_player(user)
     await _ensure_indexes(db)
     rivals = await db.users.find({"status": "approved", "role": {"$ne": "familia"}, "id": {"$ne": user["id"]}}, {"id": 1}).to_list(5000)
@@ -276,7 +363,16 @@ async def list_duels(user=Depends(require_approved), db=Depends(get_db)):
         "challenges_left": max(0, CHALLENGES_PER_DAY - sent_today),
         "coins_today": await _coins_today(db, user["id"]),
         "me": (await _people(db, [user["id"]])).get(user["id"]),
-        "rules": {"serves": SERVES, "answer_hours": ANSWER_HOURS, "win_coins": WIN_COINS, "play_coins": PLAY_COINS, "daily_coins": DAILY_COINS},
+        "rules": {
+            "serves": SERVES,
+            "answer_hours": ANSWER_HOURS,
+            "win_coins": WIN_COINS,
+            "play_coins": PLAY_COINS,
+            "daily_coins": DAILY_COINS,
+            "receive_radius": RECEIVE_RADIUS,
+            "receive_points": RECEIVE_POINTS,
+            "fault_points": FAULT_POINTS,
+        },
     }
 
 
@@ -302,17 +398,23 @@ async def challenge(body: Challenge, user=Depends(require_approved), db=Depends(
         "created_at": now,
         "expires_at": now + timedelta(hours=ANSWER_HOURS),
         "status": "pending",
+        "turn": 1,
         "winds": new_winds(),
-        "plays": {},
+        "serves": {},
+        "receptions": {},
     }
     await db.duels.insert_one(duel)
-    await send_notifications(
-        db, [rival["id"]], "duels",
-        {"title": "¡Te han retado!", "body": f"{user['name']} te reta a un duelo de saques", "url": "/app/duelos"},
-        topic=f"duel-{duel['id'][:20]}",
-    )
+    # Al retado no se le avisa aún: le toca cuando quien reta haya hecho sus 5 saques.
     people = await _people(db, duel["players"])
     return _view(duel, user["id"], people)
+
+
+def _check_play(duel, body, me):
+    """Que lo que se manda sea justo lo que toca en este turno."""
+    todo = TURN_TODO[duel["turn"]]
+    wants_serves, wants_receptions = "serve" in todo, "receive" in todo
+    if (body.serves is not None) != wants_serves or (body.receptions is not None) != wants_receptions:
+        raise HTTPException(status_code=422, detail="Esto no es lo que toca jugar ahora en este duelo")
 
 
 @router.post("/{duel_id}/jugar")
@@ -324,18 +426,35 @@ async def play(duel_id: str, body: Play, user=Depends(require_approved), db=Depe
         raise HTTPException(status_code=404, detail="No encuentro ese duelo")
     people = await _people(db, duel["players"])
     names = {person_id: person["name"] for person_id, person in people.items()}
-    duel = await _settle(db, duel, names)
+    duel = await _expire(db, duel, names)
     if duel["status"] != "pending":
         raise HTTPException(status_code=409, detail="Este duelo ya ha terminado")
-    if user["id"] in duel.get("plays", {}):
-        raise HTTPException(status_code=409, detail="Ya has hecho tus saques en este duelo")
-    shots, score = score_serves([serve.model_dump() for serve in body.serves], duel["winds"])
-    turn = {"shots": shots, "score": score, "played_at": _now()}
-    # Solo si aún no había jugado (dos envíos a la vez no cuentan dos veces).
-    result = await db.duels.update_one({"id": duel_id, f"plays.{user['id']}": {"$exists": False}}, {"$set": {f"plays.{user['id']}": turn}})
+    if _turn_player(duel) != user["id"]:
+        raise HTTPException(status_code=409, detail="Ahora le toca jugar a tu rival")
+    _check_play(duel, body, user["id"])
+    turn = duel["turn"]
+    changes = {"turn": turn + 1, "expires_at": _now() + timedelta(hours=ANSWER_HOURS)}
+    if body.serves is not None:
+        shots, _ = score_serves([serve.model_dump() for serve in body.serves], duel["winds"])
+        changes[f"serves.{user['id']}"] = shots
+    if body.receptions is not None:
+        changes[f"receptions.{user['id']}"] = [reception.model_dump() if reception else None for reception in body.receptions]
+    # Solo si el turno sigue siendo este (dos envíos a la vez no cuentan dos veces).
+    result = await db.duels.update_one({"id": duel_id, "status": "pending", "turn": turn}, {"$set": changes})
     if not result.modified_count:
-        raise HTTPException(status_code=409, detail="Ya has hecho tus saques en este duelo")
-    duel = await _settle(db, await db.duels.find_one({"id": duel_id}), names)
+        raise HTTPException(status_code=409, detail="Este turno ya está jugado")
+    duel = await db.duels.find_one({"id": duel_id})
+    if turn == LAST_TURN:
+        duel = await _finish(db, duel, names)
+    else:
+        # Le toca al otro: se le avisa.
+        other = _turn_player(duel)
+        text = "te reta a un duelo de saques" if turn == 1 else "ha jugado: te toca recibir sus saques"
+        await send_notifications(
+            db, [other], "duels",
+            {"title": "¡Te toca en el duelo!" if turn == 2 else "Duelo de saques", "body": f"{user['name']} {text}", "url": "/app/duelos"},
+            topic=f"duel-{duel['id'][:20]}",
+        )
     return _view(duel, user["id"], people)
 
 
@@ -349,10 +468,7 @@ async def decline(duel_id: str, user=Depends(require_approved), db=Depends(get_d
         raise HTTPException(status_code=404, detail="No encuentro ese duelo")
     if duel["challenger_id"] == user["id"]:
         raise HTTPException(status_code=422, detail="Un reto tuyo no lo puedes rechazar")
-    result = await db.duels.update_one(
-        {"id": duel_id, "status": "pending", f"plays.{user['id']}": {"$exists": False}},
-        {"$set": {"status": "declined", "finished_at": _now()}},
-    )
+    result = await db.duels.update_one({"id": duel_id, "status": "pending", "turn": 2}, {"$set": {"status": "declined", "finished_at": _now()}})
     if not result.modified_count:
         raise HTTPException(status_code=409, detail="Este duelo ya no se puede rechazar")
     people = await _people(db, duel["players"])

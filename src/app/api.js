@@ -52,7 +52,8 @@ export const getProfile = () => request("/profile");
 export const getCoins = () => request("/coins");
 export const listDuels = () => request("/duelos");
 export const challengeDuel = (rivalId) => request("/duelos", { method: "POST", body: { rival_id: rivalId } });
-export const playDuel = (duelId, serves) => request(`/duelos/${encodeURIComponent(duelId)}/jugar`, { method: "POST", body: { serves } });
+// `play`: { serves?, receptions? } según el turno (ver backend/duels.py).
+export const playDuel = (duelId, play) => request(`/duelos/${encodeURIComponent(duelId)}/jugar`, { method: "POST", body: play });
 export const declineDuel = (duelId) => request(`/duelos/${encodeURIComponent(duelId)}/rechazar`, { method: "POST" });
 export const getShop = () => request("/shop");
 // Regalos ya concedidos: la persona los reclama gratis en la tienda.

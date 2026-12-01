@@ -42,18 +42,28 @@ Red o fuera → 1 para quien recibe. Resultado: puntos, aces y recepciones de ca
 
 +5 al que gana, +1 por jugar; máximo 15 al día y 3 retos al día. Avisos tipo `duels` (interruptor «Duelos de saques»).
 
-## Estado de la rama
+## Coins (cambiado el 01-12-2026, a petición de Marcos)
 
-Hecho (versión **solo saques**, hay que adaptarla):
-`backend/duels.py` (+ `server.py`, `notifications.py`), `backend/tests/test_duels.py` (pasan),
-`src/app/duels.js`, `src/app/api.js` (`listDuels`, `challengeDuel`, `playDuel`, `declineDuel`),
-`src/app/components/DuelGame.jsx` (pantalla de sacar, sin probar), `CourtBoard.jsx` exporta `courtLayout`, `DEPTH`, `LONG`.
+Gana 3 coins quien gane; jugar no da nada; 2 retos al día por persona y tope de 6 coins de duelos al día.
+Puntos: sin recibir = los de su zona; recibido = 2 para quien recibe; red o fuera = 1 para quien recibe.
 
-Falta:
-1. Servidor a 3 turnos: `POST /api/duelos/{id}/jugar` con `{serves?, receptions?}` según el turno; vista con `todo`,
-   `incoming` (saques a recibir) y resumen final. Rehacer tests.
-2. Modo recibir en `DuelGame.jsx` y encadenar recibir → sacar en el turno 2.
-3. Página `/app/duelos` (`DuelsPage.jsx`): te toca / esperando / resultados, Retar, rechazar. Ruta y menú «Duelos».
-4. Probar en la demo, enseñárselo a Marcos y publicar en `main`.
+## Estado de la rama (01-12-2026)
 
-Límite conocido: el móvil manda dónde paró cada barra y dónde tocó; con premios pequeños y tope diario no compensa hacer trampa.
+Servidor a 3 turnos (`backend/duels.py`, `test_duels.py`, 11 pasan) y página `/app/duelos` (`DuelsPage.jsx`).
+El minijuego es una pantalla aparte (`/app/duelos/jugar/:id`, `DuelPlayPage.jsx`), montada **fuera de `AppLayout`** y
+cargada con `lazy`: mientras se juega no hay menú ni consultas de las demás pantallas.
+
+**En 3D** (el mismo motor y pabellón que la pizarra, `Viewer3D`; por Marcos: «que no sea estático»):
+- `src/app/duelScene.js`: cada saque y cada recepción es una jugada corta de `buildPlay` (saque, recepción, defensa).
+  Al recibir, el rival saca y, al tocar el suelo, mi jugador corre desde ese momento (recepción si acierto, plancha si no).
+- `src/app/duelCamera.js`: la cámara dirigida por momentos: «tú contra él» (cara a cara junto a la red y VS), paso por
+  encima hasta detrás de quien saca, sobre el hombro al apuntar, siguiendo el balón al sacar, sobre el rival al recibir y
+  plano de jugar, y giro alrededor de los dos al terminar. Cortes con cortinilla en negro.
+- `Viewer3D` gana `cameraShot` (cámara dirigida) y `onFloorTap` (toque en el suelo con rayo).
+- `DuelGame.jsx`: máquina de momentos intro → dolly → aim/power → flying → landed (y ready/incoming al recibir) → done.
+  Mini campo con las zonas y el viento para apuntar; barra de fuerza.
+- Pruebas: `duelScene.test.js`, `duelCamera.test.js`. Probado en la demo con 3D por software (capturas): presentación,
+  saque con cámara siguiendo el balón y recibir. No medido en un móvil real (peso y fluidez del 3D).
+
+Falta: probar en un móvil real (fluidez y peso), afinar la dificultad de recibir (radio 0,12), celebración al ganar,
+probar con dos móviles, publicar en `main` (sin commit ni subida: el commit fue bloqueado por permisos).

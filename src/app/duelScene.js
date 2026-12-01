@@ -1,0 +1,82 @@
+import { buildPlay } from "@/app/boardPlanner.js";
+import { contactTime } from "@/app/boardRecording.js";
+
+// Las jugadas del duelo en 3D: cada saque y cada recepción es una jugada corta del motor de la pizarra (el mismo
+// que usa la tienda), con nuestro campo abajo (y de 0,5 a 1) y el del rival arriba. Coordenadas de la pizarra, de 0 a 1.
+export const SERVE_SPOT = { x: 0.6, y: 0.985 }; // detrás de nuestro fondo, a la derecha
+export const HOME = { x: 0.5, y: 0.82 }; // donde espera quien recibe
+export const FAR_SPOT = { x: 0.4, y: 0.03 }; // el rival sacando, detrás de su fondo
+export const IDLE_RIVAL = { x: 0.5, y: 0.2 }; // el rival esperando mientras sacas tú
+const SETTER = { x: 0.62, y: 0.57 }; // adonde manda la recepción buena
+const RUN_MS = 450;
+
+const first = (name) => (name ?? "").split(" ")[0];
+const token = (id, spot, name) => ({ id, type: "token", side: "home", player_id: id, label: "", name: first(name), x: spot.x, y: spot.y });
+const ball = { id: "ball", type: "ball", x: 0.5, y: 0.5 };
+
+// Del campo del que saca (x de 0 a 1 de lado a lado, depth de 0 en la red a 1 al fondo) a la pizarra: el campo de arriba
+// al sacar nosotros (`drawX`, `drawY`) y, al recibir, el otro lado visto desde nuestro fondo (`recvX`, `recvY`).
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+export const drawX = (x) => (5 + x * 90) / 100;
+export const drawY = (depth) => (95 - depth * 90) / 190;
+export const recvX = (x) => drawX(1 - x);
+export const recvY = (depth) => 1 - drawY(depth);
+// Un saque que no entra: la red (se queda antes) o fuera (cae pasada la línea).
+export const serveTarget = (shot) => ({ x: clamp(drawX(shot.x), 0.01, 0.99), y: shot.depth < 0 ? 0.52 : clamp(drawY(shot.depth), 0.01, 0.495) });
+export const incomingTarget = (shot) => ({ x: clamp(recvX(shot.x), 0.01, 0.99), y: shot.depth < 0 ? 0.48 : clamp(recvY(shot.depth), 0.505, 0.99) });
+// De un toque en el suelo (pizarra) al campo del que saca, que es lo que se manda al servidor.
+export const tapToField = (spot) => {
+  const y = clamp(spot.y, 0.52, 0.98);
+  const x = clamp(spot.x, 0.04, 0.96);
+  return { x: clamp(1 - (x * 100 - 5) / 90, 0, 1), depth: clamp((95 - (1 - y) * 190) / 90, 0, 1), board: { x, y } };
+};
+
+function finish(elements, steps) {
+  const { recording, ballStart } = buildPlay(steps, elements, "ball");
+  const points = recording.tracks.find((track) => track.id === "ball").points;
+  return {
+    elements: elements.map((element) => (element.id === "ball" ? { ...element, x: ballStart.x, y: ballStart.y } : element)),
+    recording,
+    // Cuándo golpea el que saca y cuándo cae el saque.
+    contact: points[1][0],
+    arrival: points[2][0],
+  };
+}
+
+/** Cara a cara junto a la red (la pantalla de «tú contra él» y el final). Sin balón ni grabación. */
+export function faceOffScene(names) {
+  return { elements: [token("me", { x: 0.5, y: 0.555 }, names.me), token("rival", { x: 0.5, y: 0.445 }, names.rival)], recording: null, contact: 0, arrival: 0 };
+}
+
+/** Yo saco: `target` es dónde cae (pizarra). */
+export function serveScene(target, names) {
+  const elements = [token("me", SERVE_SPOT, names.me), token("rival", IDLE_RIVAL, names.rival), { ...ball }];
+  const scene = finish(elements, [{ playerId: "me", action: "saque", target }]);
+  // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
+  const ballPoints = scene.recording.tracks.find((track) => track.id === "ball").points;
+  const [start, end] = [ballPoints[1], ballPoints[2]];
+  const crossing = end[2] < 0.5 ? (start[2] - 0.5) / (start[2] - end[2]) : 1;
+  return { ...scene, cut: Math.round(scene.contact + Math.min(crossing, 0.9) * (scene.arrival - scene.contact) - 40) };
+}
+
+/**
+ * El rival saca y cae en `landing`. Con `reaction` ({ at, spot, received }) yo corro desde el momento del toque
+ * hasta donde he tocado: si lo he recibido, juego el balón (recepción al colocador); si no, me tiro y no llego.
+ */
+export function incomingScene(landing, names, reaction = null) {
+  const elements = [token("rival", FAR_SPOT, names.rival), token("me", HOME, names.me), { ...ball }];
+  const steps = [{ playerId: "rival", action: "saque", target: landing }];
+  if (reaction?.received) steps.push({ playerId: "me", action: "recepcion", target: SETTER });
+  const scene = finish(elements, steps);
+  if (!reaction) return scene;
+  const action = reaction.received ? "recepcion" : "defensa";
+  const actionStart = scene.arrival - contactTime(action);
+  const runEnd = Math.round(Math.max(reaction.at + 150, Math.min(reaction.at + RUN_MS, actionStart)));
+  const dest = reaction.received ? landing : reaction.spot;
+  const run = { id: "me", points: [[0, HOME.x, HOME.y], [Math.round(reaction.at), HOME.x, HOME.y], [runEnd, dest.x, dest.y]] };
+  const actions = reaction.received ? scene.recording.actions : [...scene.recording.actions, { id: "me", t: Math.max(0, Math.round(actionStart)), action }];
+  return {
+    ...scene,
+    recording: { ...scene.recording, tracks: [...scene.recording.tracks.filter((track) => track.id !== "me"), run], actions },
+  };
+}

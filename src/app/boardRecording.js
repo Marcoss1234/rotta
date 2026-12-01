@@ -165,7 +165,7 @@ function positionAt(points, time) {
   return [time, x1 + (x2 - x1) * progress, y1 + (y2 - y1) * progress];
 }
 
-function applyRecording(elements, recording, time, isLive) {
+export function applyRecording(elements, recording, time, isLive) {
   const tracks = new Map((recording.tracks ?? []).map((track) => [track.id, track.points]));
   return elements.map((element) => {
     const points = tracks.get(element.id);

@@ -2,6 +2,25 @@
 // El resultado que cuenta es el del servidor; si algún día no coinciden, manda el suyo.
 
 export const SERVES = 5;
+// Recibir (igual que en backend/duels.py): a cuánto del bote hay que tocar, lo que tarda en llegar cada saque (cada uno
+// un poco más rápido) y lo que vale recibir o que el saque no entre.
+export const RECEIVE_RADIUS = 0.12;
+export const RECEIVE_POINTS = 2;
+export const FAULT_POINTS = 1;
+export const TIME_GRACE_MS = 150;
+export const flightMs = (index) => Math.round(1500 * 0.93 ** index);
+
+// ¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? `tap`: {x, depth, time} o null.
+export function isReceived(shot, tap, index) {
+  if (!tap || tap.time > flightMs(index) + TIME_GRACE_MS) return false;
+  return Math.hypot(tap.x - shot.x, tap.depth - shot.depth) <= RECEIVE_RADIUS;
+}
+
+// Qué pasa con un saque que llega: "fault" (red o fuera), "received" o "ace" (cae sin que lo reciban).
+export function judge(shot, tap, index) {
+  if (!shot.points) return "fault";
+  return isReceived(shot, tap, index) ? "received" : "ace";
+}
 
 // Dónde cae el balón en el campo contrario: x de 0 a 1 de lado a lado y depth de 0 (la red) a 1 (el fondo).
 export function landing(aim, power, wind) {

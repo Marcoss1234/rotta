@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, CircleUser, Coins, Crown, ClipboardList, History, House, Menu, MessagesSquare, Presentation, ShoppingBag, Trophy, UserCog, UserPlus, Users, Shirt } from "lucide-react";
+import { CalendarDays, CircleUser, Coins, Crown, ClipboardList, History, House, Menu, MessagesSquare, Presentation, ShoppingBag, Trophy, UserCog, UserPlus, Users, Shirt, Swords } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { listChatChannels } from "@/app/api.js";
 import Avatar from "@/app/components/Avatar.jsx";
@@ -38,6 +38,7 @@ function menuGroups(items, user) {
   const staff = user.role === "admin" || user.role === "entrenador";
   const more = [
     { to: "/app/tienda", label: "Tienda Club", icon: ShoppingBag },
+    ...(user.role === "familia" ? [] : [{ to: "/app/duelos", label: "Duelos de saques", icon: Swords }]),
     ...(user.role === "familia" ? [] : [{ to: "/app/plantillas/pizarra", label: "Pizarra", icon: Presentation }]),
     { to: "/app/partidos/jugados", label: "Partidos jugados", icon: History },
     ...(staff ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
@@ -58,6 +59,7 @@ function desktopGroups(items, user) {
   const club = [
     find(CHAT_PATH),
     { to: "/app/tienda", label: "Tienda Club", icon: ShoppingBag },
+    ...(user.role === "familia" ? [] : [{ to: "/app/duelos", label: "Duelos de saques", icon: Swords }]),
     ...(user.role === "familia" ? [] : [{ to: "/app/plantillas/pizarra", label: "Pizarra", icon: Presentation }]),
     { to: "/app/partidos/jugados", label: "Partidos jugados", icon: History },
   ].filter(Boolean);

@@ -1,34 +1,40 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Wind, X } from "lucide-react";
 import { playDuel } from "@/app/api.js";
-import { CourtDrawing, LONG, DEPTH, courtLayout, projectCourt } from "@/app/components/CourtBoard.jsx";
-import { playBounce, playHit, unlockSound } from "@/app/components/board/boardSounds.js";
-import { spriteFor } from "@/app/character/playerSprites.js";
-import { landing, outcomeOf, pointsAt, SERVES, ZONE_POINTS } from "@/app/duels.js";
-import { isFemaleTeam } from "@/app/teams.js";
+import { applyRecording, actionsAt } from "@/app/boardRecording.js";
+import { ballStateAt } from "@/app/components/board/Board3D.jsx";
+import Viewer3D, { webglAvailable } from "@/app/components/board/Viewer3D.jsx";
+import DuelSummary from "@/app/components/DuelSummary.jsx";
+import { unlockSound } from "@/app/components/board/boardSounds.js";
+import { normalizeLook } from "@/app/character/looks.js";
+import { FAULT_POINTS, RECEIVE_POINTS, SERVES, ZONE_POINTS, flightMs, judge, landing, outcomeOf, pointsAt } from "@/app/duels.js";
+import { DOLLY_MS, INTRO_MS, cameraFor, worldOf } from "@/app/duelCamera.js";
+import { faceOffScene, incomingScene, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 
-// Duelo de saques: 5 saques desde tu fondo. Cada uno son dos toques: el primero fija la dirección (la mira va de lado a
-// lado) y el segundo la fuerza (la barra sube y baja). El balón vuela y cae donde toque, con el viento de ese saque.
+// Duelo de saques en 3D (el mismo pabellón y personajes de la pizarra), por turnos: según lo que te toque, recibes los 5
+// saques del otro y/o haces los tuyos.
+// Sacar: dos toques (dirección: el marcador va de lado a lado; fuerza: la barra sube y baja); tu personaje saca y el
+// balón cae donde toque, con el viento de ese saque. Recibir: el otro saca y hay que tocar el suelo donde va a caer
+// antes de que llegue; tu personaje corre hasta ahí y, si has acertado, recibe.
 
-// Del campo contrario (x de 0 a 1 de lado a lado, depth de 0 en la red a 1 al fondo) al dibujo de la pista (0 a 1).
-const drawU = (x) => (5 + x * 90) / 100;
-const drawV = (depth) => (95 - depth * 90) / 190;
-// Dónde está quien saca: detrás de su línea de fondo, un poco a la derecha.
-const SERVER = { u: 0.62, v: 0.985 };
-const FIGURE_H = 92;
-// Lo que tardan la mira y la barra en ir y volver; cada saque, un poco más rápido.
+// La cámara la dirige duelCamera.js (presentación, detrás de quien saca, siguiendo el balón, final).
+const START_CAMERA = { position: [5.2, 1.35, -2.2], target: [0, 1.2, 0] };
+const CURTAIN_MS = 300;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const AIM_MS = 1700;
 const POWER_MS = 1300;
-const FASTER = 0.9;
-const FLIGHT_MS = 1050;
-const PAUSE_MS = 1100;
-const BALL_PEAK = 150;
+const FASTER = 0.9; // al sacar, cada saque la barra va más rápido
+const RECEIVE_FASTER = 0.93; // al recibir, cada saque llega más rápido (igual que flightMs)
+const READY_MS = 1300;
+const PAUSE_MS = 1700;
+const SERVE_PAUSE_MS = 1300; // «Saque hecho» antes del siguiente
+const BALL_IDS = new Set(["ball"]);
 
 const swing = (elapsed, period) => (1 - Math.cos((2 * Math.PI * elapsed) / period)) / 2;
-
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 // Colores de las zonas según lo que valen.
-const ZONE_STYLE = { 3: "bg-amber-300/35 text-amber-100", 2: "bg-sky-300/25 text-sky-100", 1: "bg-white/10 text-white/70" };
+const ZONE_STYLE = { 3: "bg-amber-300/40 text-amber-100", 2: "bg-sky-300/30 text-sky-100", 1: "bg-white/10 text-white/70" };
 
 function WindBadge({ wind }) {
   // De lado: hacia dónde empuja; de largo: si alarga (hacia el fondo) o acorta.
@@ -44,241 +50,405 @@ function WindBadge({ wind }) {
   );
 }
 
+// El campo del rival en pequeño con lo que vale cada zona y dónde apunta tu saque (con el viento ya contado).
+function MiniCourt({ x, depth }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none relative h-28 w-28 overflow-hidden rounded-xl bg-black/50 ring-1 ring-white/30">
+      {ZONE_POINTS.map((row, rowIndex) =>
+        row.map((zonePoints, column) => (
+          <span
+            key={`${rowIndex}-${column}`}
+            className={cx("absolute flex items-center justify-center font-score text-lg", ZONE_STYLE[zonePoints])}
+            style={{ left: `${column * 33.3}%`, width: "33.4%", top: `${(2 - rowIndex) * 33.3}%`, height: "33.4%", outline: "1px solid rgba(255,255,255,0.15)" }}
+          >
+            {zonePoints}
+          </span>
+        )),
+      )}
+      {x !== null && <span className="absolute inset-y-0 w-0.5 bg-white" style={{ left: `${clamp(x, 0, 1) * 100}%` }} />}
+      {depth !== null && <span className="absolute inset-x-0 h-0.5 bg-white" style={{ bottom: `${clamp(depth, 0, 1) * 100}%` }} />}
+    </div>
+  );
+}
+
+const rosterOf = (person, fallbackId) => ({
+  id: person.id ?? fallbackId,
+  name: person.name,
+  number: null,
+  position: "Receptor",
+  team_id: person.team_id,
+  height_cm: person.height_cm ?? null,
+  character: normalizeLook(person.character) ?? null,
+  picture: null,
+});
+
 export default function DuelGame({ duel, me, onDone, onClose }) {
-  const boxRef = useRef(null);
-  const [box, setBox] = useState({ width: 340, height: 560 });
-  const [sprite, setSprite] = useState(null);
-  // phase: "aim" (eligiendo dirección), "power" (fuerza), "flying" (el balón en el aire), "landed", "sending", "done".
-  const [phase, setPhase] = useState("aim");
+  const receiving = Boolean(duel.todo?.includes("receive"));
+  const serving = Boolean(duel.todo?.includes("serve"));
+  // mode: "receive" (recibes los saques del otro) o "serve" (sacas tú).
+  // phase al sacar: "aim", "power", "flying", "landed". Al recibir: "ready", "incoming", "landed". Al final: "sending", "done".
+  const [mode, setMode] = useState(receiving ? "receive" : "serve");
+  // Antes de jugar: "intro" (tú contra él) y, si sacas primero, "dolly" (la cámara pasa detrás de ti).
+  const [phase, setPhase] = useState("intro");
   const [serves, setServes] = useState([]);
+  const [receptions, setReceptions] = useState([]);
+  const [points, setPoints] = useState(0); // lo que llevas al recibir (recepciones y saques del otro que no entran)
   const [aim, setAim] = useState(null);
-  const [now, setNow] = useState(0);
-  const startedRef = useRef(performance.now());
-  const [flight, setFlight] = useState(null);
+  const [tap, setTap] = useState(null); // al recibir: dónde y cuándo has tocado (campo del que saca)
+  const [verdict, setVerdict] = useState(null); // lo que pasó con el último saque, para enseñarlo
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
-  const index = serves.length;
+  const [t, setT] = useState(0); // el reloj de la jugada, en ms de la grabación
+  const clock = useRef({ t: 0, last: 0 });
+  const [barNow, setBarNow] = useState(() => performance.now());
+  const barStart = useRef(performance.now());
+  const stageStart = useRef(performance.now()); // cuándo empezó este momento (para la cámara)
+  const [curtain, setCurtain] = useState(true); // negro corto entre planos (al abrir, hasta que el 3D está dibujado)
+  const leaving = useRef(false);
+
+  const index = mode === "receive" ? receptions.length : serves.length;
   const wind = duel.winds[Math.min(index, SERVES - 1)];
-  const speed = FASTER ** index;
+  const incomingShot = mode === "receive" ? duel.incoming?.[Math.min(index, SERVES - 1)] : null;
+  const myFirst = me.name.split(" ")[0];
+  const rivalFirst = duel.opponent.name.split(" ")[0];
+  const names = useMemo(() => ({ me: me.name, rival: duel.opponent.name }), [me.name, duel.opponent.name]);
+  const roster = useMemo(() => ({ me: rosterOf(me, "me"), rival: rosterOf(duel.opponent, "rival") }), [me, duel.opponent]);
 
+  // La jugada que se ve: al sacar, hasta fijar la fuerza, el saque de prueba (solo para ver a quien saca con el balón
+  // en la mano); después, el saque de verdad. Al recibir, el del rival, y cuando se toca, con mi carrera.
+  const [scene, setScene] = useState(() => faceOffScene(names));
+  const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names) : serveScene({ x: 0.5, y: 0.25 }, names));
+
+  // El reloj de la jugada (solo mientras hay algo moviéndose); al recibir, cada saque llega más rápido.
+  // Al sacar, tras el corte la imagen se queda parada; al recibir, la jugada sigue hasta el final.
+  const running = phase === "flying" || phase === "incoming" || (phase === "landed" && mode === "receive");
+  const rate = mode === "receive" ? 1 / RECEIVE_FASTER ** index : 1;
   useEffect(() => {
-    let alive = true;
-    spriteFor(me, isFemaleTeam(me.team_id)).then((url) => alive && setSprite(url));
-    return () => {
-      alive = false;
-    };
-  }, [me]);
-
-  useLayoutEffect(() => {
-    const element = boxRef.current;
-    if (!element) return undefined;
-    const measure = () => setBox({ width: element.clientWidth || 340, height: element.clientHeight || 560 });
-    measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  // Un reloj para la mira, la barra y el vuelo (solo mientras hace falta).
-  useEffect(() => {
-    if (!["aim", "power", "flying"].includes(phase)) return undefined;
+    if (!running) return undefined;
     let frame = 0;
-    const tick = () => {
-      setNow(performance.now());
+    clock.current.last = performance.now();
+    const tick = (now) => {
+      clock.current.t += Math.max(0, now - clock.current.last) * rate;
+      clock.current.last = now;
+      setT(clock.current.t);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [phase]);
+  }, [running, rate]);
 
-  const elapsed = now - startedRef.current;
+  // Un reloj aparte para la mira, la barra de fuerza y la cámara (siempre en marcha: el duelo es todo movimiento).
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      setBarNow(performance.now());
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // Al abrir, el 3D tarda un momento en dibujarse: se espera con la pantalla en negro y la presentación empieza después.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      stageStart.current = performance.now();
+      setCurtain(false);
+    }, 900);
+    return () => clearTimeout(id);
+  }, []);
+
+  // Cada cambio de momento reinicia el reloj de la cámara.
+  useEffect(() => {
+    stageStart.current = performance.now();
+  }, [phase, mode]);
+
+  const elapsed = barNow - barStart.current;
+  const speed = FASTER ** (mode === "serve" ? index : 0);
   const aimNow = phase === "aim" ? swing(elapsed, AIM_MS * speed) : aim;
   const powerNow = phase === "power" ? swing(elapsed, POWER_MS * speed) : null;
 
-  // El balón cae: se apunta el saque, suena el bote y, tras una pausa, el siguiente (o se envían los 5).
+  const startClock = () => {
+    clock.current = { t: 0, last: performance.now() };
+    setT(0);
+  };
+
+  // Pasar de «tú contra él» a jugar (solo o al tocar): un corte en negro y el primer plano de lo que toca.
+  const endIntro = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    setCurtain(true);
+    await sleep(CURTAIN_MS);
+    barStart.current = performance.now();
+    setScene(firstScene());
+    clock.current = { t: 0, last: performance.now() };
+    setT(0);
+    setPhase(receiving ? "ready" : "dolly");
+    setCurtain(false);
+  };
   useEffect(() => {
-    if (phase !== "flying" || !flight || elapsed < FLIGHT_MS) return undefined;
-    playBounce({ strength: flight.points ? 0.8 : 0.5 });
-    const done = [...serves, flight.serve];
-    setServes(done);
+    if (phase === "intro" && barNow - stageStart.current >= INTRO_MS) endIntro();
+  });
+  // La cámara pasa por encima hasta ponerse detrás de quien saca, y empieza la mira.
+  useEffect(() => {
+    if (phase !== "dolly" || barNow - stageStart.current < DOLLY_MS) return;
+    barStart.current = performance.now();
+    setPhase("aim");
+  }, [phase, barNow]);
+
+  // Recibir: tras unos instantes de preparación sale el saque del otro.
+  useEffect(() => {
+    if (phase !== "ready" || elapsed < READY_MS) return;
+    startClock();
+    setPhase("incoming");
+  }, [phase, elapsed]);
+
+  // Recibir: el balón llega. Se mira si lo has recibido y se apunta.
+  useEffect(() => {
+    if (phase !== "incoming" || !incomingShot || t < scene.arrival) return;
+    const outcome = judge(incomingShot, tap, index);
+    const earned = outcome === "received" ? RECEIVE_POINTS : outcome === "fault" ? FAULT_POINTS : 0;
+    setPoints((total) => total + earned);
+    setVerdict({ outcome, earned, shot: incomingShot });
+    setReceptions((done) => [...done, tap ? { x: tap.x, depth: tap.depth, time: tap.time } : null]);
     setPhase("landed");
+  }, [phase, incomingShot, t, scene.arrival, index, tap]);
+
+  useEffect(() => {
+    // Sacar: el saque se corta justo antes de pasar la red y se queda parado ahí; lo que pase lo decide quien lo recibe.
+    if (phase !== "flying" || !verdict || t < scene.cut) return;
+    clock.current.t = scene.cut;
+    setT(scene.cut);
+    setServes((done) => [...done, verdict.serve]);
+    setPhase("landed");
+  }, [phase, verdict, t, scene.cut]);
+
+  // Tras cada saque, una pausa y el siguiente; al acabar los cinco, del recibir se pasa a sacar o se envía todo.
+  useEffect(() => {
+    if (phase !== "landed") return undefined;
+    let alive = true;
     const timer = setTimeout(async () => {
-      setFlight(null);
-      if (done.length < SERVES) {
-        startedRef.current = performance.now();
+      // Corte en negro y el siguiente plano.
+      setCurtain(true);
+      await sleep(CURTAIN_MS);
+      if (!alive) return;
+      setTap(null);
+      setVerdict(null);
+      const next = (nextMode, nextIndex) => {
+        barStart.current = performance.now();
         setAim(null);
-        setPhase("aim");
-        return;
+        clock.current = { t: 0, last: performance.now() };
+        setT(0);
+        if (nextMode === "receive") {
+          setScene(incomingScene(incomingTarget(duel.incoming[nextIndex]), names));
+          setPhase("ready");
+        } else {
+          setScene(serveScene({ x: 0.5, y: 0.25 }, names));
+          setPhase("aim");
+        }
+        setCurtain(false);
+      };
+      if (mode === "receive" && receptions.length < SERVES) return next("receive", receptions.length);
+      if (mode === "receive" && serving) {
+        setMode("serve");
+        return next("serve", 0);
       }
+      if (mode === "serve" && serves.length < SERVES) return next("serve", serves.length);
+      // Se acabó el turno: otra vez cara a cara, con la cámara dando vueltas, mientras se guarda.
+      setScene(faceOffScene(names));
+      setCurtain(false);
       setPhase("sending");
       try {
-        setResult(await playDuel(duel.id, done.map(({ aim: a, power: p }) => ({ aim: a, power: p }))));
-        setPhase("done");
+        const play = {};
+        if (serving) play.serves = serves.map(({ aim: a, power: p }) => ({ aim: a, power: p }));
+        if (receiving) play.receptions = receptions;
+        setResult(await playDuel(duel.id, play));
       } catch (requestError) {
         setError(requestError.message);
-        setPhase("done");
       }
-    }, PAUSE_MS);
-    return () => clearTimeout(timer);
-  }, [phase, flight, elapsed, serves, duel.id]);
+      setPhase("done");
+    }, mode === "serve" ? SERVE_PAUSE_MS : PAUSE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [phase, mode, serving, receiving, serves, receptions, duel.id, duel.incoming, names]);
 
-  const tap = () => {
+  // Sacar: dos toques (dirección y fuerza); al segundo sale el saque.
+  const onPointer = () => {
     unlockSound();
     if (phase === "aim") {
       setAim(aimNow);
-      startedRef.current = performance.now();
+      barStart.current = performance.now();
       setPhase("power");
     } else if (phase === "power") {
       const spot = landing(aim, powerNow, wind);
-      playHit("saque", { volume: 0.9 });
-      setFlight({ serve: { aim, power: powerNow, ...spot, points: pointsAt(spot.x, spot.depth) }, points: pointsAt(spot.x, spot.depth) });
-      startedRef.current = performance.now();
+      const shot = { aim, power: powerNow, ...spot, points: pointsAt(spot.x, spot.depth) };
+      setScene(serveScene(serveTarget(shot), names));
+      setVerdict({ outcome: shot.points ? "serve" : "fault", earned: shot.points, shot, serve: shot });
+      startClock();
       setPhase("flying");
     }
   };
-
-  // ---------- Dibujo ----------
-  const layout = courtLayout(box.width, box.height - 40, 1.2);
-  const toScreen = (u, v) => {
-    const point = projectCourt(u, v, layout.tilt);
-    return { left: layout.cx + point.x * layout.w, top: layout.cy + point.y * layout.w, s: point.s };
+  // Recibir: un toque en el suelo, una sola vez y con el saque ya golpeado.
+  const onFloorTap = (spot) => {
+    unlockSound();
+    if (phase !== "incoming" || tap || !incomingShot || clock.current.t < scene.contact) return;
+    const field = tapToField(spot);
+    const fraction = clamp((clock.current.t - scene.contact) / (scene.arrival - scene.contact), 0, 2);
+    const reached = { x: field.x, depth: field.depth, time: Math.round(fraction * flightMs(index)) };
+    const received = judge(incomingShot, reached, index) === "received";
+    setTap(reached);
+    setScene(incomingScene(incomingTarget(incomingShot), names, { at: clock.current.t, spot: field.board, received }));
   };
-  const server = toScreen(SERVER.u, SERVER.v);
-  const total = serves.reduce((sum, serve) => sum + serve.points, 0);
+  const onKey = (event) => {
+    if ((event.key === " " || event.key === "Enter") && (phase === "aim" || phase === "power")) {
+      event.preventDefault();
+      onPointer();
+    }
+  };
 
-  let ball = null;
-  if (flight) {
-    const progress = Math.min(1, elapsed / FLIGHT_MS);
-    // Si se queda en la red, el balón para en la red.
-    const end = { u: drawU(Math.max(-0.2, Math.min(1.2, flight.serve.x))), v: drawV(Math.max(0, Math.min(1.25, flight.serve.depth))) };
-    const start = { u: SERVER.u - 0.03, v: SERVER.v };
-    const ground = toScreen(start.u + (end.u - start.u) * progress, start.v + (end.v - start.v) * progress);
-    const lift = 4 * progress * (1 - progress) * BALL_PEAK * ground.s + (1 - progress) * FIGURE_H * 1.05 * server.s;
-    ball = { ground, lift };
+  // Lo que ve el motor 3D en este instante de la jugada.
+  const frameT = running || (phase === "landed" && mode === "serve") ? t : 0;
+  const shown = useMemo(() => (scene.recording ? applyRecording(scene.elements, scene.recording, frameT, null) : scene.elements), [scene, frameT]);
+  const ballState = useMemo(() => (frameT > 0 ? ballStateAt(scene.recording, frameT, BALL_IDS) : ballStateAt(scene.recording, 0, BALL_IDS)), [scene, frameT]);
+  const actions = useMemo(() => actionsAt(scene.recording, frameT), [scene, frameT]);
+
+  const ballElement = shown.find((element) => element.type === "ball");
+  const ballWorld = ballElement ? worldOf(ballElement, ballState.heights.get("ball") ?? 0) : null;
+  const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
+
+  const banner = (() => {
+    if (phase !== "landed" || !verdict) return null;
+    if (mode === "serve") return { text: "¡Saque hecho!", good: true, note: `Ahora lo recibe ${rivalFirst}` };
+    if (verdict.outcome === "received") return { text: `¡Recibida! +${RECEIVE_POINTS}`, good: true };
+    if (verdict.outcome === "fault") return { text: `${outcomeOf(verdict.shot.x, verdict.shot.depth)}: +${FAULT_POINTS}`, good: true };
+    return { text: tap ? "No llegas" : "Sin tocar", good: false };
+  })();
+
+  const counting = Math.min(index + (phase === "landed" ? 0 : 1), SERVES);
+  const waiting = phase === "sending" || phase === "done";
+  const aimX = aimNow === null ? null : -0.15 + aimNow * 1.3 + wind.x;
+  const aimDepth = powerNow === null ? null : -0.2 + powerNow * 1.45 + wind.d;
+
+  if (!webglAvailable()) {
+    return (
+      <div className="force-dark fixed inset-0 z-[70] flex flex-col items-center justify-center gap-4 bg-canvas p-6 text-ink" role="dialog" aria-modal="true">
+        <Notice tone="error">Este móvil no puede dibujar el 3D, así que no se puede jugar el duelo.</Notice>
+        <Button onClick={onClose}>Volver a los duelos</Button>
+      </div>
+    );
   }
-  const reticle = aimNow !== null && phase !== "flying" && phase !== "landed" ? toScreen(drawU(-0.15 + aimNow * 1.3), drawV(0.66)) : null;
-  const last = phase === "landed" ? serves[serves.length - 1] : null;
+
+  const playing = phase !== "intro";
 
   return (
-    <div className="force-dark fixed inset-0 z-[70] flex flex-col bg-canvas text-ink" role="dialog" aria-modal="true" aria-label={`Duelo de saques contra ${duel.opponent.name}`}>
-      <div className="flex items-center gap-3 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-title text-lg leading-tight">Contra {duel.opponent.name}</p>
-          <p className="text-xs font-semibold text-ink-muted">
-            Saque <span className="font-score text-sm text-ink">{Math.min(index + 1, SERVES)}</span> de {SERVES} · <span className="font-score text-sm text-ink">{total}</span> puntos
-          </p>
-        </div>
-        {phase !== "done" && phase !== "sending" && <WindBadge wind={wind} />}
-        <IconButton icon={X} label="Salir del duelo" onClick={onClose} disabled={phase === "sending"} />
-      </div>
-
-      <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden">
-        <button
-          type="button"
-          onClick={tap}
-          disabled={!["aim", "power"].includes(phase)}
-          aria-label={phase === "aim" ? "Fijar la dirección" : "Fijar la fuerza"}
-          className="absolute inset-0 z-[5] cursor-pointer touch-manipulation select-none focus-visible:outline-none"
+    <div className="force-dark fixed inset-0 z-[70] bg-canvas text-ink" role="dialog" aria-modal="true" aria-label={`Duelo de saques contra ${duel.opponent.name}`}>
+      {/* El 3D ocupa toda la pantalla; lo demás va por encima. */}
+      <div className="absolute inset-0">
+        <Viewer3D
+          elements={shown}
+          rosterById={roster}
+          heights={ballState.heights}
+          flashes={ballState.flashes}
+          actions={actions}
+          beach={false}
+          teamId={me.team_id}
+          showcase={START_CAMERA}
+          cameraShot={camera}
+          onFloorTap={mode === "receive" ? onFloorTap : null}
         />
-        <div
-          aria-hidden="true"
-          className="going-court pointer-events-none absolute overflow-hidden rounded-inner shadow-[0_24px_40px_rgba(0,0,0,0.45)]"
-          style={{
-            width: layout.w,
-            height: layout.w * LONG,
-            left: layout.cx - layout.w / 2,
-            top: layout.cy - (layout.w * LONG) / 2,
-            transform: `perspective(${layout.w * DEPTH}px) rotateX(${layout.tilt}rad)`,
-          }}
-        >
-          <CourtDrawing beach={false} showZones={false} />
-          {/* Las zonas del campo contrario con lo que vale cada una. */}
-          {ZONE_POINTS.map((row, rowIndex) =>
-            row.map((points, column) => (
-              <span
-                key={`${rowIndex}-${column}`}
-                className={cx("absolute flex items-center justify-center font-score text-2xl", ZONE_STYLE[points])}
-                style={{
-                  left: `${5 + column * 30}%`,
-                  width: "30%",
-                  top: `${((95 - (rowIndex + 1) * 30) / 190) * 100}%`,
-                  height: `${(30 / 190) * 100}%`,
-                  outline: "1px solid rgba(255,255,255,0.18)",
-                }}
-              >
-                {points}
-              </span>
-            )),
-          )}
-        </div>
-
-        {reticle && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute rounded-full border-[3px] border-white shadow-[0_0_0_3px_rgba(0,0,0,0.35)]"
-            style={{ left: reticle.left, top: reticle.top, width: 30 * reticle.s, height: 18 * reticle.s, transform: "translate(-50%, -50%)" }}
-          />
-        )}
-
-        {/* Quien saca, de pie detrás de su fondo. */}
-        <div className="pointer-events-none absolute" style={{ left: server.left, top: server.top, transform: "translate(-50%, -100%)" }}>
-          {sprite ? (
-            <img src={sprite} alt="" className={cx("block drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)]", phase === "flying" && "duel-jump")} style={{ height: FIGURE_H * server.s, width: (FIGURE_H * server.s * 2) / 3 }} />
-          ) : (
-            <span className="block rounded-full bg-zinc-900 ring-4 ring-club" style={{ width: 40, height: 40 }} />
-          )}
-        </div>
-
-        {ball && (
-          <>
-            <span aria-hidden="true" className="pointer-events-none absolute rounded-[50%] bg-black/40 blur-[1px]" style={{ left: ball.ground.left, top: ball.ground.top, width: 14 * ball.ground.s, height: 6 * ball.ground.s, transform: "translate(-50%, -50%)" }} />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute rounded-full bg-[radial-gradient(circle_at_35%_35%,#fff7d6,#f5c542_55%,#1f4fa3_56%,#2b6be0)] shadow-md"
-              style={{ left: ball.ground.left, top: ball.ground.top - ball.lift, width: 16 * ball.ground.s, height: 16 * ball.ground.s, transform: "translate(-50%, -50%)" }}
-            />
-          </>
-        )}
-
-        {last && (
-          <p className="pointer-events-none absolute inset-x-0 top-4 z-10 text-center" role="status">
-            <span className={cx("inline-block rounded-full px-4 py-1.5 font-score text-2xl shadow-card", last.points ? "bg-club text-on-club" : "bg-black/70 text-white")}>
-              {last.points ? `+${last.points}` : outcomeOf(last.x, last.depth)}
-            </span>
-          </p>
-        )}
-
-        {phase === "power" && (
-          <div aria-hidden="true" className="pointer-events-none absolute bottom-6 right-4 z-10 flex h-44 w-5 flex-col-reverse overflow-hidden rounded-full bg-black/50 ring-2 ring-white/60">
-            <span className="block w-full rounded-full bg-gradient-to-t from-emerald-400 via-amber-300 to-rose-500" style={{ height: `${Math.round((powerNow ?? 0) * 100)}%` }} />
-          </div>
-        )}
       </div>
+      {(phase === "aim" || phase === "power") && (
+        <button type="button" onPointerDown={onPointer} onKeyDown={onKey} aria-label={phase === "aim" ? "Fijar la dirección" : "Fijar la fuerza"} className="absolute inset-0 z-[5] cursor-pointer touch-manipulation select-none focus-visible:outline-none" />
+      )}
 
-      <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 text-center">
-        {phase === "aim" && <p className="font-title text-base">Toca para fijar la <strong>dirección</strong></p>}
-        {phase === "power" && <p className="font-title text-base">Toca para fijar la <strong>fuerza</strong>: poca se queda en la red y mucha se va fuera</p>}
-        {(phase === "flying" || phase === "landed") && <p className="text-sm text-ink-muted">…</p>}
-        {phase === "sending" && <p role="status" className="text-sm text-ink-muted">Guardando tus saques…</p>}
-        {phase === "done" && (
-          <div className="space-y-3">
-            {error ? (
-              <Notice tone="error">{error}</Notice>
-            ) : result?.result ? (
-              <p className="font-title text-xl">
-                {result.result === "won" ? "¡Has ganado!" : result.result === "lost" ? "Has perdido" : "Empate"} {result.mine.score} – {result.theirs.score}
-                {result.coins > 0 && <span className="block text-sm font-semibold text-ink-muted">+{result.coins} Club Coins</span>}
-              </p>
-            ) : (
-              <p className="font-title text-lg">
-                Has hecho <span className="font-score">{result?.mine?.score ?? total}</span> puntos. Ahora le toca a {duel.opponent.name}: te avisamos cuando juegue.
+      {/* Tú contra él: los dos cara a cara junto a la red y el VS en medio. */}
+      {phase === "intro" && (
+        <button type="button" onClick={endIntro} aria-label="Saltar la presentación" className="absolute inset-0 z-[6] flex cursor-pointer flex-col justify-between bg-gradient-to-b from-black/55 via-transparent to-black/70 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] text-left">
+          <span className="font-title text-sm font-semibold tracking-wide text-white/80">Duelo de saques</span>
+          <span className="pointer-events-none flex flex-col items-center">
+            <span className="duel-vs font-score text-7xl leading-none text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.8)]">VS</span>
+          </span>
+          <span className="flex items-end justify-between gap-3">
+            <span className="duel-name-left min-w-0">
+              <span className="block text-xs font-semibold text-white/70">Tú</span>
+              <span className="block truncate font-title text-2xl leading-tight text-white">{myFirst}</span>
+            </span>
+            <span className="duel-name-right min-w-0 text-right">
+              <span className="block text-xs font-semibold text-white/70">Contra</span>
+              <span className="block truncate font-title text-2xl leading-tight text-white">{rivalFirst}</span>
+            </span>
+          </span>
+        </button>
+      )}
+
+      {playing && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-3 bg-gradient-to-b from-black/60 to-transparent px-4 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-title text-lg leading-tight">Contra {duel.opponent.name}</p>
+            {!waiting && phase !== "dolly" && (
+              <p className="text-xs font-semibold text-white/70">
+                {mode === "receive" ? "Recibes" : "Sacas"} <span className="font-score text-sm text-white">{counting}</span> de {SERVES}
+                {mode === "receive" && (
+                  <>
+                    {" "}· <span className="font-score text-sm text-white">{points}</span> puntos
+                  </>
+                )}
               </p>
             )}
-            <Button block onClick={() => (result ? onDone(result) : onClose())}>Volver a los duelos</Button>
           </div>
-        )}
-      </div>
+          {mode === "serve" && !waiting && phase !== "dolly" && <WindBadge wind={wind} />}
+          <IconButton className="pointer-events-auto" icon={X} label="Salir del duelo" onClick={onClose} disabled={phase === "sending"} />
+        </div>
+      )}
+      {!playing && <IconButton className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[7]" icon={X} label="Salir del duelo" onClick={onClose} />}
+
+      {(phase === "aim" || phase === "power") && (
+        <div className="pointer-events-none absolute bottom-24 left-3 z-10">
+          <MiniCourt x={aimX} depth={aimDepth} />
+        </div>
+      )}
+      {phase === "power" && (
+        <div aria-hidden="true" className="pointer-events-none absolute bottom-24 right-4 z-10 flex h-44 w-5 flex-col-reverse overflow-hidden rounded-full bg-black/50 ring-2 ring-white/60">
+          <span className="block w-full rounded-full bg-gradient-to-t from-emerald-400 via-amber-300 to-rose-500" style={{ height: `${Math.round((powerNow ?? 0) * 100)}%` }} />
+        </div>
+      )}
+
+      {banner && (
+        <p className="pointer-events-none absolute inset-x-0 top-24 z-10 text-center" role="status">
+          <span className={cx("inline-block rounded-full px-5 py-2 font-score text-3xl shadow-card", banner.good ? "bg-club text-on-club" : "bg-black/70 text-white")}>{banner.text}</span>
+          {banner.note && <span className="mt-2 block text-sm font-semibold text-white drop-shadow">{banner.note}</span>}
+        </p>
+      )}
+      {phase === "ready" && (
+        <p className="pointer-events-none absolute inset-x-0 top-24 z-10 text-center" role="status">
+          <span className="inline-block rounded-full bg-black/60 px-4 py-1.5 font-title text-lg text-white">¡Prepárate!</span>
+        </p>
+      )}
+
+      {playing && (
+        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-10 text-center">
+          {phase === "aim" && <p className="font-title text-base">Toca para fijar la <strong>dirección</strong></p>}
+          {phase === "power" && <p className="font-title text-base">Toca para fijar la <strong>fuerza</strong>: poca se queda en la red y mucha se va fuera</p>}
+          {(phase === "ready" || phase === "incoming") && <p className="font-title text-base">Toca el suelo <strong>donde caerá</strong> el balón antes de que llegue</p>}
+          {phase === "sending" && <p role="status" className="text-sm text-white/70">Guardando tu turno…</p>}
+          {phase === "done" && (
+            <div className="space-y-3">
+              {error ? (
+                <Notice tone="error">{error}</Notice>
+              ) : result?.status === "finished" ? (
+                <DuelSummary duel={result} />
+              ) : (
+                <p className="font-title text-lg">Turno hecho. Ahora le toca a {duel.opponent.name}: te avisamos cuando juegue.</p>
+              )}
+              <Button block onClick={() => (result ? onDone(result) : onClose())}>Volver a los duelos</Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* El corte en negro entre planos. */}
+      <div aria-hidden="true" className={cx("pointer-events-none absolute inset-0 z-20 bg-black transition-opacity duration-300", curtain ? "opacity-100" : "opacity-0")} />
     </div>
   );
 }

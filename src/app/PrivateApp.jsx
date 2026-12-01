@@ -25,9 +25,12 @@ import RatingSheetPage from "@/app/pages/RatingSheetPage.jsx";
 import RosterPage from "@/app/pages/RosterPage.jsx";
 import UsersPage from "@/app/pages/UsersPage.jsx";
 import ClubTeamsPage from "@/app/pages/ClubTeamsPage.jsx";
+import DuelsPage from "@/app/pages/DuelsPage.jsx";
 import { syncPushSubscription } from "@/app/notifications.js";
 
 // La pizarra pesa bastante: solo se descarga al entrar en ella.
+// El minijuego también: se descarga solo al jugar y, mientras se juega, el resto de la app no está montado.
+const DuelPlayPage = lazy(() => import("@/app/pages/DuelPlayPage.jsx"));
 const BoardsPage = lazy(() => import("@/app/pages/BoardsPage.jsx"));
 const BoardEditorPage = lazy(() => import("@/app/pages/BoardEditorPage.jsx"));
 const boardLoading = <p role="status" className="text-zinc-300">Cargando la pizarra…</p>;
@@ -87,7 +90,23 @@ export default function PrivateApp() {
   }
 
   const isAdmin = session.user.role === "admin";
+  const dueling = session.user.role !== "familia";
   return (
+    <Routes>
+      {/* A pantalla completa y fuera de AppLayout: solo el minijuego (menos memoria y menos consultas). */}
+      {dueling && (
+        <Route
+          path="duelos/jugar/:duelId"
+          element={
+            <Suspense fallback={<p role="status" className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas text-ink-muted">Cargando el minijuego…</p>}>
+              <DuelPlayPage onAccessLost={refresh} />
+            </Suspense>
+          }
+        />
+      )}
+      <Route
+        path="*"
+        element={
     <AppLayout isAdmin={isAdmin} user={session.user}>
       <Routes>
         <Route index element={<HomePage user={session.user} onAccessLost={refresh} />} />
@@ -106,6 +125,7 @@ export default function PrivateApp() {
         <Route path="chat" element={<ChatPage onAccessLost={refresh} />} />
         <Route path="directo/:liveId" element={<LiveMatchPage onAccessLost={refresh} />} />
         <Route path="tienda" element={<ShopPage onAccessLost={refresh} />} />
+        <Route path="duelos" element={session.user.role === "familia" ? <Navigate to="/app" replace /> : <DuelsPage user={session.user} onAccessLost={refresh} />} />
         <Route
           path="usuarios"
           element={isAdmin ? <UsersPage currentUser={session.user} onAccessLost={refresh} /> : <Navigate to="/app" replace />}
@@ -115,5 +135,8 @@ export default function PrivateApp() {
         <Route path="*" element={<Navigate to="/app" replace />} />
       </Routes>
     </AppLayout>
+        }
+      />
+    </Routes>
   );
 }
