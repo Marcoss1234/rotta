@@ -338,7 +338,7 @@ export default function RosterPage({ user, onAccessLost }) {
       )}
 
       {players && wide && (
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] items-start gap-6" data-testid="roster-columns">
+        <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-start gap-6" data-testid="roster-columns">
           {court}
           {list}
         </div>

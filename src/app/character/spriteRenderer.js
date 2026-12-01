@@ -5,9 +5,9 @@ import * as THREE from "three";
 import { characterModel, createPlayer, disposeObject, posePlayer, studioLighting } from "@/app/character/character3D.js";
 import { characterModelReady } from "@/app/character/modelLoader.js";
 
-// Tamaño de la imagen: de sobra para una figura de unos 50 px de ancho en una pantalla de alta densidad.
-const WIDTH = 128;
-const HEIGHT = 192;
+// Tamaño de la imagen: de sobra para una figura de unos 100 px de alto (en el ordenador, hasta 150) en una pantalla de alta densidad.
+const WIDTH = 160;
+const HEIGHT = 240;
 // Desde delante y algo por encima, como mira quien tiene la pista inclinada delante.
 const VIEW = new THREE.Vector3(0, 0.42, 1).normalize();
 const FOV = 26;

@@ -5,7 +5,7 @@
 // El motor 3D (spriteRenderer.js) solo se descarga si falta alguna imagen.
 
 // Súbelo si cambia cómo se dibujan (cámara, luz, tamaño): así se rehacen todas.
-const SPRITE_VERSION = 2;
+const SPRITE_VERSION = 3;
 const CACHE_NAME = "rotta-personajes";
 const memory = new Map();
 let queue = Promise.resolve();
