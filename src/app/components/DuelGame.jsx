@@ -28,6 +28,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const FREEZE_BEFORE_MS = 170;
 const SWIPE_WINDOW_MS = 3600;
 const DEFAULT_SHOT = { aim: 0.5, power: 0.62, curve: 0, kind: "power" };
+const RECEIVE_FASTER = 0.93; // al recibir, cada saque llega más rápido (igual que flightMs)
 const READY_MS = 900;
 const PAUSE_MS = 1500;
 const SERVE_PAUSE_MS = 1300; // «Saque hecho» antes del siguiente
