@@ -12,9 +12,9 @@ import { Button, IconButton, cx } from "@/app/ui/index.js";
 // personaje en su sitio (más pequeño al fondo) y saber dónde cae al soltarlo.
 // La inclinación de serie (ordenador y tableta). En el móvil se elige la que deja la pista más grande en el hueco que
 // hay: en pantallas bajas (el iPhone con las barras de Safari) se tumba más para poder ocupar todo el ancho.
-const TILT = (52 * Math.PI) / 180;
+const TILT = (48 * Math.PI) / 180;
 const MIN_TILT_DEG = 40;
-const MAX_TILT_DEG = 68;
+const MAX_TILT_DEG = 56;
 const DEPTH = 3; // Distancia de la vista, en anchos de pista.
 const LONG = 1.9; // Largo de la pista (con su zona libre) entre su ancho.
 // Un punto de la pista (u, v de 0 a 1, v = 0 al fondo) en la pantalla, desde el centro de la pista y en anchos de
@@ -40,7 +40,8 @@ const FOOTROOM = 24;
 function sizeWith(tilt, width, height, figure) {
   const far = projectCourt(0.5, 0, tilt);
   const near = projectCourt(0.5, 1, tilt);
-  const headroom = Math.round(FIGURE_H * figure * far.s) + 6;
+  // Solo medio cuerpo: el resto de los del fondo puede asomar por encima (no se recorta por arriba).
+  const headroom = Math.round(FIGURE_H * figure * far.s * 0.55);
   // Entera dentro del ancho (si se salía por los lados se veía cortada), con un pequeño margen.
   const byWidth = (width - 6) / near.s;
   const byHeight = height > 0 ? (height - headroom - FOOTROOM) / (near.y - far.y) : Infinity;
