@@ -9,7 +9,7 @@ import { unlockSound } from "@/app/components/board/boardSounds.js";
 import { normalizeLook } from "@/app/character/looks.js";
 import { FAULT_POINTS, RECEIVE_POINTS, SERVES, ZONE_POINTS, flightMs, judge, landing, outcomeOf, pointsAt } from "@/app/duels.js";
 import { DOLLY_MS, INTRO_MS, cameraFor, worldOf } from "@/app/duelCamera.js";
-import { faceOffScene, incomingScene, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { faceOffScene, incomingScene, incomingTarget, serveBallSpot, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 
 // Duelo de saques en 3D (el mismo pabellón y personajes de la pizarra), por turnos: según lo que te toque, recibes los 5
@@ -19,7 +19,7 @@ import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 // antes de que llegue; tu personaje corre hasta ahí y, si has acertado, recibe.
 
 // La cámara la dirige duelCamera.js (presentación, detrás de quien saca, siguiendo el balón, final).
-const START_CAMERA = { position: [5.2, 1.35, -2.2], target: [0, 1.2, 0] };
+const START_CAMERA = { position: [4.9, 1.35, -2.2], target: [0, 1.2, 0] };
 const CURTAIN_MS = 300;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const AIM_MS = 1700;
@@ -30,6 +30,9 @@ const READY_MS = 1300;
 const PAUSE_MS = 1700;
 const SERVE_PAUSE_MS = 1300; // «Saque hecho» antes del siguiente
 const BALL_IDS = new Set(["ball"]);
+const SLOWMO_MS = 260; // a cada lado del golpe
+const SLOWMO_RATE = 0.3;
+const IMPACT_MS = 420; // lo que dura el destello y la sacudida del golpe
 
 const swing = (elapsed, period) => (1 - Math.cos((2 * Math.PI * elapsed) / period)) / 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -117,6 +120,8 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   // La jugada que se ve: al sacar, hasta fijar la fuerza, el saque de prueba (solo para ver a quien saca con el balón
   // en la mano); después, el saque de verdad. Al recibir, el del rival, y cuando se toca, con mi carrera.
   const [scene, setScene] = useState(() => faceOffScene(names));
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
   const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names) : serveScene({ x: 0.5, y: 0.25 }, names));
 
   // El reloj de la jugada (solo mientras hay algo moviéndose); al recibir, cada saque llega más rápido.
@@ -128,14 +133,16 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     let frame = 0;
     clock.current.last = performance.now();
     const tick = (now) => {
-      clock.current.t += Math.max(0, now - clock.current.last) * rate;
+      // Cámara lenta justo en el golpe del saque (un instante antes y después del toque).
+      const slow = mode === "serve" && Math.abs(clock.current.t - sceneRef.current.contact) < SLOWMO_MS ? SLOWMO_RATE : 1;
+      clock.current.t += Math.max(0, now - clock.current.last) * rate * slow;
       clock.current.last = now;
       setT(clock.current.t);
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [running, rate]);
+  }, [running, rate, mode]);
 
   // Un reloj aparte para la mira, la barra de fuerza y la cámara (siempre en marcha: el duelo es todo movimiento).
   useEffect(() => {
@@ -309,10 +316,20 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
 
   // Lo que ve el motor 3D en este instante de la jugada.
   const frameT = running || (phase === "landed" && mode === "serve") ? t : 0;
-  const shown = useMemo(() => (scene.recording ? applyRecording(scene.elements, scene.recording, frameT, null) : scene.elements), [scene, frameT]);
+  const shown = useMemo(() => {
+    const frame = scene.recording ? applyRecording(scene.elements, scene.recording, frameT, null) : scene.elements;
+    // Al sacar con carrerilla el balón va en la mano de quien corre, no quieto en un punto.
+    const spot = scene.release !== undefined ? serveBallSpot(scene, frameT) : null;
+    return spot ? frame.map((element) => (element.type === "ball" ? { ...element, x: spot.x, y: spot.y } : element)) : frame;
+  }, [scene, frameT]);
   const ballState = useMemo(() => (frameT > 0 ? ballStateAt(scene.recording, frameT, BALL_IDS) : ballStateAt(scene.recording, 0, BALL_IDS)), [scene, frameT]);
   const actions = useMemo(() => actionsAt(scene.recording, frameT), [scene, frameT]);
 
+  // El golpe del saque: destello, sacudida y líneas de velocidad hasta que el balón se corta en la red.
+  const sinceHit = mode === "serve" && (phase === "flying" || phase === "landed") ? frameT - scene.contact : -1;
+  const impact = sinceHit >= 0 && sinceHit < IMPACT_MS ? 1 - sinceHit / IMPACT_MS : 0;
+  const speedLines = sinceHit >= 0 ? clamp(1 - sinceHit / 1400, 0, 1) : 0;
+  const shake = impact > 0 ? { transform: `translate(${(Math.sin(sinceHit * 0.9) * 9 * impact).toFixed(1)}px, ${(Math.cos(sinceHit * 1.3) * 7 * impact).toFixed(1)}px)` } : undefined;
   const ballElement = shown.find((element) => element.type === "ball");
   const ballWorld = ballElement ? worldOf(ballElement, ballState.heights.get("ball") ?? 0) : null;
   const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
@@ -344,7 +361,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   return (
     <div className="force-dark fixed inset-0 z-[70] bg-canvas text-ink" role="dialog" aria-modal="true" aria-label={`Duelo de saques contra ${duel.opponent.name}`}>
       {/* El 3D ocupa toda la pantalla; lo demás va por encima. */}
-      <div className="absolute inset-0">
+      <div className="absolute inset-0" style={shake}>
         <Viewer3D
           elements={shown}
           rosterById={roster}
@@ -445,6 +462,21 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
             </div>
           )}
         </div>
+      )}
+
+      {/* Efectos del golpe: destello blanco y líneas de velocidad desde el centro. */}
+      {impact > 0 && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[8]" style={{ background: "radial-gradient(circle at 50% 55%, rgba(255,255,255,0.95), rgba(255,255,255,0.35) 45%, rgba(255,255,255,0) 75%)", opacity: impact * 0.7 }} />}
+      {speedLines > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[8]"
+          style={{
+            opacity: speedLines * 0.55,
+            background: "repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0) 0deg 5deg, rgba(255,255,255,0.5) 5deg 6deg)",
+            WebkitMaskImage: "radial-gradient(circle at 50% 50%, transparent 28%, black 78%)",
+            maskImage: "radial-gradient(circle at 50% 50%, transparent 28%, black 78%)",
+          }}
+        />
       )}
 
       {/* El corte en negro entre planos. */}

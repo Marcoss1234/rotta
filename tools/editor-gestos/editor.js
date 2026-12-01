@@ -26,7 +26,7 @@ const GESTURES = {
 const KEY_NAMES = {
   stand: "De pie", ready: "Espera", reception: "Recepción", set: "Colocación: preparar", setPush: "Colocación: empujar",
   blockLoad: "Bloqueo: agacharse", block: "Bloqueo: arriba", spikeLoad: "Remate: batida", spikeRise: "Remate: impulso", spikeArm: "Remate: armar brazo",
-  spikeHit: "Remate: golpe", spikeFollow: "Remate: final", land: "Caída", serveToss: "Saque: lanzar", serveHit: "Saque: golpe",
+  spikeHit: "Remate: golpe", spikeFollow: "Remate: final", land: "Caída", serveToss: "Saque: lanzar (antiguo)", serveLift: "Saque: lanzar", serveLoad: "Saque: batida", serveRise: "Saque: despegue", serveArm: "Saque: arco", serveHit: "Saque: golpe",
   serveFollow: "Saque: final", digLow: "Defensa: abajo", digDive: "Defensa: plancha", bumpReady: "Antebrazos: preparar",
   bumpHit: "Antebrazos: golpe", cheer: "Brazos arriba", fistLoad: "Puño: preparar", fistPump: "Puño: golpe",
 };

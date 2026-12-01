@@ -1443,6 +1443,9 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       state.drag = null;
       if (drag.moved && drag.last) latest.current.onMove?.(drag.id, drag.last.x, drag.last.y, true);
     };
+    // Si el móvil pierde el contexto de dibujo (poca memoria, otra app), se pide recuperarlo en vez de quedarse en blanco.
+    const onContextLost = (event) => event.preventDefault();
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
     // Un toque en el suelo (el duelo: tocar donde caerá el balón).
     const onFloorDown = (event) => {
       if (!latest.current.onFloorTap || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -1647,6 +1650,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       observer.disconnect();
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("keydown", unlock);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       mount.removeEventListener("pointerdown", onFloorDown);
       mount.removeEventListener("pointerdown", onDragStart, true);
       mount.removeEventListener("pointermove", onDragMove, true);

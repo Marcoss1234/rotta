@@ -27,4 +27,27 @@ describe("duelCamera", () => {
     near(worldOf({ x: 0.5, y: 0.5 }, 20), [0, 2, 0]);
     expect(worldOf({ x: 0.5, y: 1 })[2]).toBeCloseTo(9.5);
   });
+
+  it("ninguna cámara de jugar cruza la red ni sale del pabellón (se llenaría de red o de grada)", () => {
+    const phases = [["dolly", "serve"], ["aim", "serve"], ["power", "serve"], ["flying", "serve"], ["landed", "serve"], ["ready", "receive"], ["incoming", "receive"], ["landed", "receive"]];
+    for (const [phase, mode] of phases) {
+      for (let step = 0; step <= 40; step += 1) {
+        const ball = [(step - 20) * 0.2, step * 0.1, 9 - step * 0.45];
+        const { position } = cameraFor({ phase, mode, st: step * 60, t: step * 100, contact: 2265, ball, wall: step * 50 });
+        expect(position[2], `${phase} ${mode} ${step}`).toBeGreaterThanOrEqual(2.5);
+        expect(position[2]).toBeLessThanOrEqual(13.05);
+        expect(Math.abs(position[0])).toBeLessThanOrEqual(8);
+        expect(position[1]).toBeGreaterThan(1.5);
+        expect(position.every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
+
+  it("la presentación se queda en el lado del rival, lejos de la red", () => {
+    for (let step = 0; step <= 20; step += 1) {
+      const { position } = cameraFor({ phase: "intro", st: (step / 20) * INTRO_MS });
+      expect(position[2]).toBeLessThanOrEqual(-1);
+      expect(Math.abs(position[0])).toBeLessThanOrEqual(5);
+    }
+  });
 });

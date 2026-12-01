@@ -2401,8 +2401,11 @@ const KEY_POSES = {
     k: pair(0.14, 0.5, -0.15), f: pair(0.14, 0.1, 0.04),
   },
   land: { p: [0, 0.7, 0.1], c: [0, 1.18, -0.12], h: [0, 1.4, -0.2], e: pair(0.3, 1.0, -0.12), a: pair(0.28, 0.82, -0.22), k: pair(0.2, 0.43, -0.18), f: pair(0.22, 0.04, 0.03) },
-  // Saque: lanza con la izquierda con el pie izquierdo delante, arma la derecha, golpea arriba y el brazo baja.
-  // Saque, antes de lanzar: el balón en la mano izquierda delante de la cintura y el pie izquierdo adelantado.
+  // Saque en salto en potencia: balón en la mano (serveReady), lanzamiento alto con la izquierda (serveLift), carrerilla
+  // mirando el balón y, ya en la batida, agacharse con los brazos atrás (serveLoad); al despegar los brazos suben hacia
+  // delante (serveRise); en el aire, el arco: pecho atrás, brazo de golpeo armado detrás de la cabeza, el otro apuntando al
+  // balón y las piernas dobladas hacia atrás (serveArm); golpe arriba (serveHit), el brazo baja (serveFollow) y cae.
+  // Los números son metros desde el suelo: -z es hacia delante, la izquierda va en x < 0.
   serveReady: {
     p: [0, 0.93, 0], c: [0, 1.43, -0.03], h: [0, 1.64, -0.04],
     e: [[-0.22, 1.12, -0.16], [0.27, 1.14, -0.08]], a: [[-0.1, 1.05, -0.36], [0.13, 1.02, -0.28]],
@@ -2413,15 +2416,40 @@ const KEY_POSES = {
     e: [[-0.15, 1.75, -0.1], [0.32, 1.66, 0.16]], a: [[-0.1, 2.05, -0.16], [0.2, 1.86, 0.32]],
     k: [[-0.12, 0.5, -0.2], [0.14, 0.5, 0.1]], f: [[-0.13, 0.04, -0.26], [0.15, 0.04, 0.2]],
   },
+  // Lanzar: el brazo izquierdo sube recto hacia el balón, el cuerpo se alarga y la cabeza mira arriba; el derecho se queda atrás y abajo.
+  serveLift: {
+    p: [0, 0.94, 0.02], c: [0, 1.46, 0.05], h: [0, 1.68, 0.1],
+    e: [[-0.16, 1.7, -0.14], [0.27, 1.1, 0.06]], a: [[-0.12, 2.12, -0.2], [0.25, 0.86, 0.22]],
+    k: [[-0.12, 0.5, -0.2], [0.14, 0.5, 0.1]], f: [[-0.13, 0.04, -0.28], [0.15, 0.04, 0.22]],
+  },
+  // Batida: muy agachado, el cuerpo adelantado sobre las piernas, los dos brazos echados hacia atrás y el pie derecho detrás.
+  serveLoad: {
+    p: [0, 0.68, 0.04], c: [0, 1.14, -0.22], h: [0, 1.36, -0.38],
+    e: [[-0.25, 0.98, 0.2], [0.27, 0.98, 0.2]], a: [[-0.22, 0.78, 0.5], [0.24, 0.78, 0.52]],
+    k: [[-0.15, 0.4, -0.3], [0.16, 0.42, -0.14]], f: [[-0.15, 0.04, -0.4], [0.16, 0.04, -0.04]],
+  },
+  // Despegue: las piernas estiradas empujando y los dos brazos subiendo hacia delante y arriba (el izquierdo hacia el balón).
+  serveRise: {
+    p: [0, 1.02, -0.04], c: [0, 1.52, -0.14], h: [0, 1.74, -0.2],
+    e: [[-0.22, 1.6, -0.32], [0.3, 1.5, -0.16]], a: [[-0.14, 2.02, -0.42], [0.22, 1.88, -0.12]],
+    k: [[-0.12, 0.56, -0.14], [0.14, 0.52, 0.02]], f: [[-0.12, 0.26, -0.16], [0.14, 0.1, 0.12]],
+  },
+  // El arco, en el aire: la cadera adelantada y el pecho atrás, el codo derecho arriba y atrás con la mano detrás de la cabeza,
+  // el brazo izquierdo estirado hacia el balón y las dos piernas dobladas hacia atrás.
+  serveArm: {
+    p: [0, 0.97, -0.1], c: [0, 1.48, 0.06], h: [0, 1.7, 0.12],
+    e: [[-0.18, 1.92, -0.22], [0.33, 1.94, 0.1]], a: [[-0.1, 2.26, -0.3], [0.2, 2.06, 0.36]],
+    k: [[-0.12, 0.58, 0.02], [0.14, 0.56, 0.04]], f: [[-0.12, 0.3, 0.46], [0.14, 0.26, 0.5]],
+  },
   serveHit: {
-    p: [0, 0.95, -0.02], c: [0, 1.45, -0.08], h: [0, 1.66, -0.09],
-    e: [[-0.26, 1.2, -0.1], [0.24, 1.8, -0.06]], a: [[-0.2, 1.0, -0.18], [0.16, 2.1, -0.2]],
-    k: [[-0.12, 0.5, -0.2], [0.14, 0.52, 0.06]], f: [[-0.13, 0.04, -0.26], [0.15, 0.06, 0.16]],
+    p: [0, 0.97, -0.08], c: [0, 1.47, -0.08], h: [0, 1.68, -0.1],
+    e: [[-0.26, 1.42, -0.1], [0.24, 1.82, -0.08]], a: [[-0.2, 1.2, -0.2], [0.16, 2.12, -0.2]],
+    k: [[-0.12, 0.54, 0.0], [0.14, 0.54, 0.06]], f: [[-0.13, 0.2, 0.34], [0.15, 0.18, 0.38]],
   },
   serveFollow: {
-    p: [0, 0.9, -0.06], c: [0, 1.38, -0.18], h: [0, 1.58, -0.24],
-    e: [[-0.26, 1.15, -0.06], [0.18, 1.18, -0.28]], a: [[-0.24, 0.95, -0.04], [0.0, 0.98, -0.34]],
-    k: [[-0.12, 0.48, -0.24], [0.13, 0.5, -0.02]], f: [[-0.13, 0.04, -0.28], [0.14, 0.12, 0.1]],
+    p: [0, 0.92, -0.08], c: [0, 1.4, -0.2], h: [0, 1.6, -0.26],
+    e: [[-0.26, 1.2, -0.08], [0.18, 1.2, -0.3]], a: [[-0.24, 0.98, -0.06], [0.0, 1.0, -0.36]],
+    k: [[-0.12, 0.5, -0.12], [0.13, 0.5, -0.04]], f: [[-0.13, 0.06, -0.1], [0.14, 0.1, 0.0]],
   },
   // Defensa: muy abajo con los brazos delante y luego plancha estirándose hacia el balón.
   digLow: { p: [0, 0.52, 0.16], c: [0, 0.93, -0.27], h: [0, 1.1, -0.4], e: pair(0.12, 0.7, -0.52), a: pair(0.05, 0.54, -0.72), k: pair(0.29, 0.4, -0.2), f: pair(0.38, 0.04, 0.05) },

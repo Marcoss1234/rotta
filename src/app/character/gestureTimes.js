@@ -5,7 +5,8 @@ import savedTimes from "@/app/character/gesture-times.json";
 import savedCaptures from "@/app/character/captured-gestures.json";
 
 export const ACTION_KEYS = {
-  saque: { keys: [[0, "stand"], [0.32, "serveToss"], [0.48, "serveToss"], [0.55, "serveHit"], [0.78, "serveFollow"], [1, "stand"]], jump: [0.3, 0.85, 0.22] },
+  // Saque en salto en potencia: lanza, batida agachado, brazos adelante al despegar, arco, golpe (0,7772) y caída.
+  saque: { keys: [[0, "stand"], [0.1, "serveReady"], [0.2, "serveReady"], [0.31, "serveLift"], [0.46, "serveLift"], [0.54, "serveLoad"], [0.62, "serveRise"], [0.7, "serveArm"], [0.7772, "serveHit"], [0.86, "serveFollow"], [0.93, "land"], [1, "stand"]], jump: [0.62, 0.9, 0.9] },
   // El toque cae a los 360 ms (0,48 de 750): coincide con CONTACT_MS de boardRecording.js, que es lo que usa la pizarra.
   recepcion: { keys: [[0, "ready"], [0.2, "receptionLoad"], [0.48, "reception"], [0.7, "receptionFollow"], [1, "ready"]] },
   colocacion: { keys: [[0, "ready"], [0.18, "set"], [0.38, "set"], [0.48, "setPush"], [0.66, "setFollow"], [1, "ready"]], jump: [0.5, 0.8, 0.08] },

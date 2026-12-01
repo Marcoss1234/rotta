@@ -11,12 +11,13 @@ const blend = (a, b, weight) => shot(mix(a.position, b.position, weight), mix(a.
 
 export const INTRO_MS = 3200; // «tú contra él»
 export const DOLLY_MS = 1700; // de ahí a detrás de quien saca
-const INTRO_FROM = shot([5.2, 1.35, -2.2], [0, 1.2, 0]);
+const INTRO_FROM = shot([4.9, 1.35, -2.2], [0, 1.2, 0]);
 const INTRO_TO = shot([4.5, 1.5, -1.3], [0, 1.25, 0]);
-const DOLLY_FROM = shot([-7, 6.8, 15], [0, 1.2, 3]);
-export const SERVE_CAM = shot([-0.5, 3.0, 11.9], [0.3, 0.9, -5.5]); // sobre el hombro de quien saca
-export const PLAY_CAM = shot([0, 5.6, 14.2], [0, 0.6, -2.5]); // detrás de nuestro fondo: se ve todo el suelo para tocar
-const TOSS_CAM = shot([2.6, 2.3, -0.5], [-1, 1.5, -8.8]); // sobre el rival antes de que saque
+const DOLLY_FROM = shot([-6, 6.4, 12.4], [0, 1.2, 3]); // dentro del pabellón (el suelo llega a 13 m)
+export const SERVE_CAM = shot([-0.6, 3.2, 13.0], [0.3, 0.9, -5.5]); // sobre el hombro de quien saca
+export const PLAY_CAM = shot([0, 5.8, 12.9], [0, 0.4, -2.0]); // detrás de nuestro fondo: se ve todo el suelo para tocar
+// Sobre el rival antes de que saque, desde nuestro lado de la red (una cámara que cruza la red se llena de red: blanco y negro).
+const TOSS_CAM = shot([3.2, 2.7, 4.6], [-1, 1.5, -8.8]);
 
 // La posición de un punto de la pizarra (de 0 a 1) en metros; la altura del balón la da el motor en unidades de pizarra (0,1 m).
 export const worldOf = (element, height = 0) => [(element.x * 100 - 50) * 0.1, height * 0.1, (element.y * 190 - 95) * 0.1];
@@ -38,7 +39,7 @@ export function cameraFor({ phase, mode, st = 0, t = 0, contact = 0, ball = null
     if (phase !== "flying" && phase !== "landed") return idle;
     // Sale el saque: la cámara sigue al balón desde detrás hasta donde cae.
     if (!ball) return idle;
-    const chase = shot([ball[0] * 0.6 - 0.4, Math.max(2.4, ball[1] + 2.0), Math.max(2.5, ball[2] + 6.5)], [ball[0], ball[1] * 0.7 + 0.3, ball[2] - 1.5]);
+    const chase = shot([ball[0] * 0.6 - 0.4, 2.8 + Math.min(ball[1], 3) * 0.3, clamp(ball[2] + 6, 2.5, 13)], [ball[0], ball[1] * 0.8 + 0.3, ball[2] - 1.5]);
     return blend(idle, chase, smooth(t / 700));
   }
   // Recibir: primero sobre el rival que va a sacar y, al golpear, se abre al plano de jugar.

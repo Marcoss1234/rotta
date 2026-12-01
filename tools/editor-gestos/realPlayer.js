@@ -583,11 +583,11 @@ const SHAPE_OF_POSE = {
   reception: "plataforma", bumpReady: "plataforma", bumpHit: "plataforma", digLow: "plataforma", digReach: "plataforma", digDive: "plataforma", digUp: "plataforma",
   set: "colocar", setPush: "colocar",
   spikeLoad: "relajada", spikeRise: "abierta", spikeArm: "abierta", spikeHit: "abierta", spikeFollow: "abierta",
-  serveToss: "abierta", serveHit: "abierta", serveFollow: "abierta",
+  serveToss: "abierta", serveLift: "abierta", serveLoad: "relajada", serveRise: "abierta", serveArm: "abierta", serveHit: "abierta", serveFollow: "abierta",
   blockLoad: "relajada", blockRise: "bloqueo", block: "bloqueo", cheer: "abierta", fistLoad: "puno", fistPump: "puno",
 };
 // Gestos que empiezan con la carrera de batida y cuánto antes de despegar pasan a las posturas del gesto (de 0 a 1 del gesto).
-const JUMPING_APPROACH = new Set(["remate"]);
+const JUMPING_APPROACH = new Set(["remate", "saque"]);
 const APPROACH_BLEND = 0.1;
 // Mano con la que se toca el balón en cada gesto (índice), o las dos (null).
 const STRIKES = { saque: 1, remate: 1 };

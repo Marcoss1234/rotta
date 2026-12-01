@@ -68,28 +68,44 @@
     "stand"
    ],
    [
-    0.14,
+    0.1,
     "serveReady"
    ],
    [
-    0.36,
+    0.2,
     "serveReady"
+   ],
+   [
+    0.31,
+    "serveLift"
+   ],
+   [
+    0.46,
+    "serveLift"
+   ],
+   [
+    0.54,
+    "serveLoad"
    ],
    [
     0.62,
-    "serveToss"
+    "serveRise"
    ],
    [
     0.7,
-    "serveToss"
+    "serveArm"
    ],
    [
     0.7772,
     "serveHit"
    ],
    [
-    0.9,
+    0.86,
     "serveFollow"
+   ],
+   [
+    0.93,
+    "land"
    ],
    [
     1,
@@ -99,7 +115,7 @@
   "jump": [
    0.62,
    0.9,
-   0.55
+   0.9
   ],
   "hang": 1,
   "bases": {},
