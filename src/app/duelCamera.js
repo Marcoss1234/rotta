@@ -14,7 +14,11 @@ export const DOLLY_MS = 1700; // de ahí a detrás de quien saca
 const INTRO_FROM = shot([4.9, 1.35, -2.2], [0, 1.2, 0]);
 const INTRO_TO = shot([4.5, 1.5, -1.3], [0, 1.25, 0]);
 const DOLLY_FROM = shot([-6, 6.4, 12.4], [0, 1.2, 3]); // dentro del pabellón (el suelo llega a 13 m)
-export const SERVE_CAM = shot([-0.6, 3.2, 13.0], [0.3, 0.9, -5.5]); // sobre el hombro de quien saca
+// Al sacar (con quien saca en el centro de la pista, a ~2 m detrás de la línea): primero una cámara alta y cercana detrás de él, que
+// lo enseña entero y cómo lanza el balón; al correr la batida sube y se abre para ver al jugador en lo alto y la pista de delante,
+// que es donde se desliza el dedo; después sigue al balón. El suelo del pabellón llega a 13 m: la cámara no puede ir más atrás.
+export const SERVE_CAM = shot([0, 4.6, 13.0], [0, 0.5, 9.5]);
+export const SWIPE_CAM = shot([0, 3.9, 13.0], [0, 1.7, 4.0]);
 export const PLAY_CAM = shot([0, 5.8, 12.9], [0, 0.4, -2.0]); // detrás de nuestro fondo: se ve todo el suelo para tocar
 // Sobre el rival antes de que saque, desde nuestro lado de la red (una cámara que cruza la red se llena de red: blanco y negro).
 const TOSS_CAM = shot([3.2, 2.7, 4.6], [-0.8, 1.4, -10]);
@@ -34,13 +38,16 @@ function plannedCamera({ phase, mode, st = 0, t = 0, contact = 0, ball = null, w
     return shot([Math.sin(angle) * 3.9, 1.65 + Math.sin(st / 1500) * 0.15, Math.cos(angle) * 3.9], [0, 1.25, 0]);
   }
   if (mode === "serve") {
-    const sway = Math.sin(wall / 1800) * 0.12;
-    const idle = shot([SERVE_CAM.position[0] + sway, ...SERVE_CAM.position.slice(1)], SERVE_CAM.target);
-    if (phase !== "flying" && phase !== "landed") return idle;
+    const sway = Math.sin(wall / 1800) * 0.1;
+    const sways = (cam) => shot([cam.position[0] + sway, ...cam.position.slice(1)], cam.target);
+    if (phase === "start") return sways(SERVE_CAM);
+    // La carrerilla: la cámara pasa del plano cercano al que abarca el salto y la pista.
+    if (phase === "runup") return blend(SERVE_CAM, SWIPE_CAM, smooth(t / Math.max(1, contact - 170)));
+    if (phase === "swipe") return sways(SWIPE_CAM);
     // Sale el saque: la cámara sigue al balón desde detrás hasta donde cae.
-    if (!ball) return idle;
-    const chase = shot([ball[0] * 0.6 - 0.4, 2.8 + Math.min(ball[1], 3) * 0.3, clamp(ball[2] + 6, 2.5, 13)], [ball[0], ball[1] * 0.8 + 0.3, ball[2] - 1.5]);
-    return blend(idle, chase, smooth(t / 700));
+    if (!ball) return SWIPE_CAM;
+    const chase = shot([ball[0] * 0.6, 2.8 + Math.min(ball[1], 3) * 0.3, clamp(ball[2] + 6, 2.5, 13)], [ball[0], ball[1] * 0.8 + 0.3, ball[2] - 1.5]);
+    return blend(SWIPE_CAM, chase, smooth(t / 700));
   }
   // Recibir: primero sobre el rival que va a sacar y, al golpear, se abre al plano de jugar.
   if (phase === "ready") return TOSS_CAM;

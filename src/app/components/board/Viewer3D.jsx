@@ -194,15 +194,16 @@ function buildNet(scene, top) {
 // `teamId`: el equipo de la jugada. En un equipo femenino, las rivales también son chicas.
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
+// `onFloorPointer(spot, tipo, evento)`: el dedo sobre el suelo, de que toca (`down`) a que se mueve (`move`) y se suelta (`up`); el duelo lo usa para llevar al jugador.
 // `forceLow`: calidad baja sin guardarla como preferencia (el duelo la pone si el 3D pierde el contexto de dibujo).
 // `ballScale`: tamaño del balón (1 = el de siempre); el duelo lo agranda para verlo de lejos.
 // `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
 // `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false }) {
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false, onFloorPointer = null }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
-  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale });
-  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale };
+  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale, onFloorPointer });
+  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale, onFloorPointer };
   const [camera, setCamera] = useState("detras");
   const [sound, setSound] = useState(soundEnabled);
   const [low, setLow] = useState(readLow);
@@ -1470,6 +1471,29 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       if (point) latest.current.onFloorTap(fromWorld(point));
     };
     mount.addEventListener("pointerdown", onFloorDown);
+    // El dedo que arrastra por el suelo (el duelo): lo que se mueve y cuándo se suelta se avisa mientras dure.
+    let floorFinger = null;
+    const floorEvent = (kind) => (event) => {
+      const callback = latest.current.onFloorPointer;
+      if (!callback) return;
+      if (kind === "down") {
+        if (floorFinger !== null || (event.pointerType === "mouse" && event.button !== 0)) return;
+        floorFinger = event.pointerId;
+        mount.setPointerCapture?.(event.pointerId);
+      } else if (event.pointerId !== floorFinger) {
+        return;
+      }
+      const point = floorPoint(event);
+      if (kind === "up") floorFinger = null;
+      if (point || kind === "up") callback(point ? fromWorld(point) : null, kind, event);
+    };
+    const onFingerDown = floorEvent("down");
+    const onFingerMove = floorEvent("move");
+    const onFingerUp = floorEvent("up");
+    mount.addEventListener("pointerdown", onFingerDown);
+    mount.addEventListener("pointermove", onFingerMove);
+    mount.addEventListener("pointerup", onFingerUp);
+    mount.addEventListener("pointercancel", onFingerUp);
     // En fase de captura, en el contenedor: así llega antes que a los controles de la cámara.
     mount.addEventListener("pointerdown", onDragStart, true);
     mount.addEventListener("pointermove", onDragMove, true);
@@ -1674,6 +1698,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       window.removeEventListener("keydown", unlock);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       mount.removeEventListener("pointerdown", onFloorDown);
+      mount.removeEventListener("pointerdown", onFingerDown);
+      mount.removeEventListener("pointermove", onFingerMove);
+      mount.removeEventListener("pointerup", onFingerUp);
+      mount.removeEventListener("pointercancel", onFingerUp);
       mount.removeEventListener("pointerdown", onDragStart, true);
       mount.removeEventListener("pointermove", onDragMove, true);
       mount.removeEventListener("pointerup", onDragEnd, true);

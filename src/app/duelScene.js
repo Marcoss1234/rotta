@@ -4,11 +4,11 @@ import { SERVE_RELEASE } from "@/app/components/board/Board3D.jsx";
 
 // Las jugadas del duelo en 3D: cada saque y cada recepción es una jugada corta del motor de la pizarra (el mismo
 // que usa la tienda), con nuestro campo abajo (y de 0,5 a 1) y el del rival arriba. Coordenadas de la pizarra, de 0 a 1.
-export const SERVE_SPOT = { x: 0.6, y: 0.985 }; // donde despega al sacar: justo detrás de nuestro fondo, a la derecha
+export const SERVE_SPOT = { x: 0.5, y: 0.985 }; // donde despega al sacar: justo detrás de nuestro fondo, en el centro de la pista
 // El balón se golpea delante de quien salta (un brazo estirado hacia delante, unos 0,6 m): lo lanza hacia ahí y lo sigue.
 export const SERVE_CONTACT = { x: SERVE_SPOT.x + 0.045, y: SERVE_SPOT.y - 0.03 };
-// De donde sale: unos 2 m más atrás (más allá de 1 vale: el suelo del pabellón llega hasta 13 m y la pizarra hasta 9,5).
-export const SERVE_START = { x: 0.57, y: 1.105 };
+// De donde sale: unos 1,6 m más atrás (la cámara no puede ir más atrás de 13 m) (más allá de 1 vale: el suelo del pabellón llega hasta 13 m y la pizarra hasta 9,5).
+export const SERVE_START = { x: 0.5, y: 1.06 };
 export const HOME = { x: 0.5, y: 0.82 }; // donde espera quien recibe
 // El rival saca igual que nosotros pero al otro lado de la pista (todo en espejo).
 export const FAR_TAKEOFF = { x: 1 - SERVE_SPOT.x, y: 1 - SERVE_SPOT.y };
@@ -140,4 +140,18 @@ export function flightOffset(scene, time) {
   const bulge = curve * 0.05 * Math.sin(Math.PI * f);
   const wobble = kind === "float" ? 0.012 * Math.sin(f * 22) * Math.sin(Math.PI * Math.min(1, f * 1.15)) : 0;
   return side * (bulge + wobble);
+}
+
+// Recibir arrastrando: el jugador va hacia donde pones el dedo, con una velocidad máxima (si no, bastaría tocar donde cae el balón).
+export const RECEIVE_SPEED = 5.2; // metros por segundo
+/** Un paso de `ms` milisegundos de `pos` hacia `target` (pizarra, de 0 a 1; la pista mide 10 x 19 m). */
+export function moveToward(pos, target, ms) {
+  if (!target) return pos;
+  const dx = (target.x - pos.x) * 10;
+  const dy = (target.y - pos.y) * 19;
+  const distance = Math.hypot(dx, dy);
+  const step = (RECEIVE_SPEED * Math.max(0, ms)) / 1000;
+  if (distance <= step || distance < 1e-6) return { x: target.x, y: target.y };
+  const f = step / distance;
+  return { x: pos.x + (target.x - pos.x) * f, y: pos.y + (target.y - pos.y) * f };
 }

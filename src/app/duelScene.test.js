@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { RECEIVE_SPEED, moveToward, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
 
@@ -90,5 +90,17 @@ describe("duelScene", () => {
     const reacted = incomingScene(incomingTarget({ x: 0.4, depth: 0.7 }), names, { at: 2500, spot: { x: 0.5, y: 0.8 }, received: false });
     expect(reacted.recording.tracks.some((track) => track.id === "rival")).toBe(true);
     expect(reacted.recording.tracks.some((track) => track.id === "me")).toBe(true);
+  });
+
+  it("moveToward: avanza a una velocidad máxima y no se pasa del destino", () => {
+    const start = { x: 0.5, y: 0.82 };
+    const far = { x: 0.9, y: 0.55 };
+    // En un segundo avanza lo que corre y no más (la pista mide 10 x 19 m).
+    const after = moveToward(start, far, 1000);
+    const meters = Math.hypot((after.x - start.x) * 10, (after.y - start.y) * 19);
+    expect(meters).toBeCloseTo(RECEIVE_SPEED, 1);
+    expect(moveToward(start, far, 60000)).toEqual(far);
+    expect(moveToward(start, null, 500)).toBe(start);
+    expect(moveToward(start, start, 500)).toEqual(start);
   });
 });

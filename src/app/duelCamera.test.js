@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOLLY_MS, INTRO_MS, PLAY_CAM, SERVE_CAM, cameraFor, worldOf } from "@/app/duelCamera.js";
+import { DOLLY_MS, INTRO_MS, PLAY_CAM, SERVE_CAM, SWIPE_CAM, cameraFor, worldOf } from "@/app/duelCamera.js";
 
 const near = (a, b) => a.forEach((value, i) => expect(value).toBeCloseTo(b[i], 5));
 
@@ -10,12 +10,27 @@ describe("duelCamera", () => {
     expect(cameraFor({ phase: "intro", st: INTRO_MS }).position[2]).toBeGreaterThan(cameraFor({ phase: "intro", st: 0 }).position[2]);
   });
 
-  it("al sacar sigue al balón y no cruza la red", () => {
-    const start = cameraFor({ phase: "flying", mode: "serve", t: 0, ball: [1, 1, 8] });
-    near(start.target, SERVE_CAM.target.map((v, i) => (i === 0 ? 0.3 : v)));
+  it("al sacar: plano cercano detrás del jugador, se abre en la batida y sigue al balón sin cruzar la red", () => {
+    near(cameraFor({ phase: "runup", mode: "serve", t: 0, contact: 2265 }).position, SERVE_CAM.position);
+    near(cameraFor({ phase: "runup", mode: "serve", t: 2265 - 170, contact: 2265 }).position, SWIPE_CAM.position);
+    const start = cameraFor({ phase: "flying", mode: "serve", t: 0, ball: [0, 3, 9] });
+    near(start.target, SWIPE_CAM.target);
     const end = cameraFor({ phase: "landed", mode: "serve", t: 5000, ball: [-2, 0, -8] });
     expect(end.position[2]).toBeGreaterThanOrEqual(2.5);
     expect(end.target[2]).toBeLessThan(-8);
+  });
+
+  it("quien saca está en el centro de la pista y el plano cercano lo enseña entero (no queda fuera de la imagen)", () => {
+    // Desde la cámara, el jugador (x = 0, a ~11,5 m al empezar) debe quedar dentro del campo de visión vertical (~68°).
+    const angleBelow = (cam, point) => {
+      const dir = (a, b) => Math.atan2(a[1] - b[1], Math.hypot(a[0] - b[0], a[2] - b[2])) * (180 / Math.PI);
+      return { player: dir(cam.position, point), center: dir(cam.position, cam.target) };
+    };
+    const head = [0, 1.7, 10.6];
+    const { player, center } = angleBelow(SERVE_CAM, head);
+    expect(Math.abs(player - center)).toBeLessThan(30); // dentro de la mitad del campo de visión
+    expect(SERVE_CAM.position[0]).toBe(0);
+    expect(SERVE_CAM.target[0]).toBe(0); // centrado en la pista
   });
 
   it("al recibir pasa del rival al plano de jugar cuando golpea", () => {
