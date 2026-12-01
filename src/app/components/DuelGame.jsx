@@ -6,10 +6,11 @@ import { ballStateAt } from "@/app/components/board/Board3D.jsx";
 import Viewer3D, { webglAvailable } from "@/app/components/board/Viewer3D.jsx";
 import DuelSummary from "@/app/components/DuelSummary.jsx";
 import { unlockSound } from "@/app/components/board/boardSounds.js";
+import { gesturePlan, jumpAt } from "@/app/character/gestureTimes.js";
 import { normalizeLook } from "@/app/character/looks.js";
 import { FAULT_POINTS, RECEIVE_POINTS, SERVES, flightMs, judge, landing, pointsAt } from "@/app/duels.js";
 import { analyzeSwipe, fingerSpeed, previewSwipe } from "@/app/swipe.js";
-import { DOLLY_MS, INTRO_MS, cameraFor, worldOf } from "@/app/duelCamera.js";
+import { DOLLY_MS, INTRO_MS, ballWorldOf, cameraFor, worldOf } from "@/app/duelCamera.js";
 import { HOME, faceOffScene, flightOffset, incomingScene, follow, incomingTarget, receiveBox, serveBallSpot, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 
@@ -26,7 +27,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Al sacar: tocar para empezar la carrerilla; justo antes del golpe el tiempo se para (con quien saca en lo alto) y se desliza el dedo
 // desde el balón hacia la red. Si no se desliza a tiempo, sale un saque normal.
 const FREEZE_BEFORE_MS = 170;
-const SWIPE_WINDOW_MS = 3600;
+const SWIPE_WINDOW_MS = 7200; // el doble: tiempo de sobra para dibujar el saque
 // Color del rastro del dedo según lo rápido que va: lento (flotante) azul, normal blanco, fuerte ámbar, muy fuerte rojo.
 const trailColor = (level) => (level < 0.25 ? "#7dd3fc" : level < 0.65 ? "#ffffff" : level < 0.9 ? "#fcd34d" : "#fb7185");
 // Lo que se enseña de lo que saldría mientras se desliza.
@@ -91,7 +92,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const [swipeNote, setSwipeNote] = useState("");
   const swipe = useRef(null);
   // Al recibir: dónde está mi jugador (lo lleva el dedo), adónde va y dónde tengo el dedo en la pantalla.
-  const ctrl = useRef({ pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null });
+  const ctrl = useRef({ pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null, received: false });
   const swipeStart = useRef(0);
   const [live, setLive] = useState(null); // lo que saldría con lo que lleva el dedo (mientras desliza)
   const project = useRef(null); // del visor: de metros a píxeles de la pantalla (para dibujar el aro sobre el balón)
@@ -134,8 +135,10 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       // Cámara lenta justo en el golpe del saque (un instante antes y después del toque).
       const slow = mode === "serve" && Math.abs(clock.current.t - sceneRef.current.contact) < SLOWMO_MS ? SLOWMO_RATE : 1;
       const windup = mode === "receive" && clock.current.t < sceneRef.current.contact - 300 ? WINDUP_RATE : 1;
+      // Una buena recepción también va en cámara lenta, justo al tocar el balón.
+      const slowRecv = mode === "receive" && ctrl.current.received && Math.abs(clock.current.t - sceneRef.current.arrival) < SLOWMO_MS + 40 ? SLOWMO_RATE + 0.05 : 1;
       const dt = Math.max(0, now - clock.current.last);
-      clock.current.t += dt * rate * slow * windup;
+      clock.current.t += dt * rate * slow * windup * slowRecv;
       clock.current.last = now;
       if (mode === "receive") {
         const next = follow(ctrl.current, ctrl.current.target, dt);
@@ -270,6 +273,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     setScene(incomingScene(landingSpot, names, { at: t, spot: ctrl.current.pos, received }, { curve: incomingShot.curve, kind: incomingShot.kind, path: incomingShot.path }));
     // Si lo recibe, acaba de ponerse justo bajo el balón.
     ctrl.current.target = received ? landingSpot : (ctrl.current.target ?? ctrl.current.pos);
+    ctrl.current.received = received; // para la cámara lenta y los efectos de una buena recepción
   }, [phase, incomingShot, tap, t, scene.arrival, index, names]);
 
   // Recibir: el balón llega. Se mira si lo has recibido y se apunta.
@@ -307,7 +311,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       const next = (nextMode, nextIndex) => {
         barStart.current = performance.now();
         setTrail([]);
-        ctrl.current = { pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null };
+        ctrl.current = { pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null, received: false };
         clock.current = { t: 0, last: performance.now() };
         setT(0);
         if (nextMode === "receive") {
@@ -443,12 +447,13 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const actions = useMemo(() => actionsAt(scene.recording, frameT), [scene, frameT]);
 
   // El golpe del saque: destello, sacudida y líneas de velocidad hasta que el balón se corta en la red.
-  const sinceHit = mode === "serve" && (phase === "flying" || phase === "landed") ? frameT - scene.contact : -1;
+  // Al sacar, en el golpe; al recibir bien, cuando el balón toca los brazos.
+  const sinceHit = mode === "serve" ? (phase === "flying" || phase === "landed" ? frameT - scene.contact : -1) : verdict?.outcome === "received" && phase === "landed" ? frameT - scene.arrival : -1;
   const impact = sinceHit >= 0 && sinceHit < IMPACT_MS ? 1 - sinceHit / IMPACT_MS : 0;
   const speedLines = sinceHit >= 0 ? clamp(1 - sinceHit / 1400, 0, 1) : 0;
   const shake = impact > 0 ? { transform: `translate(${(Math.sin(sinceHit * 0.9) * 9 * impact).toFixed(1)}px, ${(Math.cos(sinceHit * 1.3) * 7 * impact).toFixed(1)}px)` } : undefined;
   const ballElement = shown.find((element) => element.type === "ball");
-  const ballWorld = ballElement ? worldOf(ballElement, ballState.heights.get("ball") ?? 0) : null;
+  const ballWorld = ballElement ? ballWorldOf(ballElement, ballState.heights.get("ball") ?? 0, mode === "receive" ? 2.3 : 1.4) : null;
   // El rectángulo de recepción en la pantalla: sus 4 esquinas sobre el suelo, alrededor de donde tienes el dedo (o del jugador).
   let hitbox = null;
   if (mode === "receive" && phase === "incoming" && !tap && project.current) {
@@ -460,7 +465,12 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     });
     if (corners.every((corner) => !corner.behind && Number.isFinite(corner.x))) hitbox = corners.map((corner) => `${corner.x},${corner.y}`).join(" ");
   }
-  const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
+  const meElement = shown.find((element) => element.id === "me");
+  // El cuerpo de quien saca, a ~1,4 m más lo que salta en ese momento (así la cámara no lo deja fuera al subir).
+  const meAction = actions.get("me");
+  const jumpMeters = meAction?.action === "saque" ? jumpAt(gesturePlan("saque"), meAction.progress) : 0;
+  const subject = meElement ? worldOf(meElement, 1.4 + jumpMeters) : null;
+  const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, subject, wall: barNow });
 
   const banner = (() => {
     if (phase !== "landed" || !verdict) return null;

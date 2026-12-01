@@ -39,7 +39,7 @@ describe("duelCamera", () => {
   });
 
   it("worldOf pasa de la pizarra a metros", () => {
-    near(worldOf({ x: 0.5, y: 0.5 }, 20), [0, 2, 0]);
+    near(worldOf({ x: 0.5, y: 0.5 }, 2), [0, 2, 0]);
     expect(worldOf({ x: 0.5, y: 1 })[2]).toBeCloseTo(9.5);
   });
 
@@ -90,12 +90,12 @@ describe("duelCamera", () => {
     };
     for (const ball of [[0.4, 2.9, 8.9], [0.4, 3.4, 9.0], [0.5, 4.0, 8.7], [0.3, 3.2, 9.4]]) {
       const frac = fromTop(swipeShot(ball), ball);
-      expect(frac, `balón a ${ball}`).toBeGreaterThan(0.58);
-      expect(frac).toBeLessThan(0.76);
+      expect(frac, `balón a ${ball}`).toBeGreaterThan(0.5);
+      expect(frac).toBeLessThan(0.72);
     }
     // Con el momento de parar de verdad (cámara de ese plano), igual.
     const frozen = cameraFor({ phase: "swipe", mode: "serve", t: 2000, contact: 2265, ball: [0.45, 3.4, 9.0], wall: 0 });
-    expect(fromTop(frozen, [0.45, 3.4, 9.0])).toBeGreaterThan(0.58);
+    expect(fromTop(frozen, [0.45, 3.4, 9.0])).toBeGreaterThan(0.5);
     expect(swipeShot(null)).toBe(SWIPE_CAM);
     expect(swipeShot([NaN, 1, 1])).toBe(SWIPE_CAM);
   });

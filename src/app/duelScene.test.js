@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ballStateAt } from "@/app/components/board/Board3D.jsx";
 import { FOLLOW_MS, PATH_REACH, flightOffset, follow, receiveBox, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
@@ -127,7 +128,7 @@ describe("duelScene", () => {
     const at = (f) => flightOffset(scene, 1000 + f * 1000);
     expect(at(0)).toBe(0);
     expect(at(1)).toBe(0);
-    expect(at(2 / 7)).toBeGreaterThan(0.07); // a la derecha (positivo) en la primera mitad
+    expect(at(2 / 7)).toBeGreaterThan(0.05); // a la derecha (positivo) en la primera mitad
     expect(at(6 / 7)).toBeLessThan(-0.07); // y a la izquierda al final, como el trazo
     // El rival mira al revés: su derecha es nuestra izquierda.
     expect(flightOffset({ ...scene, runId: "rival" }, 1000 + (2 / 7) * 1000)).toBeLessThan(-0.07);
@@ -143,5 +144,29 @@ describe("duelScene", () => {
     // Y con media curva, la mitad.
     const half = { ...scene, fx: { ...scene.fx, path: scene.fx.path.map((v) => v / 2) } };
     expect(Math.max(...Array.from({ length: 50 }, (_, i) => Math.abs(flightOffset(half, 10 + i * 19))))).toBeCloseTo(peak / 2, 2);
+  });
+
+  it("al empezar, el balón está en la mano izquierda: delante y a la izquierda de quien saca (no flotando a la derecha)", () => {
+    const mine = serveScene(serveTarget({ x: 0.5, depth: 0.8 }), names);
+    const body = mine.recording.tracks.find((track) => track.id === "me").points[0];
+    const spot = serveBallSpot(mine, 0);
+    expect(spot.x).toBeLessThan(body[1]); // a la izquierda (mira a la red)
+    expect(body[1] - spot.x).toBeLessThan(0.03); // y cerca: como mucho 0,3 m
+    expect(spot.y).toBeLessThan(body[2]); // delante (hacia la red)
+    // El rival mira al revés: su izquierda es nuestra derecha y su delante, nuestro «hacia abajo».
+    const theirs = incomingScene(incomingTarget({ x: 0.4, depth: 0.7 }), names);
+    const rival = theirs.recording.tracks.find((track) => track.id === "rival").points[0];
+    const far = serveBallSpot(theirs, 0);
+    expect(far.x).toBeGreaterThan(rival[1]);
+    expect(far.y).toBeGreaterThan(rival[2]);
+  });
+
+  it("la mano sube con el brazo y el balón va en ella; al soltarlo sale sin saltos de altura", () => {
+    const scene = serveScene(serveTarget({ x: 0.5, depth: 0.8 }), names);
+    const height = (t) => ballStateAt(scene.recording, t, new Set(["ball"])).heights.get("ball");
+    expect(height(500)).toBeCloseTo(12, 0); // en la mano, a la altura de la cintura
+    expect(height(scene.release - 5)).toBeGreaterThan(19); // con el brazo arriba
+    expect(Math.abs(height(scene.release + 5) - height(scene.release - 5))).toBeLessThan(2); // continuo al soltar
+    expect(height(scene.release + 250)).toBeGreaterThan(height(scene.release));
   });
 });

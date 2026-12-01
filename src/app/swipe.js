@@ -19,7 +19,7 @@ export const SWIPE = {
   fastSpeed: 2400, // px/s: a partir de aquí, la fuerza es la máxima
   floatSpeed: 700, // px/s: más lento que esto (y recto) es un flotante
   floatCurve: 0.25,
-  curveFull: 0.2, // la curvatura (flecha / cuerda) que cuenta como efecto máximo
+  curveFull: 0.12, // la curvatura (flecha / cuerda) que cuenta como efecto máximo (exagerado: una curva moderada ya es el efecto a tope)
   window: 70, // ms: la velocidad es la del tramo más rápido de esta duración
   startDeadzone: 4, // px: lo que el dedo se mueve sin que cuente (temblor al apoyarlo)
 };

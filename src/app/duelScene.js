@@ -106,20 +106,25 @@ export function incomingScene(landing, names, reaction = null, fx = {}) {
   };
 }
 
+// Dónde sostiene el balón: 0,12 m a la izquierda y 0,38 m hacia delante (en la pizarra: 10 m de ancho y 19 de largo).
+const HOLD_SIDE = 0.012;
+const HOLD_FORWARD = 0.02;
 // Dónde está el balón antes del golpe en un saque con carrerilla: en la mano de quien saca hasta que lo suelta y después sube
 // hacia el punto de golpeo (la altura la da el motor). Después del golpe manda la grabación.
 export function serveBallSpot(scene, time) {
   const runner = scene.recording.tracks.find((track) => track.id === scene.runId).points;
   const { contact: contactSpot } = scene.spots;
-  // La mano con la que sostiene el balón está a un lado: a la derecha de quien mira a la red (nosotros) o a su derecha (el rival, al revés).
-  const side = scene.runId === "rival" ? -0.045 : 0.045;
+  // El balón va en la mano izquierda, delante del cuerpo y algo a la izquierda (serveReady): para quien mira a la red (nosotros), un poco
+  // a la izquierda del dibujo y hacia la red; el rival mira al revés.
+  const mine = scene.runId !== "rival";
+  const hold = { x: mine ? -HOLD_SIDE : HOLD_SIDE, y: mine ? -HOLD_FORWARD : HOLD_FORWARD };
   const hand = (at) => {
     const next = runner.findIndex((point) => point[0] >= at);
-    if (next <= 0) return { x: runner[0][1] + side, y: runner[0][2] };
+    if (next <= 0) return { x: runner[0][1] + hold.x, y: runner[0][2] + hold.y };
     const [t0, x0, y0] = runner[next - 1];
     const [t1, x1, y1] = runner[next];
     const f = t1 === t0 ? 1 : Math.min(1, Math.max(0, (at - t0) / (t1 - t0)));
-    return { x: x0 + (x1 - x0) * f + side, y: y0 + (y1 - y0) * f };
+    return { x: x0 + (x1 - x0) * f + hold.x, y: y0 + (y1 - y0) * f + hold.y };
   };
   if (time >= scene.contact) return null;
   if (time <= scene.release) return hand(time);
@@ -132,19 +137,34 @@ export function serveBallSpot(scene, time) {
 
 // El efecto del saque en el aire: el balón se abulta hacia el lado de la curva y vuelve a la línea al caer; el flotante tiembla.
 // Devuelve cuánto se desvía en x (pizarra) en ese momento, o 0 antes del golpe y después de llegar.
-// Lo que se desvía a un lado el balón con una curva dibujada al máximo (en la pizarra: 0,22 de ancho = 2,2 m). Una curva del 20 % de la longitud del trazo ya cuenta como máxima.
-export const PATH_REACH = 0.22;
+// Lo que se desvía a un lado el balón con una curva dibujada al máximo (en la pizarra: 0,4 de ancho = 4 m: exagerado a propósito, que mole). Una curva del 12 % de la longitud del trazo ya cuenta como máxima.
+export const PATH_REACH = 0.4;
+// El trazo suavizado una vez (cada punto mezclado con sus vecinos; los extremos siguen en 0): quita los giros bruscos de una S o de un
+// arco muy cerrado y deja la curva continua. (Medido: una S pasa de girar 16,5° cada 20 ms a 6,9°, y el arco conserva casi 3,8 m de desvío.)
+function blurPath(path) {
+  return path.map((v, i) => (i === 0 || i === path.length - 1 ? 0 : 0.25 * path[i - 1] + 0.5 * v + 0.25 * path[i + 1]));
+}
+// Interpolación suave (Catmull-Rom) por los puntos del trazo: la curva del balón es continua, sin esquinas ni cambios bruscos.
+function smoothPath(path, f) {
+  const n = path.length - 1;
+  const at = Math.min(n, Math.max(0, f * n));
+  const i = Math.min(n - 1, Math.floor(at));
+  const u = at - i;
+  const p0 = path[Math.max(0, i - 1)];
+  const p1 = path[i];
+  const p2 = path[i + 1];
+  const p3 = path[Math.min(n, i + 2)];
+  return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u);
+}
 export function flightOffset(scene, time) {
   const { curve = 0, kind = "power", path = null } = scene.fx ?? {};
   if (time <= scene.contact || time >= scene.arrival) return 0;
   const f = (time - scene.contact) / Math.max(1, scene.arrival - scene.contact);
   const side = scene.runId === "rival" ? -1 : 1; // el rival mira al revés: su derecha es nuestra izquierda
-  // Si hay trazo del dedo, el balón se desvía siguiendo su forma (hasta PATH_REACH, 2,2 m, con la curva más fuerte que se puede dibujar); si no, un arco sencillo del lado del efecto.
+  // Si hay trazo del dedo, el balón se desvía siguiendo su forma (hasta PATH_REACH, 4 m, con la curva más fuerte que se puede dibujar); si no, un arco sencillo del lado del efecto.
   let bulge;
   if (Array.isArray(path) && path.length > 1) {
-    const at = f * (path.length - 1);
-    const i = Math.min(path.length - 2, Math.floor(at));
-    bulge = (path[i] + (path[i + 1] - path[i]) * (at - i)) * PATH_REACH;
+    bulge = smoothPath(blurPath(path), f) * PATH_REACH;
   } else {
     bulge = curve * 0.05 * Math.sin(Math.PI * f);
   }

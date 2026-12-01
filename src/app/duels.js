@@ -13,7 +13,7 @@ export const TIME_GRACE_MS = 150;
 // Tipos de saque (como en backend/duels.py): el potente llega antes; el flotante, más tarde, tiembla y no pasa de 2 puntos.
 export const FLOAT_BOX_SCALE = 0.8; // el rectángulo, un 20 % más pequeño ante un flotante
 export const FLOAT_MAX_POINTS = 2;
-export const CURVE_SIDE = 0.25;
+export const CURVE_SIDE = 0.35;
 const FLOAT_WOBBLE_SIDE = 0.1;
 const FLOAT_WOBBLE_DEPTH = 0.07;
 const FLIGHT_BY_KIND = { power: 0.92, float: 1.1 };

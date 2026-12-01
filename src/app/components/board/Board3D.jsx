@@ -247,7 +247,10 @@ function handHeight(action) {
 const CONTACT_HEIGHT = Object.fromEntries(["saque", "recepcion", "colocacion", "remate", "bloqueo", "defensa", "free", "fuerte"].map((action) => [action, handHeight(action)]));
 const TOSS_EXTRA = 16;
 // En qué momento del saque (de 0 a 1) suelta el balón: con el brazo izquierdo ya arriba (serveLift).
-export const SERVE_RELEASE = 0.28;
+export const SERVE_RELEASE = 0.31;
+// Con el brazo izquierdo arriba (serveLift) la mano está a ~2,1 m: el balón va con ella desde la cintura y de ahí sale lanzado.
+const TOSS_START = 21;
+const LIFT_FROM = 0.2; // en qué momento del saque empieza a subir el brazo
 
 // Altura en mitad del vuelo según quién lo toca: recepción y colocación bombeadas, remate hacia abajo.
 // Cuánto sube la colocación por encima de la mano (en las unidades de altura de la pizarra:
@@ -363,10 +366,12 @@ export function ballStateAt(recording, time, ballIds) {
         const since = time - serve.t;
         const peak = CONTACT_HEIGHT.saque + TOSS_EXTRA;
         if (since < release) {
-          height = HOLD_HEIGHT;
+          const from = LIFT_FROM * actionDuration("saque");
+          const k = Math.min(1, Math.max(0, (since - from) / Math.max(1, release - from)));
+          height = HOLD_HEIGHT + (TOSS_START - HOLD_HEIGHT) * (k * k * (3 - 2 * k)); // la mano sube con el brazo y el balón va en ella
         } else {
           const q = Math.min(1, (since - release) / Math.max(1, serve.at - serve.t - release));
-          height = q < 0.5 ? HOLD_HEIGHT + (peak - HOLD_HEIGHT) * (1 - (1 - q / 0.5) ** 2) : peak - (peak - CONTACT_HEIGHT.saque) * ((q - 0.5) / 0.5) ** 2;
+          height = q < 0.5 ? TOSS_START + (peak - TOSS_START) * (1 - (1 - q / 0.5) ** 2) : peak - (peak - CONTACT_HEIGHT.saque) * ((q - 0.5) / 0.5) ** 2;
         }
       } else if (!previous) {
         // Antes del primer toque lo tiene en la mano quien empieza, o está en el suelo.

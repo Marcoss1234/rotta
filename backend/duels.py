@@ -62,7 +62,7 @@ FLIGHT_BY_KIND = {"power": 0.92, "float": 1.1}
 FLOAT_BOX_SCALE = 0.8
 FLOAT_MAX_POINTS = 2
 # Efecto: cuánto desvía a un lado el balón el efecto máximo (curva de 1), y cuánto tiembla un flotante.
-CURVE_SIDE = 0.25
+CURVE_SIDE = 0.35
 FLOAT_WOBBLE_SIDE = 0.10
 FLOAT_WOBBLE_DEPTH = 0.07
 
