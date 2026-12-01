@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import Request
+from starlette.requests import HTTPConnection
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from clubs import database_for
@@ -24,9 +24,10 @@ def get_client():
     return _client
 
 
-async def get_db(request: Request):
+async def get_db(request: HTTPConnection):
     """La base de datos del club de esta petición (cada club tiene la suya; ver clubs.py).
 
+    Vale para peticiones normales y para conexiones en directo (WebSocket, el duelo).
     De paso deja a mano la estructura del club (equipos, grupos del ranking...; ver teams.py)."""
     db = await database_for(request, get_client())
     await use_club_structure(db)

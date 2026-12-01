@@ -1,7 +1,7 @@
 import { buildPlay } from "@/app/boardPlanner.js";
 import { actionDuration, contactTime, takeoffTime } from "@/app/boardRecording.js";
 import { SERVE_RELEASE } from "@/app/components/board/Board3D.jsx";
-import { flightNetTime } from "@/app/serveFlight.js";
+import { ballAt, mirror } from "@/app/serveLine.js";
 
 // Las jugadas del duelo en 3D: cada saque y cada recepción es una jugada corta del motor de la pizarra (el mismo
 // que usa la tienda), con nuestro campo abajo (y de 0,5 a 1) y el del rival arriba. Coordenadas de la pizarra, de 0 a 1.
@@ -23,22 +23,11 @@ const first = (name) => (name ?? "").split(" ")[0];
 const token = (id, spot, name) => ({ id, type: "token", side: "home", player_id: id, label: "", name: first(name), x: spot.x, y: spot.y });
 const ball = { id: "ball", type: "ball", x: 0.5, y: 0.5 };
 
-// Del campo del que saca (x de 0 a 1 de lado a lado, depth de 0 en la red a 1 al fondo) a la pizarra: el campo de arriba
-// al sacar nosotros (`drawX`, `drawY`) y, al recibir, el otro lado visto desde nuestro fondo (`recvX`, `recvY`).
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-export const drawX = (x) => (5 + x * 90) / 100;
-export const drawY = (depth) => (95 - depth * 90) / 190;
-export const recvX = (x) => drawX(1 - x);
-export const recvY = (depth) => 1 - drawY(depth);
-// Un saque que no entra: la red (se queda antes) o fuera (cae pasada la línea).
-export const serveTarget = (shot) => ({ x: clamp(drawX(shot.x), 0.01, 0.99), y: shot.depth < 0 ? 0.52 : clamp(drawY(shot.depth), 0.01, 0.495) });
-export const incomingTarget = (shot) => ({ x: clamp(recvX(shot.x), 0.01, 0.99), y: shot.depth < 0 ? 0.48 : clamp(recvY(shot.depth), 0.505, 0.99) });
-// De un toque en el suelo (pizarra) al campo del que saca, que es lo que se manda al servidor.
-export const tapToField = (spot) => {
-  const y = clamp(spot.y, 0.52, 0.98);
-  const x = clamp(spot.x, 0.04, 0.96);
-  return { x: clamp(1 - (x * 100 - 5) / 90, 0, 1), depth: clamp((95 - (1 - y) * 190) / 90, 0, 1), board: { x, y } };
-};
+// La altura del balón en el motor (unidades de la pizarra) a partir de metros (la inversa de la cuenta de Viewer3D).
+const FIG = 1.75 / 24;
+export const boardHeight = (meters) => ((meters + 0.11) / FIG) * 1.3 - 2;
+const DEFAULT_LAND = { x: 0.5, y: 0.25 }; // antes de sacar: hacia dónde mira el saque de muestra (fondo del campo del rival)
 
 function finish(elements, steps) {
   const { recording, ballStart } = buildPlay(steps, elements, "ball");
@@ -73,40 +62,45 @@ function withApproach(base, id, spots) {
   return { ...base, recording: { ...base.recording, tracks: [heldBall, run, ...others] }, release, runId: id, spots };
 }
 
-/** Yo saco: `target` es dónde cae (pizarra). */
-export function serveScene(target, names, fx = {}) {
+/** Yo saco. Sin `shot`, el saque de muestra (para ver la carrerilla); con `shot` (de serveLine.js), el de verdad: dura lo que dice
+ * y el balón sigue su línea. */
+export function serveScene(names, shot = null) {
   const elements = [token("me", SERVE_SPOT, names.me), token("rival", IDLE_RIVAL, names.rival), { ...ball }];
-  // Con la física nueva (`fx.flight`) el vuelo ya está calculado: dura lo que dice y el balón sigue sus puntos (ver serveFlight.js).
-  const base = finish(elements, [{ playerId: "me", action: "saque", target, ...(fx.flight ? { flightMs: fx.flight.ms } : {}) }]);
-  const scene = { ...withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT }), fx, flight: fx.flight ?? null };
-  if (fx.flight) return { ...scene, cut: Math.round(scene.contact + Math.min(flightNetTime(fx.flight), 0.9 * (scene.arrival - scene.contact)) - 40) };
-  // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
-  const ballPoints = scene.recording.tracks.find((track) => track.id === "ball").points;
-  const [start, end] = [ballPoints[1], ballPoints[2]];
-  const crossing = end[2] < 0.5 ? (start[2] - 0.5) / (start[2] - end[2]) : 1;
-  return { ...scene, cut: Math.round(scene.contact + Math.min(crossing, 0.9) * (scene.arrival - scene.contact) - 40) };
+  const target = shot ? shot.land : DEFAULT_LAND;
+  const base = finish(elements, [{ playerId: "me", action: "saque", target, ...(shot ? { flightMs: shot.ms } : {}) }]);
+  return { ...withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT }), shot, mine: true };
 }
 
 /**
- * El rival saca y cae en `landing`. Con `reaction` ({ at, spot, received }) yo corro desde el momento del toque
- * hasta donde he tocado: si lo he recibido, juego el balón (recepción al colocador); si no, me tiro y no llego.
+ * El rival saca (`shot` visto desde su campo, como lo calcula serveLine.js; aquí se pone en espejo). Sin `shot`, el rival esperando con
+ * el balón. Con `reaction` ({ at, spot, received }) yo corro desde ese momento hasta `spot`: si lo he recibido, juego el balón
+ * (recepción al colocador); si no, me tiro y no llego.
  */
-export function incomingScene(landing, names, reaction = null, fx = {}) {
+export function incomingScene(names, shot = null, reaction = null) {
   const elements = [token("rival", FAR_TAKEOFF, names.rival), token("me", HOME, names.me), { ...ball }];
-  const steps = [{ playerId: "rival", action: "saque", target: landing, ...(fx.flight ? { flightMs: fx.flight.ms } : {}) }];
+  const landing = shot ? mirror(shot.land) : mirror(DEFAULT_LAND);
+  const steps = [{ playerId: "rival", action: "saque", target: landing, ...(shot ? { flightMs: shot.ms } : {}) }];
   if (reaction?.received) steps.push({ playerId: "me", action: "recepcion", target: SETTER });
-  const scene = { ...withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT }), fx, flight: fx.flight ?? null };
+  const scene = { ...withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT }), shot, mine: false };
   if (!reaction) return scene;
   const action = reaction.received ? "recepcion" : "defensa";
   const actionStart = scene.arrival - contactTime(action);
   const runEnd = Math.round(Math.max(reaction.at + 150, Math.min(reaction.at + RUN_MS, actionStart)));
-  const dest = reaction.received ? landing : reaction.spot;
-  const run = { id: "me", points: [[0, HOME.x, HOME.y], [Math.round(reaction.at), HOME.x, HOME.y], [runEnd, dest.x, dest.y]] };
+  const from = reaction.from ?? HOME;
+  const dest = reaction.spot;
+  const run = { id: "me", points: [[0, from.x, from.y], [Math.round(reaction.at), from.x, from.y], [runEnd, dest.x, dest.y]] };
   const actions = reaction.received ? scene.recording.actions : [...scene.recording.actions, { id: "me", t: Math.max(0, Math.round(actionStart)), action }];
   return {
     ...scene,
     recording: { ...scene.recording, tracks: [...scene.recording.tracks.filter((track) => track.id !== "me"), run], actions },
   };
+}
+
+/** Dónde va el balón en `time` de la jugada mientras vuela ({ x, y } de la pizarra y `h` en metros), o null si no está volando. */
+export function flightSpot(scene, time) {
+  if (!scene.shot || time < scene.contact || time > scene.arrival) return null;
+  const spot = ballAt(scene.shot, time - scene.contact);
+  return scene.mine ? spot : mirror(spot);
 }
 
 // Dónde sostiene el balón: 0,12 m a la izquierda y 0,38 m hacia delante (en la pizarra: 10 m de ancho y 19 de largo).
@@ -138,58 +132,44 @@ export function serveBallSpot(scene, time) {
   return { x: from.x + (contactSpot.x - from.x) * ahead, y: from.y + (contactSpot.y - from.y) * ahead };
 }
 
-// El efecto del saque en el aire: el balón se abulta hacia el lado de la curva y vuelve a la línea al caer; el flotante tiembla.
-// Devuelve cuánto se desvía en x (pizarra) en ese momento, o 0 antes del golpe y después de llegar.
-// Lo que se desvía a un lado el balón con una curva dibujada al máximo (en la pizarra: 0,4 de ancho = 4 m: exagerado a propósito, que mole). Una curva del 12 % de la longitud del trazo ya cuenta como máxima.
-export const PATH_REACH = 0.4;
-// El trazo suavizado una vez (cada punto mezclado con sus vecinos; los extremos siguen en 0): quita los giros bruscos de una S o de un
-// arco muy cerrado y deja la curva continua. (Medido: una S pasa de girar 16,5° cada 20 ms a 6,9°, y el arco conserva casi 3,8 m de desvío.)
-function blurPath(path) {
-  return path.map((v, i) => (i === 0 || i === path.length - 1 ? 0 : 0.25 * path[i - 1] + 0.5 * v + 0.25 * path[i + 1]));
-}
-// Interpolación suave (Catmull-Rom) por los puntos del trazo: la curva del balón es continua, sin esquinas ni cambios bruscos.
-function smoothPath(path, f) {
-  const n = path.length - 1;
-  const at = Math.min(n, Math.max(0, f * n));
-  const i = Math.min(n - 1, Math.floor(at));
-  const u = at - i;
-  const p0 = path[Math.max(0, i - 1)];
-  const p1 = path[i];
-  const p2 = path[i + 1];
-  const p3 = path[Math.min(n, i + 2)];
-  return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u);
-}
-export function flightOffset(scene, time) {
-  const { curve = 0, kind = "power", path = null } = scene.fx ?? {};
-  if (time <= scene.contact || time >= scene.arrival) return 0;
-  const f = (time - scene.contact) / Math.max(1, scene.arrival - scene.contact);
-  const side = scene.runId === "rival" ? -1 : 1; // el rival mira al revés: su derecha es nuestra izquierda
-  // Si hay trazo del dedo, el balón se desvía siguiendo su forma (hasta PATH_REACH, 4 m, con la curva más fuerte que se puede dibujar); si no, un arco sencillo del lado del efecto.
-  let bulge;
-  if (Array.isArray(path) && path.length > 1) {
-    bulge = smoothPath(blurPath(path), f) * PATH_REACH;
-  } else {
-    bulge = curve * 0.05 * Math.sin(Math.PI * f);
-  }
-  const wobble = kind === "float" ? 0.012 * Math.sin(f * 22) * Math.sin(Math.PI * Math.min(1, f * 1.15)) : 0;
-  return side * (bulge + wobble);
-}
-
-// Recibir arrastrando: el jugador va pegado al dedo, a la misma velocidad que lo mueves (sin límite de velocidad: por muy rápido que
-// vayas, te sigue). Solo se suaviza un instante (35 ms) para que los pasos no den saltos en la pantalla.
-export const FOLLOW_MS = 35;
+// Recibir: el jugador va pegado al dedo, al 100 % (pedido por Marcos): está siempre justo donde tienes el dedo, sin límite de velocidad.
 /** Un paso de `ms` ms: `state` = { pos (pizarra, de 0 a 1), vel (m/s, solo para la animación) }; sin `target` se queda donde está. */
 export function follow(state, target, ms) {
   if (!target) return { pos: state.pos, vel: { x: 0, y: 0 } };
-  const k = 1 - Math.exp(-Math.max(0, ms) / FOLLOW_MS);
-  const pos = { x: state.pos.x + (target.x - state.pos.x) * k, y: state.pos.y + (target.y - state.pos.y) * k };
+  const pos = { x: clamp(target.x, 0.02, 0.98), y: clamp(target.y, 0.5, 0.99) };
   const dt = Math.max(1, ms) / 1000;
   return { pos, vel: { x: ((pos.x - state.pos.x) * 10) / dt, y: ((pos.y - state.pos.y) * 19) / dt } };
 }
 
-// El rectángulo de recepción que lleva el dedo (en la pizarra, medio ancho y medio largo): lo que mide en el campo del que saca
-// (RECEIVE_HALF_*) pasado a la pizarra (el ancho del campo es 0,9 de la pizarra; el largo, 90/190).
-export const receiveBox = (kind = "power") => {
-  const scale = kind === "float" ? 0.8 : 1;
-  return { halfX: 0.09 * 0.9 * scale, halfY: (0.06 * 90) / 190 * scale };
-};
+// Recibir (pedido por Marcos): donde va a caer el balón aparece un círculo que se cierra mientras baja. Hay que tener a tu jugador DENTRO
+// del círculo (RECEIVE_RADIUS m del sitio donde cae) y SOLTAR el dedo justo cuando el círculo se cierra (cuando llega el balón). Igual que
+// backend/duels.py. El círculo encoge ante un saque al límite y ante uno en llamas.
+export const RECEIVE_RADIUS = 0.85;
+// Hay que tener los pies del jugador ENTEROS dentro del círculo (la marca de los pies, PLAYER_RADIUS m): si asoma un poco, se te va.
+export const PLAYER_RADIUS = 0.35;
+/** ¿Está mi jugador (en `pos`) entero dentro del círculo de `land`? */
+export const insideCircle = (land, pos, scale = 1) => Boolean(pos) && metersBetween(land, pos) + PLAYER_RADIUS <= RECEIVE_RADIUS * scale;
+export const CIRCLE_MS = 700; // el círculo solo sale en los últimos 0,7 s (pedido por Marcos: «demasiado fácil»)
+export const EDGE_SCALE = 0.75;
+export const FIRE_SCALE = 0.75;
+export const MIN_SCALE = 0.6;
+/** Lo que mide el círculo ante este saque (1 = normal). `shot` de serveLine.js (con `edge` y `fire`). */
+// (y por cómo sacó el otro: `size`, lo grande que le deja el círculo según lo que tardó en dibujar y el efecto; ver `circleSize`)
+export const receiveScale = (shot) => Math.max(MIN_SCALE, (shot?.edge ? EDGE_SCALE : 1) * (shot?.fire ? FIRE_SCALE : 1)) * (shot?.size ?? 1);
+// Soltar el dedo: a ±PERFECT_MS de que llegue el balón, «perfect» (recepción perfecta: tu siguiente saque, en llamas); a ±GOOD_MS,
+// «good» (recibes); antes, «early»; después o sin soltar, «late» (se te va). Soltar antes de TAP_OPEN_MS no cuenta (solo te paras).
+export const PERFECT_MS = 90;
+export const GOOD_MS = 220;
+export const TAP_OPEN_MS = 450;
+/** El clic según cuánto antes (negativo) o después de que llegue el balón se hizo (ms de la jugada). */
+export const timingOf = (offsetMs) =>
+  Math.abs(offsetMs) <= PERFECT_MS ? "perfect" : Math.abs(offsetMs) <= GOOD_MS ? "good" : offsetMs < 0 ? "early" : "late";
+/** Metros entre dos puntos de la pizarra. */
+export const metersBetween = (a, b) => Math.hypot((a.x - b.x) * 10, (a.y - b.y) * 19);
+/** La recepción con mi jugador en `pos`, el balón cayendo en `land` (los dos en mi campo), el círculo a `scale` y el clic `timing`:
+ * «perfect», «received» o «ace». */
+export function judgeReception(land, pos, scale = 1, timing = "late") {
+  if (!insideCircle(land, pos, scale)) return "ace";
+  if (timing === "perfect") return "perfect";
+  return timing === "good" ? "received" : "ace";
+}

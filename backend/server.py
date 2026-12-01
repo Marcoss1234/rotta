@@ -17,7 +17,7 @@ from backup import router as backup_router
 from boards import lineups_router as board_lineups_router, router as boards_router
 from characters import router as characters_router
 from coins import router as coins_router
-from duels import router as duels_router
+from duels import duel_live_router, router as duels_router
 from announcements import router as announcements_router
 from help_requests import router as help_router
 from live import router as live_router
@@ -133,6 +133,7 @@ app.include_router(boards_router, dependencies=WRITE_LIMIT)
 app.include_router(board_lineups_router, dependencies=WRITE_LIMIT)
 app.include_router(schedules_router, dependencies=WRITE_LIMIT)
 app.include_router(duels_router, dependencies=WRITE_LIMIT)
+app.include_router(duel_live_router)
 app.include_router(notifications_router, dependencies=WRITE_LIMIT)
 app.include_router(profile_router, dependencies=WRITE_LIMIT)
 app.include_router(characters_router, dependencies=WRITE_LIMIT)

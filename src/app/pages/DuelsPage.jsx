@@ -2,21 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Swords } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { challengeDuel, declineDuel, listDuels } from "@/app/api.js";
-import { ARCADE_CHOICES, PULL_CHOICES, challengeSim, loadSimChoice, saveSimChoice } from "@/app/serveConfig.js";
 import Avatar from "@/app/components/Avatar.jsx";
-import DuelSummary from "@/app/components/DuelSummary.jsx";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Notice, PageHeader, Select } from "@/app/ui/index.js";
 
-// Duelos de saques: saque contra recepción en tres turnos (reta → recibe y saca → recibe). Las reglas y el juego están
-// en DuelGame.jsx; aquí se ve lo que te toca, a lo que esperas y lo ya terminado.
+// Duelos de saques en directo: retas a alguien del club, le llega un aviso y, cuando entráis los dos, jugáis a la vez
+// (el juego está en DuelGame.jsx). Aquí: retar, los retos que te llegan y los últimos duelos.
 
-const TODO_TEXT = {
-  serve: "Haz tus 5 saques",
-  "receive+serve": "Recibe sus 5 saques y haz los tuyos",
-  receive: "Recibe sus 5 saques",
-};
-const hoursLeft = (duel) => Math.max(1, Math.round((new Date(duel.expires_at).getTime() - Date.now()) / 3600000));
-const FINAL = { declined: "Rechazado", expired: "Caducado" };
+const REFRESH_MS = 8000; // para ver enseguida si alguien te reta
+const FINAL = { declined: "Rechazado", cancelled: "Retirado", expired: "Caducado", abandoned: "Sin terminar" };
 
 function DuelRow({ duel, children, detail }) {
   return (
@@ -31,7 +24,7 @@ function DuelRow({ duel, children, detail }) {
   );
 }
 
-export default function DuelsPage({ user, onAccessLost }) {
+export default function DuelsPage({ onAccessLost }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,17 +44,18 @@ export default function DuelsPage({ user, onAccessLost }) {
 
   useEffect(() => {
     load();
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, REFRESH_MS);
+    return () => clearInterval(id);
   }, [load]);
-
-  const [simChoice, setSimChoice] = useState(() => loadSimChoice());
-  const changeSim = (patch) => setSimChoice((current) => saveSimChoice({ ...current, ...patch }));
 
   const challenge = async () => {
     if (!rivalId || busy) return;
     setBusy(true);
     setError("");
     try {
-      const duel = await challengeDuel(rivalId, challengeSim(simChoice));
+      const duel = await challengeDuel(rivalId);
       setRivalId("");
       play(duel);
     } catch (requestError) {
@@ -83,18 +77,39 @@ export default function DuelsPage({ user, onAccessLost }) {
     }
   };
 
-  const duels = data?.duels ?? [];
-  const mine = duels.filter((duel) => duel.my_turn);
-  const waiting = duels.filter((duel) => duel.status === "pending" && !duel.my_turn);
-  const done = duels.filter((duel) => duel.status !== "pending");
+  const rules = data?.rules;
+  const invites = data?.invites ?? [];
+  const open = [...(data?.playing ?? []), ...(data?.outgoing ?? [])];
+  const recent = data?.recent ?? [];
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Duelos de saques" subtitle="Saca y recibe contra alguien del club" />
+      <PageHeader title="Duelos de saques" subtitle="1 contra 1 en directo contra alguien del club" />
       {error && <Notice tone="error">{error}</Notice>}
 
+      {invites.length > 0 && (
+        <Card as="section" aria-label="Te retan" className="space-y-1">
+          <CardHeader title="Te retan" subtitle="Entra ya: te está esperando" />
+          <ul className="divide-y divide-white/10">
+            {invites.map((duel) => (
+              <DuelRow key={duel.id} duel={duel} detail="Duelo en directo">
+                <Button variant="quiet" size="sm" onClick={() => decline(duel)} disabled={busy}>
+                  No
+                </Button>
+                <Button size="sm" onClick={() => play(duel)}>
+                  Jugar
+                </Button>
+              </DuelRow>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card as="section" aria-label="Retar a alguien" className="space-y-3">
-        <CardHeader title="Retar a alguien" subtitle="Tú sacas primero; luego él recibe y saca; al final recibes tú. Ganas con más puntos." />
+        <CardHeader
+          title="Retar a alguien"
+          subtitle={`Le llega un aviso y jugáis a la vez: uno saca dibujando la línea y el otro recibe. Gana el primero a ${rules?.points_to_win ?? 5}.`}
+        />
         <Field id="duel-rival" label="Contra quién">
           <Select id="duel-rival" value={rivalId} onChange={(event) => setRivalId(event.target.value)}>
             <option value="">Elige a alguien…</option>
@@ -105,62 +120,26 @@ export default function DuelsPage({ user, onAccessLost }) {
             ))}
           </Select>
         </Field>
-        <details className="rounded-2xl bg-white/5 px-3 py-2 text-sm" data-testid="sim-panel">
-          <summary className="cursor-pointer font-semibold text-ink">Pruebas del saque</summary>
-          <div className="mt-3 space-y-3">
-            <p className="text-xs text-ink-muted">Lo que elijas se guarda en este móvil y vale para los duelos que lances ahora (el rival ve lo mismo). Los duelos ya empezados no cambian.</p>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={simChoice.on === true} onChange={(event) => changeSim({ on: event.target.checked })} />
-              <span>Física nueva del balón (efectos y flotante de verdad)</span>
-            </label>
-            <Field id="sim-depth" label="Lo lejos que cae depende de">
-              <Select id="sim-depth" value={simChoice.depth ?? "length"} onChange={(event) => changeSim({ depth: event.target.value })}>
-                <option value="length">El largo del trazo</option>
-                <option value="speed">La velocidad del dedo (como antes)</option>
-              </Select>
-            </Field>
-            <Field id="sim-pull" label="Corrección hacia donde dibujas">
-              <Select id="sim-pull" value={String(simChoice.pull ?? 0.6)} onChange={(event) => changeSim({ pull: Number(event.target.value) })}>
-                {PULL_CHOICES.map((value) => (
-                  <option key={value} value={value}>{Math.round(value * 100)} %</option>
-                ))}
-              </Select>
-            </Field>
-            <Field id="sim-arcade" label="Exageración de los efectos">
-              <Select id="sim-arcade" value={String(simChoice.arcade ?? 1.4)} onChange={(event) => changeSim({ arcade: Number(event.target.value) })}>
-                {ARCADE_CHOICES.map((value) => (
-                  <option key={value} value={value}>x{value}</option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        </details>
         <div className="flex items-center gap-3">
-          <Button onClick={challenge} disabled={!rivalId || busy || data?.challenges_left === 0} icon={Swords}>
-            Retar y sacar
+          <Button onClick={challenge} disabled={!rivalId || busy} icon={Swords}>
+            Retar
           </Button>
           {data && (
             <p className="text-xs text-ink-muted">
-              {data.challenges_left <= 50 ? `Te quedan ${data.challenges_left} retos hoy · ` : ""}
-              {data.coins_today}/{data.rules.daily_coins} coins de duelos hoy
+              +{rules.win_coins} coins al ganar · {data.coins_today}/{rules.daily_coins} hoy
             </p>
           )}
         </div>
       </Card>
 
-      {data && mine.length > 0 && (
-        <Card as="section" aria-label="Te toca" className="space-y-1">
-          <CardHeader title="Te toca" />
+      {open.length > 0 && (
+        <Card as="section" aria-label="Abiertos" className="space-y-1">
+          <CardHeader title="Abiertos" />
           <ul className="divide-y divide-white/10">
-            {mine.map((duel) => (
-              <DuelRow key={duel.id} duel={duel} detail={`${TODO_TEXT[duel.todo]} · ${hoursLeft(duel)} h`}>
-                {!duel.challenged_by_me && duel.turn === 2 && (
-                  <Button variant="quiet" size="sm" onClick={() => decline(duel)} disabled={busy}>
-                    Rechazar
-                  </Button>
-                )}
+            {open.map((duel) => (
+              <DuelRow key={duel.id} duel={duel} detail={duel.status === "playing" ? `En juego · ${duel.my_points}–${duel.their_points}` : "Esperando a que entre"}>
                 <Button size="sm" onClick={() => play(duel)}>
-                  Jugar
+                  {duel.status === "playing" ? "Volver" : "Entrar"}
                 </Button>
               </DuelRow>
             ))}
@@ -168,29 +147,15 @@ export default function DuelsPage({ user, onAccessLost }) {
         </Card>
       )}
 
-      {data && waiting.length > 0 && (
-        <Card as="section" aria-label="Esperando" className="space-y-1">
-          <CardHeader title="Esperando al otro" />
+      {recent.length > 0 && (
+        <Card as="section" aria-label="Últimos duelos" className="space-y-1">
+          <CardHeader title="Últimos duelos" />
           <ul className="divide-y divide-white/10">
-            {waiting.map((duel) => (
-              <DuelRow key={duel.id} duel={duel} detail={`Le toca a ${duel.opponent.name} · le quedan ${hoursLeft(duel)} h`}>
-                <Badge>Esperando</Badge>
-              </DuelRow>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {data && done.length > 0 && (
-        <Card as="section" aria-label="Terminados" className="space-y-1">
-          <CardHeader title="Terminados" />
-          <ul className="divide-y divide-white/10">
-            {done.map((duel) =>
+            {recent.map((duel) =>
               duel.status === "finished" ? (
-                <li key={duel.id} className="py-3">
-                  <p className="mb-1.5 text-sm font-semibold text-ink">Contra {duel.opponent.name}</p>
-                  <DuelSummary duel={duel} />
-                </li>
+                <DuelRow key={duel.id} duel={duel} detail={`${duel.my_points}–${duel.their_points}${duel.coins ? ` · +${duel.coins} coins` : ""}`}>
+                  <Badge>{duel.result === "won" ? "Ganado" : "Perdido"}</Badge>
+                </DuelRow>
               ) : (
                 <DuelRow key={duel.id} duel={duel} detail="Sin ganador">
                   <Badge>{FINAL[duel.status] ?? duel.status}</Badge>
@@ -201,8 +166,7 @@ export default function DuelsPage({ user, onAccessLost }) {
         </Card>
       )}
 
-      {data && duels.length === 0 && <EmptyState>Aún no hay duelos. Reta a alguien del club y demuestra quién saca y recibe mejor.</EmptyState>}
-
+      {data && !invites.length && !open.length && !recent.length && <EmptyState>Aún no hay duelos. Reta a alguien del club y demostrad quién saca y recibe mejor.</EmptyState>}
     </div>
   );
 }

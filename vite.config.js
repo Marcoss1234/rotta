@@ -63,7 +63,8 @@ export default defineConfig({
   server: {
     proxy: {
       // La demo (npm run demo) usa otro puerto para no chocar con el backend normal.
-      "/api": `http://127.0.0.1:${process.env.API_PORT || 8000}`,
+      // `ws`: también el directo del duelo (WebSocket).
+      "/api": { target: `http://127.0.0.1:${process.env.API_PORT || 8000}`, ws: true },
     },
   },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOLLY_MS, INTRO_MS, PLAY_CAM, SERVE_CAM, SWIPE_CAM, cameraFor, swipeShot, worldOf } from "@/app/duelCamera.js";
+import { DOLLY_MS, FLIGHT_CAM, INTRO_MS, LINE_CAM, PLAY_CAM, SERVE_CAM, cameraFor, worldOf } from "@/app/duelCamera.js";
 
 const near = (a, b) => a.forEach((value, i) => expect(value).toBeCloseTo(b[i], 5));
 
@@ -12,12 +12,15 @@ describe("duelCamera", () => {
 
   it("al sacar: plano cercano detrás del jugador, se abre en la batida y sigue al balón sin cruzar la red", () => {
     near(cameraFor({ phase: "runup", mode: "serve", t: 0, contact: 2265 }).position, SERVE_CAM.position);
-    near(cameraFor({ phase: "runup", mode: "serve", t: 2265 - 170, contact: 2265 }).position, SWIPE_CAM.position);
-    const start = cameraFor({ phase: "flying", mode: "serve", t: 0, ball: [0, 3, 9] });
-    near(start.target, swipeShot([0, 3, 9]).target);
-    const end = cameraFor({ phase: "landed", mode: "serve", t: 5000, ball: [-2, 0, -8] });
-    expect(end.position[2]).toBeGreaterThanOrEqual(2.5);
-    expect(end.target[2]).toBeLessThan(-8);
+    near(cameraFor({ phase: "runup", mode: "serve", t: 2265 - 170, contact: 2265 }).position, LINE_CAM.position);
+    near(cameraFor({ phase: "swipe", mode: "serve", t: 2095, contact: 2265 }).position, LINE_CAM.position);
+    // Al golpear, la cámara sale del plano de dibujar sin saltos y luego persigue al balón.
+    const start = cameraFor({ phase: "flying", mode: "serve", t: 2265, contact: 2265, ball: [0, 3, 9] });
+    near(start.position, LINE_CAM.position);
+    // Y acaba alta detrás de ti, mirando al campo del rival (sin perseguir al balón al techo ni ponerse tras la red).
+    const end = cameraFor({ phase: "landed", mode: "serve", t: 5000, contact: 2265, ball: [-2, 6, -8] });
+    near(end.position, FLIGHT_CAM.position);
+    expect(end.position[1]).toBeGreaterThan(8);
   });
 
   it("quien saca está en el centro de la pista y el plano cercano lo enseña entero (no queda fuera de la imagen)", () => {
@@ -33,9 +36,13 @@ describe("duelCamera", () => {
     expect(SERVE_CAM.target[0]).toBe(0); // centrado en la pista
   });
 
-  it("al recibir pasa del rival al plano de jugar cuando golpea", () => {
-    expect(cameraFor({ phase: "ready", mode: "receive" }).target[2]).toBeLessThan(-8);
+  it("al recibir la cámara es siempre la de jugar (quieta, detrás de tu fondo)", () => {
+    near(cameraFor({ phase: "ready", mode: "receive" }).position, PLAY_CAM.position);
     near(cameraFor({ phase: "incoming", mode: "receive", t: 1000, contact: 1000 }).position, PLAY_CAM.position);
+    // Quieta aunque el balón suba mucho: si se moviera, el dedo apuntaría a otro sitio del suelo.
+    const high = cameraFor({ phase: "incoming", mode: "receive", t: 1000, contact: 1000, ball: [0, 6.5, -2] });
+    near(high.position, PLAY_CAM.position);
+    near(high.target, PLAY_CAM.target);
   });
 
   it("worldOf pasa de la pizarra a metros", () => {
@@ -75,7 +82,7 @@ describe("duelCamera", () => {
     }
   });
 
-  it("al parar el tiempo en el golpe, el balón queda en la parte baja de la pantalla (sitio arriba para trazar la línea)", () => {
+  it("al parar el tiempo en el golpe, el balón queda abajo y el campo del rival se ve grande (para dibujar la línea)", () => {
     // Dónde se ve un punto en la pantalla (0 = arriba, 1 = abajo) con la lente vertical de 68° de un móvil.
     const sub = (a, b) => a.map((v, i) => v - b[i]);
     const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
@@ -88,16 +95,14 @@ describe("duelCamera", () => {
       const v = sub(point, cam.position);
       return 0.5 - dot(v, up) / dot(v, f) / Math.tan((34 * Math.PI) / 180) / 2;
     };
-    for (const ball of [[0.4, 2.9, 8.9], [0.4, 3.4, 9.0], [0.5, 4.0, 8.7], [0.3, 3.2, 9.4]]) {
-      const frac = fromTop(swipeShot(ball), ball);
-      expect(frac, `balón a ${ball}`).toBeGreaterThan(0.5);
-      expect(frac).toBeLessThan(0.72);
-    }
-    // Con el momento de parar de verdad (cámara de ese plano), igual.
-    const frozen = cameraFor({ phase: "swipe", mode: "serve", t: 2000, contact: 2265, ball: [0.45, 3.4, 9.0], wall: 0 });
-    expect(fromTop(frozen, [0.45, 3.4, 9.0])).toBeGreaterThan(0.5);
-    expect(swipeShot(null)).toBe(SWIPE_CAM);
-    expect(swipeShot([NaN, 1, 1])).toBe(SWIPE_CAM);
+    // El plano de dibujar: el balón abajo (pero por encima del menú) y el campo del rival grande (de la red al fondo, más del 15 %).
+    const ball = fromTop(LINE_CAM, [0.45, 2.3, 8.6]);
+    expect(ball).toBeGreaterThan(0.7);
+    expect(ball).toBeLessThan(0.86);
+    const net = fromTop(LINE_CAM, [0, 0, 0]);
+    const far = fromTop(LINE_CAM, [0, 0, -9]);
+    expect(net - far).toBeGreaterThan(0.15);
+    expect(far).toBeGreaterThan(0.2);
   });
 
   it("ninguna cámara mira por encima del horizonte (el visor la recolocaría y las imágenes no saldrían donde se calcula)", () => {

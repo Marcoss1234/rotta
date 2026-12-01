@@ -18,7 +18,6 @@ const DOLLY_FROM = shot([-6, 6.4, 12.4], [0, 1.2, 3]); // dentro del pabellón (
 // lo enseña entero y cómo lanza el balón; al correr la batida sube y se abre para ver al jugador en lo alto y la pista de delante,
 // que es donde se desliza el dedo; después sigue al balón. El suelo del pabellón llega a 13 m: la cámara no puede ir más atrás.
 export const SERVE_CAM = shot([0, 4.6, 13.0], [0, 0.5, 9.5]);
-export const SWIPE_CAM = shot([0, 5.9, 13.0], [0, 1.7, 4.0]);
 // Durante la batida: la cámara se queda detrás y mira al punto medio entre quien saca y el balón (los dos dentro de la imagen).
 const RISE_MS = 520; // lo que tarda en subir la cámara para dejar el balón abajo, justo antes del golpe
 const ANIM_POSITION = [0, 5.0, 13.0];
@@ -31,24 +30,12 @@ function animShot(subject, ball) {
   const lowest = y - Math.tan((4 * Math.PI) / 180) * Math.max(1, z - lookZ);
   return shot([x, y, z], [0, Math.min(lookY, lowest), lookZ]);
 }
-// Con el tiempo parado en el golpe, la cámara apunta algo por encima del balón para que el balón quede en la parte baja de la pantalla
-// (a un 60-65 % de su altura, con quien saca aún a la vista): arriba queda sitio para trazar la línea con el dedo. Para eso la cámara sube a 5,9 m justo en el impacto: con el balón a ~3 m de altura, más abajo no podría dejarlo abajo sin mirar hacia arriba.
-const SWIPE_DISTANCE = 9;
-const BALL_BELOW_CENTER = (9.5 * Math.PI) / 180; // cuánto por debajo del centro de la imagen queda el balón (con la lente vertical de 68° del móvil)
-export function swipeShot(ball) {
-  if (!ball || !ball.every(Number.isFinite)) return SWIPE_CAM;
-  const [x, y, z] = SWIPE_CAM.position;
-  const behind = z - ball[2];
-  if (behind < 1) return SWIPE_CAM;
-  const pitchToBall = Math.atan2(y - ball[1], behind); // hacia abajo
-  // Mira más arriba que el balón, pero nunca hacia arriba del todo: el visor no admite una cámara que mire por encima del horizonte
-  // (la recoloca, y el balón sale donde no toca).
-  const pitch = Math.max((3 * Math.PI) / 180, pitchToBall - BALL_BELOW_CENTER);
-  return shot([x, y, z], [0, y - Math.tan(pitch) * SWIPE_DISTANCE, z - SWIPE_DISTANCE]);
-}
-export const PLAY_CAM = shot([0, 5.8, 12.9], [0, 0.4, -2.0]); // detrás de nuestro fondo: se ve todo el suelo para tocar
-// Sobre el rival antes de que saque, desde nuestro lado de la red (una cámara que cruza la red se llena de red: blanco y negro).
-const TOSS_CAM = shot([3.2, 2.7, 4.6], [-0.8, 1.4, -10]);
+// Para dibujar la línea del saque: alta y detrás de quien saca, mirando a la red, para que el campo del rival se vea grande (un 18 % de
+// la pantalla en vez de un 6 %) y el balón quede abajo. La línea se dibuja sobre este plano, que no se mueve mientras dibujas.
+export const LINE_CAM = shot([0, 11, 13], [0, 0, 2]); // mira a medio camino entre el fondo del rival y el balón: caben los dos
+export const FLIGHT_CAM = shot([0, 9.5, 11], [0, 0, -3]);
+// Para recibir: alta (justo por debajo del techo, a 12,5 m) y en la pared del fondo, para que se vea tu campo entero y al rival sacando.
+export const PLAY_CAM = shot([0, 11.5, 13], [0, 0, 2]);
 
 // La posición de un punto de la pizarra (de 0 a 1) en metros, a la altura `meters` del suelo.
 export const worldOf = (element, meters = 0) => [(element.x * 100 - 50) * 0.1, meters, (element.y * 190 - 95) * 0.1];
@@ -79,17 +66,17 @@ function plannedCamera({ phase, mode, st = 0, t = 0, contact = 0, ball = null, s
       // sube la cámara y el balón queda abajo, con sitio para trazar.
       const freeze = Math.max(1, contact - 170);
       const base = blend(SERVE_CAM, animShot(subject, ball), smooth(t / (freeze * 0.3)));
-      return blend(base, swipeShot(ball), smooth((t - (freeze - RISE_MS)) / RISE_MS));
+      return blend(base, LINE_CAM, smooth((t - (freeze - RISE_MS)) / RISE_MS));
     }
-    if (phase === "swipe") return sways(swipeShot(ball));
-    // Sale el saque: la cámara sigue al balón desde detrás hasta donde cae.
-    if (!ball) return swipeShot(null);
-    const chase = shot([ball[0] * 0.6, 2.8 + Math.min(ball[1], 3) * 0.3, clamp(ball[2] + 6, 2.5, 13)], [ball[0], ball[1] * 0.8 + 0.3, ball[2] - 1.5]);
-    return blend(swipeShot(ball), chase, smooth(t / 700));
+    if (phase === "swipe") return LINE_CAM;
+    // Sale el saque: la cámara se queda alta detrás de ti y se acerca un poco: se ve toda la pista, tu línea pintada en el suelo y el
+    // balón yendo por ella hasta caer.
+    return blend(LINE_CAM, FLIGHT_CAM, smooth((t - contact) / 900));
   }
-  // Recibir: primero sobre el rival que va a sacar y, al golpear, se abre al plano de jugar.
-  if (phase === "ready") return TOSS_CAM;
-  return blend(TOSS_CAM, PLAY_CAM, smooth(t / Math.max(1, contact)));
+  // Recibir: el plano de jugar (detrás de tu fondo, con todo tu campo a la vista), SIEMPRE quieto: si la cámara se moviera mientras
+  // arrastras, el dedo apuntaría a otro sitio del suelo y no podrías llevar bien al jugador (Marcos lo probó). Un balón muy alto se
+  // sigue por su sombra y por la flecha del borde de la pantalla (DuelGame.jsx).
+  return PLAY_CAM;
 }
 
 // Lo que se manda a la cámara: si algún número no es válido (NaN por un dato raro), el plano de jugar (nunca una pantalla vacía).

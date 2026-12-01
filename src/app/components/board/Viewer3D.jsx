@@ -196,11 +196,12 @@ function buildNet(scene, top) {
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
 // `onFloorPointer(spot, tipo, evento)`: el dedo sobre el suelo, de que toca (`down`) a que se mueve (`move`) y se suelta (`up`); el duelo lo usa para llevar al jugador.
 // `projectRef`: una referencia donde el visor deja una función (x, y, z en metros) → posición en la pantalla (px), para dibujar cosas encima de lo que se ve en 3D.
+// `floorRef`: como `projectRef`, pero al revés: (clientX, clientY) de la pantalla → punto del suelo en la pizarra ({ x, y }) o null si ahí no hay suelo (el cielo).
 // `forceLow`: calidad baja sin guardarla como preferencia (el duelo la pone si el 3D pierde el contexto de dibujo).
 // `ballScale`: tamaño del balón (1 = el de siempre); el duelo lo agranda para verlo de lejos.
 // `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
 // `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false, onFloorPointer = null, projectRef = null }) {
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false, onFloorPointer = null, projectRef = null, floorRef = null }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale, onFloorPointer });
@@ -1436,6 +1437,12 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
       return raycaster;
     };
     const floorPoint = (event) => pointerRay(event).ray.intersectPlane(floor, new THREE.Vector3());
+    if (floorRef) {
+      floorRef.current = (clientX, clientY) => {
+        const point = floorPoint({ clientX, clientY });
+        return point ? fromWorld(point) : null;
+      };
+    }
     const onDragStart = (event) => {
       if (!latest.current.onMove || state.drag || (event.pointerType === "mouse" && event.button !== 0)) return;
       const targets = [...[...state.players.values()].map((rig) => rig.group), ...[...state.props.values()].map((prop) => prop.group)];
@@ -1701,6 +1708,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
 
     return () => {
       if (projectRef) projectRef.current = null;
+      if (floorRef) floorRef.current = null;
       cancelAnimationFrame(state.frame);
       observer.disconnect();
       window.removeEventListener("pointerdown", unlock);
