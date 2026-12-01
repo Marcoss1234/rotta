@@ -50,4 +50,13 @@ describe("duelCamera", () => {
       expect(Math.abs(position[0])).toBeLessThanOrEqual(5);
     }
   });
+
+  it("con datos raros (NaN, balón sin posición) la cámara nunca se queda con números inválidos", () => {
+    for (const phase of ["flying", "landed", "incoming", "ready", "runup", "swipe"]) {
+      for (const mode of ["serve", "receive"]) {
+        const { position, target } = cameraFor({ phase, mode, st: NaN, t: NaN, contact: 0, ball: [NaN, NaN, NaN], wall: NaN });
+        expect([...position, ...target].every(Number.isFinite)).toBe(true);
+      }
+    }
+  });
 });

@@ -161,6 +161,26 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // Seguro: la pantalla en negro entre planos nunca dura más de un par de segundos, pase lo que pase.
+  useEffect(() => {
+    if (!curtain) return undefined;
+    const id = setTimeout(() => setCurtain(false), 2500);
+    return () => clearTimeout(id);
+  }, [curtain]);
+
+  // Si el móvil pierde el dibujo del 3D (poca memoria, otra app), se avisa en vez de dejar la pantalla en blanco.
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    const onLost = () => setLost(true);
+    const onBack = () => setLost(false);
+    document.addEventListener("webglcontextlost", onLost, true);
+    document.addEventListener("webglcontextrestored", onBack, true);
+    return () => {
+      document.removeEventListener("webglcontextlost", onLost, true);
+      document.removeEventListener("webglcontextrestored", onBack, true);
+    };
+  }, []);
+
   // Al abrir, el 3D tarda un momento en dibujarse: se espera con la pantalla en negro y la presentación empieza después.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -567,6 +587,14 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
             maskImage: "radial-gradient(circle at 50% 50%, transparent 28%, black 78%)",
           }}
         />
+      )}
+
+      {lost && (
+        <div role="alert" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/85 p-6 text-center">
+          <p className="font-title text-lg text-white">Se ha cortado el dibujo del 3D</p>
+          <p className="text-sm text-white/70">Suele pasar si el móvil va justo de memoria. Espera un momento o vuelve a abrir el duelo.</p>
+          <Button onClick={() => window.location.reload()}>Volver a abrir</Button>
+        </div>
       )}
 
       {/* El corte en negro entre planos. */}

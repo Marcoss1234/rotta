@@ -1630,7 +1630,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
           controls.target.lerp(ball.mesh.position, 0.12);
         }
       }
-      if (current.cameraShot) {
+      if (current.cameraShot && [...current.cameraShot.position, ...current.cameraShot.target].every(Number.isFinite)) {
         view.position.set(...current.cameraShot.position);
         controls.target.set(...current.cameraShot.target);
       }

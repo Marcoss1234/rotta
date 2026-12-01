@@ -26,7 +26,7 @@ export const worldOf = (element, height = 0) => [(element.x * 100 - 50) * 0.1, h
  * Dónde está la cámara. `st`: ms desde que empezó este momento; `t`: ms de la jugada; `contact`: cuándo golpea el que
  * saca; `ball`: dónde está el balón (metros); `wall`: la hora, para un balanceo suave.
  */
-export function cameraFor({ phase, mode, st = 0, t = 0, contact = 0, ball = null, wall = 0 }) {
+function plannedCamera({ phase, mode, st = 0, t = 0, contact = 0, ball = null, wall = 0 }) {
   if (phase === "intro") return blend(INTRO_FROM, INTRO_TO, smooth(st / INTRO_MS));
   if (phase === "dolly") return blend(DOLLY_FROM, SERVE_CAM, smooth(st / DOLLY_MS));
   if (phase === "sending" || phase === "done") {
@@ -45,4 +45,10 @@ export function cameraFor({ phase, mode, st = 0, t = 0, contact = 0, ball = null
   // Recibir: primero sobre el rival que va a sacar y, al golpear, se abre al plano de jugar.
   if (phase === "ready") return TOSS_CAM;
   return blend(TOSS_CAM, PLAY_CAM, smooth(t / Math.max(1, contact)));
+}
+
+// Lo que se manda a la cámara: si algún número no es válido (NaN por un dato raro), el plano de jugar (nunca una pantalla vacía).
+export function cameraFor(args) {
+  const camera = plannedCamera(args);
+  return [...camera.position, ...camera.target].every(Number.isFinite) ? camera : PLAY_CAM;
 }
