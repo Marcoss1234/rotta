@@ -168,10 +168,22 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     return () => clearTimeout(id);
   }, [curtain]);
 
-  // Si el móvil pierde el dibujo del 3D (poca memoria, otra app), se avisa en vez de dejar la pantalla en blanco.
+  // Si el móvil pierde el dibujo del 3D (poca memoria, otra app): la primera vez se vuelve a montar solo en calidad baja y el duelo
+  // sigue donde estaba; si vuelve a pasar con la calidad ya baja, se avisa (con botón) en vez de dejar la pantalla en blanco.
   const [lost, setLost] = useState(false);
+  const [lowQuality, setLowQuality] = useState(() => (navigator.deviceMemory ?? 8) <= 2);
+  const [viewerKey, setViewerKey] = useState(0);
+  const lowRef = useRef(lowQuality);
+  lowRef.current = lowQuality;
   useEffect(() => {
-    const onLost = () => setLost(true);
+    const onLost = () => {
+      if (lowRef.current) {
+        setLost(true);
+        return;
+      }
+      setLowQuality(true);
+      setViewerKey((key) => key + 1);
+    };
     const onBack = () => setLost(false);
     document.addEventListener("webglcontextlost", onLost, true);
     document.addEventListener("webglcontextrestored", onBack, true);
@@ -442,6 +454,8 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       {/* El 3D ocupa toda la pantalla; lo demás va por encima. */}
       <div className="absolute inset-0" style={shake}>
         <Viewer3D
+          key={viewerKey}
+          forceLow={lowQuality}
           elements={shown}
           rosterById={roster}
           heights={ballState.heights}

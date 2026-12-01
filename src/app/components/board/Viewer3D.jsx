@@ -183,10 +183,11 @@ function buildNet(scene, top) {
 // `teamId`: el equipo de la jugada. En un equipo femenino, las rivales también son chicas.
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
+// `forceLow`: calidad baja sin guardarla como preferencia (el duelo la pone si el 3D pierde el contexto de dibujo).
 // `ballScale`: tamaño del balón (1 = el de siempre); el duelo lo agranda para verlo de lejos.
 // `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
 // `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1 }) {
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale });
@@ -195,13 +196,14 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
   const [sound, setSound] = useState(soundEnabled);
   const [low, setLow] = useState(readLow);
   useEffect(() => {
-    sceneRef.current?.setLow(low);
+    sceneRef.current?.setLow(low || forceLow);
+    if (forceLow) return;
     try {
       localStorage.setItem(LOW_KEY, low ? "1" : "0");
     } catch {
       // Sin almacenamiento: vale solo mientras está abierta.
     }
-  }, [low]);
+  }, [low, forceLow]);
   const [hint, setHint] = useState(() => {
     try {
       const seen = Number(localStorage.getItem(HINT_KEY) ?? 0);
@@ -223,7 +225,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     // Calidad que se ajusta sola: empieza con la del dispositivo (sin pasar de unos 2,5 millones de
     // píxeles) y, si el 3D va lento, la baja hasta que vaya fluido.
-    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0, low: readLow() };
+    const quality = { ratio: Math.min(2, window.devicePixelRatio), frames: 0, spent: 0, last: 0, low: readLow() || forceLow };
     const MAX_PIXELS = 2_500_000;
     const fitRatio = () => {
       const area = Math.max(1, mount.clientWidth * mount.clientHeight);
