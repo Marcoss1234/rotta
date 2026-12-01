@@ -33,8 +33,8 @@ export function unprojectCourt(x, y, tilt = TILT) {
 // Alto de la figura en px a tamaño 1, y el sitio que hay que dejar abajo (sus nombres).
 const FIGURE_H = 72;
 // En el ordenador la pista va en una columna y los personajes se veían pequeños: allí van más grandes.
-const DESKTOP_FIGURE = 1.35;
-const PHONE_FIGURE = 1.12;
+const DESKTOP_FIGURE = 1.22;
+const PHONE_FIGURE = 0.95;
 const FOOTROOM = 24;
 // Lo grande que sale la pista con una inclinación: arriba se deja sitio para que asomen los del fondo.
 function sizeWith(tilt, width, height, figure) {
@@ -178,7 +178,7 @@ function PositionLegend({ players }) {
 // Dorsal, nombre y puesto (abreviado y en su color: con los colores solos no se entendía).
 function NameTag({ player, className, style }) {
   return (
-    <span style={style} className={cx("flex items-center gap-1 whitespace-nowrap rounded-full bg-black/75 px-2 py-px text-xs font-semibold leading-4 text-white", className)}>
+    <span style={style} className={cx("flex items-center gap-1 whitespace-nowrap rounded-full bg-black/70 px-1.5 text-xs font-semibold leading-[15px] text-white", className)}>
       {player.number !== null && player.number !== undefined && <span className="font-score">{player.number}</span>}
       {shortName(player.name)}
       {POSITION_ABBR[player.position] && (
