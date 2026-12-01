@@ -2,6 +2,15 @@
 // golpes al balón, botes en el suelo y pasos. Suenan en un "pabellón" con algo de eco.
 const STORAGE_KEY = "pizarra-sonido";
 
+// Últimos sucesos del audio (para el diagnóstico de sonido): qué ha pasado y cuándo.
+const events = [];
+const startedAt = typeof performance !== "undefined" ? performance.now() : 0;
+export function soundLog(text) {
+  const seconds = typeof performance !== "undefined" ? Math.round((performance.now() - startedAt) / 100) / 10 : 0;
+  events.push(`${seconds} s · ${text}`);
+  if (events.length > 25) events.shift();
+}
+
 let context = null;
 let master = null;
 let room = null;
@@ -43,7 +52,7 @@ function setPlaybackSession() {
 if (typeof navigator !== "undefined" && soundEnabled()) setPlaybackSession();
 // iOS 17 avisa cuando otra app le quita el audio a esta (state "interrupted") y cuando lo devuelve: se da el audio por viejo.
 try {
-  if (typeof navigator !== "undefined" && navigator.audioSession) navigator.audioSession.onstatechange = () => markStale();
+  if (typeof navigator !== "undefined" && navigator.audioSession) navigator.audioSession.onstatechange = () => markStale(`audioSession: ${navigator.audioSession.state}`);
 } catch {
   // Sin este aviso, vale con los demás.
 }
@@ -69,21 +78,22 @@ function stopSilentLoop() {
 // el audio dice "running" pero ya no suena (un fallo conocido de Safari). Por eso, al salir de la app el audio se da por
 // viejo y el siguiente toque crea uno nuevo, en lugar de fiarse del anterior.
 let stale = false;
-const markStale = () => {
+const markStale = (why = "aviso del sistema") => {
   stale = true;
+  soundLog(`audio dado por viejo (${why})`);
 };
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
       stopSilentLoop();
-      markStale();
+      markStale("app en segundo plano");
     }
   });
   window.addEventListener("pagehide", () => {
     stopSilentLoop();
-    markStale();
+    markStale("pagehide");
   });
-  window.addEventListener("pageshow", markStale);
+  window.addEventListener("pageshow", () => markStale("pageshow"));
 }
 
 // Comprueba que el audio avanza de verdad: si dice "running" pero su reloj no se mueve, está muerto.
@@ -99,6 +109,7 @@ function looksDead() {
 }
 
 function dropContext() {
+  soundLog("audio tirado");
   // El audio mudo en bucle también puede quedarse atascado tras una interrupción: se hace uno nuevo.
   try {
     silentLoop?.pause();
@@ -143,7 +154,9 @@ export function unlockSound() {
   if (!context) {
     context = new Audio();
     // Si el sistema lo corta mientras se usa la app (llamada, otra app con audio), el siguiente toque lo rehace.
+    soundLog("audio nuevo creado");
     context.onstatechange = () => {
+      soundLog(`estado del audio: ${context?.state}`);
       if (context && context.state !== "running" && typeof document !== "undefined" && document.visibilityState === "visible") markStale();
     };
     master = context.createGain();
@@ -512,5 +525,73 @@ export function playStep({ run = 0, volume = 1, pan = 0 } = {}) {
     osc.connect(env).connect(out);
     osc.start(at);
     osc.stop(at + 0.11);
+  }
+}
+
+
+// Foto del audio ahora mismo, para enseñarla en pantalla (menú → Diagnóstico de sonido).
+export function soundReport() {
+  const nav = typeof navigator !== "undefined" ? navigator : {};
+  const loop = silentLoop;
+  return {
+    "Sonido de la app": soundEnabled() ? "encendido" : "apagado",
+    "Audio de la app": context ? `${context.state} (reloj ${context.currentTime.toFixed(2)} s)` : "no creado (aún no has tocado nada)",
+    "Audio mudo en bucle": loop ? (loop.paused ? "parado" : "sonando") + (loop.error ? ` · error ${loop.error.code}` : "") : "no creado",
+    "Sesión de audio del iPhone": nav.audioSession ? `${nav.audioSession.type} · ${nav.audioSession.state ?? "sin estado"}` : "no disponible (iOS anterior a 17)",
+    "App instalada": nav.standalone || (typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches) ? "sí" : "no (pestaña de Safari)",
+    "Pantalla": typeof document !== "undefined" ? document.visibilityState : "?",
+    "Sistema": (nav.userAgent ?? "").replace(/^Mozilla\/5.0 /, "").slice(0, 80),
+  };
+}
+export const soundEvents = () => [...events];
+
+// Pruebas para saber qué camino de audio funciona: Web Audio (lo que usan los golpes y la voz de Rotta) y un <audio>
+// normal. Cada una suena una vez; se pregunta a la persona cuál oyó.
+export async function testWebAudio() {
+  const audio = unlockSound();
+  if (!audio) return "este navegador no tiene Web Audio";
+  if (audio.state !== "running") await Promise.race([audio.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 800))]);
+  soundLog(`prueba Web Audio, estado ${audio.state}`);
+  if (audio.state !== "running") return `el audio no arranca (estado: ${audio.state})`;
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.frequency.value = 660;
+  gain.gain.value = 0.25;
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(audio.currentTime + 0.45);
+  return "enviado";
+}
+
+export async function testAudioElement() {
+  // Un pitido de 0,45 s hecho a mano (WAV de 8 bits).
+  const rate = 8000;
+  const count = Math.floor(rate * 0.45);
+  const bytes = new Uint8Array(44 + count);
+  const view = new DataView(bytes.buffer);
+  const text = (offset, value) => [...value].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + count, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  text(36, "data");
+  view.setUint32(40, count, true);
+  for (let index = 0; index < count; index += 1) bytes[44 + index] = 128 + Math.round(70 * Math.sin((2 * Math.PI * 440 * index) / rate));
+  const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+  try {
+    const element = new window.Audio(url);
+    await element.play();
+    soundLog("prueba <audio>: play() aceptado");
+    element.onended = () => URL.revokeObjectURL(url);
+    return "enviado";
+  } catch (error) {
+    soundLog(`prueba <audio>: ${error?.name ?? "error"}`);
+    return `el navegador la ha rechazado (${error?.name ?? "error"})`;
   }
 }
