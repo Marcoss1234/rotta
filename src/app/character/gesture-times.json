@@ -84,23 +84,27 @@
     "stand"
    ],
    [
-    0.3465,
-    "extra_mwbe60pj"
+    0.14,
+    "serveReady"
    ],
    [
-    0.4455,
-    "extra_mwbe1aun"
+    0.36,
+    "serveReady"
    ],
    [
-    0.4505,
-    "extra_mwbea0pw"
+    0.62,
+    "serveToss"
+   ],
+   [
+    0.7,
+    "serveToss"
    ],
    [
     0.7772,
     "serveHit"
    ],
    [
-    0.9455,
+    0.9,
     "serveFollow"
    ],
    [
@@ -108,30 +112,14 @@
     "stand"
    ]
   ],
-  "jumpKeys": [
-   3,
-   5
-  ],
   "jump": [
-   0.4505,
-   0.9455,
-   0.72
+   0.62,
+   0.9,
+   0.55
   ],
   "hang": 1,
-  "bases": {
-   "extra_mwbe1aun": "stand",
-   "extra_mwbe1ogc": "stand",
-   "extra_mwbe60pj": "stand",
-   "extra_mwbea0pw": "stand",
-   "extra_mwbec437": "stand"
-  },
-  "labels": {
-   "extra_mwbe1aun": "saque2",
-   "extra_mwbe1ogc": "saque 3",
-   "extra_mwbe60pj": "toss",
-   "extra_mwbea0pw": "otro",
-   "extra_mwbec437": "golpe 1"
-  }
+  "bases": {},
+  "labels": {}
  },
  "bloqueo": {
   "duration": 850,
@@ -141,11 +129,15 @@
     "ready"
    ],
    [
-    0.14,
+    0.12,
     "blockLoad"
    ],
    [
-    0.32,
+    0.2,
+    "blockRise"
+   ],
+   [
+    0.36,
     "block"
    ],
    [
@@ -165,14 +157,10 @@
     "ready"
    ]
   ],
-  "jumpKeys": [
-   1,
-   5
-  ],
   "jump": [
    0.16,
    0.86,
-   1.08
+   0.55
   ],
   "hang": 1,
   "bases": {},

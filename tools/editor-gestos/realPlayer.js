@@ -580,11 +580,11 @@ const SHAPE_OF = {
 const FINGERS = ["index", "middle", "ring", "pinky"];
 // Forma de las manos en cada postura clave, cuando la calculo yo.
 const SHAPE_OF_POSE = {
-  reception: "plataforma", bumpReady: "plataforma", bumpHit: "plataforma", digLow: "plataforma", digDive: "plataforma",
+  reception: "plataforma", bumpReady: "plataforma", bumpHit: "plataforma", digLow: "plataforma", digReach: "plataforma", digDive: "plataforma", digUp: "plataforma",
   set: "colocar", setPush: "colocar",
   spikeLoad: "relajada", spikeRise: "abierta", spikeArm: "abierta", spikeHit: "abierta", spikeFollow: "abierta",
   serveToss: "abierta", serveHit: "abierta", serveFollow: "abierta",
-  blockLoad: "relajada", block: "bloqueo", cheer: "abierta", fistLoad: "puno", fistPump: "puno",
+  blockLoad: "relajada", blockRise: "bloqueo", block: "bloqueo", cheer: "abierta", fistLoad: "puno", fistPump: "puno",
 };
 // Mano con la que se toca el balón en cada gesto (índice), o las dos (null).
 const STRIKES = { saque: 1, remate: 1 };

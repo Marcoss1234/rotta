@@ -2374,10 +2374,12 @@ const KEY_POSES = {
   // Final de la colocación: brazos estirados del todo hacia donde va el balón, de puntillas.
   setFollow: { p: [0, 0.97, -0.01], c: [0, 1.47, -0.03], h: [0, 1.68, -0.05], e: pair(0.19, 1.88, -0.2), a: pair(0.12, 2.12, -0.32), k: pair(0.12, 0.53, -0.03), f: pair(0.14, 0.07, 0.03) },
   // Bloqueo: agachado para saltar y luego brazos estirados arriba y adelante, por encima de la red.
-  blockLoad: { p: [0, 0.72, 0.06], c: [0, 1.2, -0.06], h: [0, 1.42, -0.1], e: pair(0.3, 1.18, -0.12), a: pair(0.22, 1.36, -0.26), k: pair(0.17, 0.44, -0.14), f: pair(0.18, 0.04, 0.03) },
+  blockLoad: { p: [0, 0.7, 0.07], c: [0, 1.18, -0.1], h: [0, 1.4, -0.16], e: pair(0.27, 1.06, 0.02), a: pair(0.2, 0.98, -0.14), k: pair(0.18, 0.44, -0.16), f: pair(0.2, 0.04, 0.03) },
+  // Despegando: los brazos suben por delante, pegados a la cara, mientras las piernas se estiran.
+  blockRise: { p: [0, 0.9, 0.03], c: [0, 1.4, -0.07], h: [0, 1.62, -0.12], e: pair(0.24, 1.5, -0.2), a: pair(0.19, 1.74, -0.3), k: pair(0.13, 0.52, -0.08), f: pair(0.14, 0.1, 0.04) },
   block: { p: [0, 0.95, 0.02], c: [0, 1.45, -0.05], h: [0, 1.66, -0.07], e: pair(0.21, 1.76, -0.12), a: pair(0.22, 2.04, -0.3), k: pair(0.12, 0.53, -0.06), f: pair(0.12, 0.09, 0.07) },
   // En lo más alto, las manos pasan por encima de la red hacia el campo rival (y luego se recogen para no tocarla).
-  blockReach: { p: [0, 0.95, 0.04], c: [0, 1.45, -0.09], h: [0, 1.64, -0.12], e: pair(0.18, 1.77, -0.25), a: pair(0.17, 1.98, -0.52), k: pair(0.12, 0.53, -0.04), f: pair(0.12, 0.09, 0.09) },
+  blockReach: { p: [0, 0.95, 0.04], c: [0, 1.45, -0.1], h: [0, 1.63, -0.13], e: pair(0.17, 1.84, -0.3), a: pair(0.15, 2.16, -0.52), k: pair(0.12, 0.53, -0.04), f: pair(0.12, 0.09, 0.09) },
   // Remate: batida con los brazos atrás, en el aire el cuerpo arqueado con el brazo armado detrás de la cabeza
   // y el otro apuntando al balón, golpe por delante en lo más alto y el brazo baja cruzando.
   spikeLoad: { p: [0, 0.7, 0.06], c: [0, 1.13, -0.2], h: [0, 1.33, -0.3], e: pair(0.24, 1.0, 0.25), a: pair(0.22, 0.95, 0.46), k: pair(0.15, 0.44, -0.16), f: pair(0.2, 0.04, 0.05) },
@@ -2400,6 +2402,12 @@ const KEY_POSES = {
   },
   land: { p: [0, 0.7, 0.1], c: [0, 1.18, -0.12], h: [0, 1.4, -0.2], e: pair(0.3, 1.0, -0.12), a: pair(0.28, 0.82, -0.22), k: pair(0.2, 0.43, -0.18), f: pair(0.22, 0.04, 0.03) },
   // Saque: lanza con la izquierda con el pie izquierdo delante, arma la derecha, golpea arriba y el brazo baja.
+  // Saque, antes de lanzar: el balón en la mano izquierda delante de la cintura y el pie izquierdo adelantado.
+  serveReady: {
+    p: [0, 0.93, 0], c: [0, 1.43, -0.03], h: [0, 1.64, -0.04],
+    e: [[-0.22, 1.12, -0.16], [0.27, 1.14, -0.08]], a: [[-0.1, 1.05, -0.36], [0.13, 1.02, -0.28]],
+    k: [[-0.12, 0.5, -0.2], [0.14, 0.5, 0.1]], f: [[-0.13, 0.04, -0.26], [0.15, 0.04, 0.2]],
+  },
   serveToss: {
     p: [0, 0.93, 0], c: [0, 1.43, 0.04], h: [0, 1.64, 0.01],
     e: [[-0.15, 1.75, -0.1], [0.32, 1.66, 0.16]], a: [[-0.1, 2.05, -0.16], [0.2, 1.86, 0.32]],
@@ -2417,6 +2425,19 @@ const KEY_POSES = {
   },
   // Defensa: muy abajo con los brazos delante y luego plancha estirándose hacia el balón.
   digLow: { p: [0, 0.52, 0.16], c: [0, 0.93, -0.27], h: [0, 1.1, -0.4], e: pair(0.12, 0.7, -0.52), a: pair(0.05, 0.54, -0.72), k: pair(0.29, 0.4, -0.2), f: pair(0.38, 0.04, 0.05) },
+  // Zancada larga hacia el balón: pierna de delante flexionada, la de atrás estirada, plataforma de brazos delante.
+  digReach: {
+    p: [0.04, 0.5, 0.14], c: [0.02, 0.92, -0.27], h: [0.02, 1.08, -0.4],
+    e: pair(0.1, 0.72, -0.5), a: pair(0.04, 0.56, -0.74),
+    k: [[-0.2, 0.42, -0.42], [0.24, 0.26, 0.18]], f: [[-0.22, 0.04, -0.56], [0.28, 0.1, 0.5]],
+  },
+  // Después de la plancha: sentada de lado, con las rodillas arriba (el giro que amortigua la caída) y luego de rodillas.
+  digRoll: { p: [0, 0.3, 0.3], c: [0, 0.58, 0.04], h: [0, 0.78, -0.08], e: pair(0.22, 0.5, -0.18), a: pair(0.2, 0.52, -0.46), k: pair(0.18, 0.56, -0.22), f: pair(0.2, 0.08, -0.04) },
+  digUp: {
+    p: [0, 0.55, 0.15], c: [0, 0.98, -0.12], h: [0, 1.17, -0.22],
+    e: pair(0.26, 0.8, -0.2), a: pair(0.2, 0.7, -0.42),
+    k: [[-0.2, 0.48, -0.3], [0.22, 0.3, 0.1]], f: [[-0.22, 0.04, -0.4], [0.24, 0.08, 0.3]],
+  },
   digDive: {
     p: [0, 0.3, 0.36], c: [0, 0.33, -0.22], h: [0, 0.36, -0.44],
     e: pair(0.16, 0.3, -0.64), a: pair(0.1, 0.24, -0.94), k: pair(0.14, 0.24, 0.76), f: pair(0.15, 0.3, 1.14),
@@ -2532,8 +2553,21 @@ function actionPose(action, progress) {
 // Lo que avanza el pie de delante atrás en media zancada (metros, a tamaño 1). Quien mueve al jugador avanza la
 // zancada con esto (strideAdvance) para que el pie apoyado no resbale por el suelo.
 const strideReach = (run) => 0.3 + run * 0.18;
-export function strideAdvance(meters, run, scale = 1) {
-  return (meters * Math.PI) / (2 * strideReach(run) * scale);
+// Cuánto se acorta la zancada según hacia dónde se mueve respecto a donde mira (x: derecha, z: atrás; adelante = (0, -1)):
+// de lado el paso es corto (paso lateral de defensa y bloqueo) y hacia atrás, algo menor que hacia delante.
+const LATERAL_REACH = 0.55;
+function directionOf(dirX = 0, dirZ = -1) {
+  const length = Math.hypot(dirX, dirZ) || 1;
+  const x = dirX / length;
+  const z = dirZ / length;
+  const lateral = Math.abs(x);
+  const back = Math.max(0, z);
+  // 0 = de frente (carrera) y 1 = postura atlética (de lado o hacia atrás, mirando al balón).
+  const stance = Math.min(1, lateral * 1.25 + back);
+  return { x, z, lateral, back, stance, reach: (1 - lateral * (1 - LATERAL_REACH)) * (1 - back * 0.22) };
+}
+export function strideAdvance(meters, run, scale = 1, dirX = 0, dirZ = -1) {
+  return (meters * Math.PI) / (2 * strideReach(run) * directionOf(dirX, dirZ).reach * scale);
 }
 
 // Con la fase de la zancada (`phase`), cada pie se adelanta en el aire con una curva suave y, apoyado, va hacia
@@ -2544,27 +2578,41 @@ function footForward(phase, index) {
   return u < Math.PI ? -Math.cos(u) : 1 - (2 * (u - Math.PI)) / Math.PI;
 }
 
-function runPose(stride, run, amount, phase = null) {
-  const base = mixPoses(KEY_POSES.ready, KEY_POSES.stand, Math.min(1, amount * 1.5));
+// Andar, correr o desplazarse. `dirX`/`dirZ`: hacia dónde va el cuerpo respecto a donde mira. De frente es la carrera de
+// siempre, mejorada (más inclinación, rodillas y brazos que empujan); de lado o hacia atrás es la postura de espera,
+// baja y con las manos delante, con el pie de fuera dando el paso y el otro cerrando (sin cruzar las piernas).
+function runPose(stride, run, amount, phase = null, dirX = 0, dirZ = -1) {
+  const direction = directionOf(dirX, dirZ);
+  const { stance } = direction;
+  const base = mixPoses(KEY_POSES.ready, KEY_POSES.stand, Math.min(1, amount * 1.5) * (1 - stance));
   const out = mixPoses(base, base, 0);
-  const lean = 0.06 + run * 0.14;
-  out.p = [0, base.p[1] - run * 0.05 + Math.abs(stride) * run * 0.04, base.p[2]];
-  out.c = [0, base.c[1] - run * 0.06, base.c[2] - lean * amount];
-  out.h = [0, base.h[1] - run * 0.06, base.h[2] - lean * amount * 1.3];
+  const withPhase = Number.isFinite(phase);
+  // Inclinación del tronco: la carrera se echa hacia delante; en el paso lateral casi no, y hacia atrás va erguido.
+  const lean = (0.05 + run * 0.19) * (1 - stance * 0.8);
+  // Rebote del cuerpo: más alto en mitad de cada paso (cuando una pierna pasa a la otra) y más bajo al apoyar.
+  const bounce = withPhase ? Math.abs(Math.cos(phase)) : Math.abs(stride);
+  out.p = [stance * Math.sin(withPhase ? phase : 0) * direction.x * 0.03, base.p[1] - run * 0.05 + bounce * run * (0.05 - stance * 0.035), base.p[2]];
+  out.c = [out.p[0] * 1.4, base.c[1] - run * 0.07 * (1 - stance), base.c[2] - lean * amount];
+  out.h = [out.p[0] * 1.2, base.h[1] - run * 0.06 * (1 - stance), base.h[2] - lean * amount * 1.3];
   [0, 1].forEach((index) => {
     const step = (index === 0 ? stride : -stride) * amount;
-    const withPhase = Number.isFinite(phase);
     const forward = (withPhase ? footForward(phase, index) : index === 0 ? stride : -stride) * amount;
     const armForward = (withPhase ? -Math.cos(phase + index * Math.PI) : index === 0 ? stride : -stride) * amount;
-    const lift = Math.max(0, step) * (0.14 + run * 0.2);
-    const reach = strideReach(run);
-    out.f[index] = [base.f[index][0] * (1 - amount * 0.4), 0.04 + lift, base.f[index][2] - forward * reach];
-    out.k[index] = [base.k[index][0] * (1 - amount * 0.3), base.k[index][1] + lift * 0.9, base.k[index][2] - forward * reach * 0.5 - lift * 0.8];
-    // Cada brazo va al revés que su pierna.
-    const swing = -armForward * (0.24 + run * 0.12);
-    const bend = run * amount;
-    out.e[index] = [base.e[index][0], base.e[index][1] + bend * 0.02, base.e[index][2] + swing * 0.5 + bend * 0.12];
-    out.a[index] = [base.a[index][0] * (1 - bend * 0.2), base.a[index][1] + bend * 0.2, base.a[index][2] - swing];
+    // El pie del aire sube más al correr; en el paso lateral se arrastra bajo, sin pisarse.
+    const lift = Math.max(0, step) * (0.14 + run * 0.26) * (1 - direction.lateral * 0.5);
+    const reach = strideReach(run) * direction.reach;
+    const sign = index === 0 ? -1 : 1;
+    // De lado, el pie va hacia fuera o hacia dentro (siempre sin cruzar la línea del centro).
+    const sideOffset = direction.x * forward * reach;
+    const footX = Math.max(0.1, base.f[index][0] * sign * (1 - amount * 0.4 * (1 - stance)) + sideOffset * sign) * sign;
+    const kneeX = Math.max(0.08, base.k[index][0] * sign * (1 - amount * 0.3 * (1 - stance)) + sideOffset * 0.5 * sign) * sign;
+    out.f[index] = [footX, 0.04 + lift, base.f[index][2] + direction.z * forward * reach];
+    out.k[index] = [kneeX, base.k[index][1] + lift * 0.9, base.k[index][2] + direction.z * forward * reach * 0.5 - lift * 0.8];
+    // Cada brazo va al revés que su pierna (en el paso lateral, quietos delante, listos).
+    const swing = -armForward * (0.22 + run * 0.2) * (1 - stance * 0.85);
+    const bend = run * amount * (1 - stance);
+    out.e[index] = [base.e[index][0] * (1 - bend * 0.15), base.e[index][1] + bend * 0.04, base.e[index][2] + swing * 0.5 + bend * 0.16];
+    out.a[index] = [base.a[index][0] * (1 - bend * 0.25), base.a[index][1] + bend * 0.22, base.a[index][2] - swing];
   });
   return out;
 }
@@ -2584,12 +2632,12 @@ const BLEND_MS = 200;
 const FRAME_MS = 1000 / 60;
 const perTime = (amount, dt) => 1 - (1 - amount) ** (dt / FRAME_MS);
 
-export function posePoints(store, { stride, run, amount, action, time, phase }, build = BUILDS.male) {
+export function posePoints(store, { stride, run, amount, action, time, phase, dirX = 0, dirZ = -1 }, build = BUILDS.male) {
   const now = time ?? performance.now();
   const dt = Math.min(100, Math.max(0, now - (store.get("lastTime") ?? now - FRAME_MS)));
   store.set("lastTime", now);
   const doing = action ? actionPose(action.action, action.progress) : null;
-  let joints = doing ? doing.pose : runPose(Number.isFinite(phase) ? Math.sin(phase) : stride, run, amount, phase);
+  let joints = doing ? doing.pose : runPose(Number.isFinite(phase) ? Math.sin(phase) : stride, run, amount, phase, dirX, dirZ);
   let hop = 0;
   if (!doing && amount < 0.05) {
     // En espera, vivo y sin parecer una máquina: movimientos irregulares (varias ondas que no coinciden) y con el

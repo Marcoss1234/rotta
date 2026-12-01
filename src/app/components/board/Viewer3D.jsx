@@ -1157,9 +1157,9 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         const runTarget = Math.min(1, Math.max(0, (speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED)));
         const run = (previous?.run ?? 0) + (runTarget - (previous?.run ?? 0)) * 0.25;
         // La zancada avanza lo mismo que el cuerpo: así el pie apoyado no resbala (step va en décimas de metro).
-        const phase = (previous?.phase ?? 0) + strideAdvance(step * M, run, rig.scale);
+        const phase = (previous?.phase ?? 0) + strideAdvance(step * M, run, rig.scale, previous?.dirX ?? 0, previous?.dirZ ?? -1);
         const amount = (previous?.amount ?? 0) + ((step > 0.05 ? 1 : 0) - (previous?.amount ?? 0)) * 0.35;
-        rig.motion = { x: element.x, y: element.y, t: now, run, phase, amount };
+        rig.motion = { x: element.x, y: element.y, t: now, run, phase, amount, at: at.clone(), dirX: previous?.dirX ?? 0, dirZ: previous?.dirZ ?? -1 };
         // Un paso cada media zancada, solo mientras se reproduce la jugada.
         if (current.actions && previous && amount > 0.4 && Math.floor(phase / Math.PI) !== Math.floor((previous.phase ?? 0) / Math.PI)) {
           playStep({ run, ...placeSound(at) });
@@ -1176,9 +1176,12 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         // El balón de verdad (con su altura) para seguirlo con la cabeza y los ojos.
         const ballNow = [...state.balls.values()][0]?.mesh.position ?? ballSpot;
         let ballInSight = false;
-        if (previous && run * amount > 0.35 && step > 0.05) {
-          wanted = Math.atan2(-(element.x - previous.x) * W, -(element.y - previous.y) * H);
-        } else if (ballSpot && ballSpot.distanceTo(at) < 1.6 && Math.abs(at.z) > 8.3) {
+        const moving = previous && step > 0.05;
+        const running = moving && run * amount > 0.35;
+        const travelYaw = moving ? Math.atan2(-(element.x - previous.x) * W, -(element.y - previous.y) * H) : baseYaw;
+        // A dónde presta atención (sin contar la carrera): el que saca mira al centro de la pista; el resto, al balón
+        // si está delante o a un lado, y si no, a la red.
+        if (ballSpot && ballSpot.distanceTo(at) < 1.6 && Math.abs(at.z) > 8.3) {
           // El que va a sacar (detrás de la línea de fondo, con el balón al lado) mira al centro de la pista:
           // si miraba al balón, que lo lleva a un lado, se quedaba de perfil.
           wanted = Math.atan2(at.x, at.z);
@@ -1197,14 +1200,39 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         } else if (ballSpot) {
           ballInSight = true;
         }
+        if (running) {
+          // Al correr se gira hacia donde va... salvo que se desplace de lado o hacia atrás sin mucha velocidad con el
+          // balón a la vista: entonces sigue mirándolo y da pasos laterales o hacia atrás, como en defensa o bloqueo.
+          let delta = travelYaw - wanted;
+          while (delta > Math.PI) delta -= Math.PI * 2;
+          while (delta < -Math.PI) delta += Math.PI * 2;
+          const shuffle = ballInSight && Math.abs(delta) > 0.8 && run < 0.6;
+          if (!shuffle) {
+            wanted = travelYaw;
+            ballInSight = false;
+          }
+        }
         // Giro por tiempo (igual a 30 que a 60 fotogramas por segundo).
         rig.yaw = turnTowards(rig.yaw, wanted, 1 - 0.88 ** (frameMs / (1000 / 60)));
         rig.group.rotation.y = rig.yaw;
+        // Hacia dónde va el cuerpo respecto a donde mira (x: derecha, z: atrás), para elegir el tipo de paso.
+        if (moving && previous.at) {
+          const dx = at.x - previous.at.x;
+          const dz = at.z - previous.at.z;
+          const length = Math.hypot(dx, dz);
+          if (length > 1e-5) {
+            const right = dx * Math.cos(rig.yaw) - dz * Math.sin(rig.yaw);
+            const forward = dx * -Math.sin(rig.yaw) + dz * -Math.cos(rig.yaw);
+            const k = 0.25;
+            rig.motion.dirX = previous.dirX + (right / length - previous.dirX) * k;
+            rig.motion.dirZ = previous.dirZ + (-forward / length - previous.dirZ) * k;
+          }
+        }
         rig.ring.visible = Boolean(element.highlight);
         const action = current.actions?.get(element.id) ?? null;
         // Las acciones del entrenador se hacen con el gesto de un jugador (free = colocar, fuerte = golpe por arriba).
         const poseAction = action ? { ...action, action: poseOf(action.action) } : null;
-        const strikeHand = posePlayer(rig, { stride: Math.sin(phase), phase, run, amount, action: poseAction, time: now, lookAt: ballInSight && ballNow ? ballNow.clone() : null });
+        const strikeHand = posePlayer(rig, { stride: Math.sin(phase), phase, run, amount, dirX: rig.motion.dirX, dirZ: rig.motion.dirZ, action: poseAction, time: now, lookAt: ballInSight && ballNow ? ballNow.clone() : null });
         // Al saltar, la sombra de contacto se hace más pequeña y más clara.
         const lift = Math.max(0, rig.body.position.y);
         rig.contact.scale.setScalar(0.85 / (1 + lift * 0.9));
