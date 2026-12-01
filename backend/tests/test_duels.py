@@ -190,7 +190,8 @@ def test_una_recepcion_lejos_o_tarde_no_cuenta(admin):
     assert result["mine"]["score"] == 6 and result["theirs"]["score"] == 6 + 5
 
 
-def test_dos_retos_al_dia_y_uno_abierto_por_pareja(admin):
+def test_dos_retos_al_dia_y_uno_abierto_por_pareja(admin, monkeypatch):
+    monkeypatch.setattr(duels, "CHALLENGES_PER_DAY", 2)  # el límite real; en pruebas va sin límite (999)
     ana, _ = member(admin, "token-ana")
     rivals = [member(admin, f"token-r{index}")[1] for index in range(4)]
     assert ana.post("/api/duelos", json={"rival_id": rivals[0]}).status_code == 201
@@ -305,3 +306,12 @@ def test_el_trazo_del_dedo_se_guarda_y_le_llega_al_que_recibe(admin):
     assert served.status_code == 200, served.text
     incoming = mine(luis, duel["id"])["incoming"]
     assert incoming[0]["path"] == path and incoming[1]["path"] is None
+
+
+def test_en_pruebas_no_hay_limite_de_retos_al_dia(admin):
+    ana, _ = member(admin, "token-ana")
+    rivals = [member(admin, f"token-r{index}")[1] for index in range(4)]
+    assert duels.CHALLENGES_PER_DAY >= 50
+    for rival in rivals:
+        assert ana.post("/api/duelos", json={"rival_id": rival}).status_code == 201
+    assert ana.get("/api/duelos").json()["challenges_left"] > 50

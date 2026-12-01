@@ -105,7 +105,12 @@ export default function DuelsPage({ user, onAccessLost }) {
           <Button onClick={challenge} disabled={!rivalId || busy || data?.challenges_left === 0} icon={Swords}>
             Retar y sacar
           </Button>
-          {data && <p className="text-xs text-ink-muted">Te quedan {data.challenges_left} retos hoy · {data.coins_today}/{data.rules.daily_coins} coins de duelos</p>}
+          {data && (
+            <p className="text-xs text-ink-muted">
+              {data.challenges_left <= 50 ? `Te quedan ${data.challenges_left} retos hoy · ` : ""}
+              {data.coins_today}/{data.rules.daily_coins} coins de duelos hoy
+            </p>
+          )}
         </div>
       </Card>
 

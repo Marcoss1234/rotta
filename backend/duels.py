@@ -14,6 +14,7 @@ Lo calcula el servidor (no el móvil), con la misma cuenta que usa la web para l
 """
 
 import math
+import os
 import random
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, List, Literal, Optional
@@ -35,7 +36,8 @@ SERVES = 5
 ANSWER_HOURS = 48
 # Retos que puede lanzar cada uno al día, y coins de los duelos que puede ganar al día (para que no se juegue solo por
 # monedas ni se haga trampa retándose sin parar).
-CHALLENGES_PER_DAY = 2
+# PRUEBAS: sin límite de retos al día (999). Para volver a 2 al día basta con poner DUEL_CHALLENGES_PER_DAY=2 en el entorno (o cambiarlo aquí).
+CHALLENGES_PER_DAY = int(os.getenv("DUEL_CHALLENGES_PER_DAY", "999"))
 WIN_COINS = 3
 PLAY_COINS = 0
 DAILY_COINS = 6
