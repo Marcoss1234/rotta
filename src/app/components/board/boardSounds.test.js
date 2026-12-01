@@ -66,4 +66,28 @@ describe("el audio de la app en el iPhone", () => {
     expect(output?.context).toBe(created[0]);
     expect(created[0].state).toBe("running");
   });
+
+  it("si el audio sigue parado tras un toque, el siguiente toque crea uno nuevo", async () => {
+    const sounds = await import("@/app/components/board/boardSounds.js");
+    sounds.unlockSound();
+    // Otra app se ha quedado con el audio: no arranca por más que se pida.
+    created[0].resume = () => Promise.resolve();
+    created[0].state = "interrupted";
+    const clock = vi.spyOn(performance, "now");
+    clock.mockReturnValue(10000);
+    sounds.unlockSound();
+    expect(created).toHaveLength(1);
+    clock.mockReturnValue(11500);
+    sounds.unlockSound();
+    expect(created).toHaveLength(2);
+    clock.mockRestore();
+  });
+
+  it("el botón de reactivar crea un audio nuevo", async () => {
+    const sounds = await import("@/app/components/board/boardSounds.js");
+    sounds.unlockSound();
+    sounds.resetSound();
+    expect(created).toHaveLength(2);
+    expect(created[0].state).toBe("closed");
+  });
 });

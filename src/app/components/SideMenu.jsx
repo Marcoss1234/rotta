@@ -3,7 +3,7 @@ import { ChevronRight, Volume2, VolumeX, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import Avatar from "@/app/components/Avatar.jsx";
 import { roleLabel } from "@/app/roles.js";
-import { setSoundEnabled, soundEnabled } from "@/app/components/board/boardSounds.js";
+import { playTap, resetSound, setSoundEnabled, soundEnabled } from "@/app/components/board/boardSounds.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
 import { useClubIdentity } from "@/app/clubIdentity.js";
 
@@ -128,6 +128,18 @@ export default function SideMenu({ open, onClose, user, groups, unread }) {
               <span className={`absolute top-0.5 h-5 w-5 rounded-full shadow transition-all ${sound ? "left-[1.375rem] bg-on-club" : "left-0.5 bg-ink-muted"}`} />
             </span>
           </button>
+          {sound && (
+            <button
+              type="button"
+              onClick={() => {
+                resetSound();
+                setTimeout(playTap, 150);
+              }}
+              className="flex min-h-11 w-full items-center gap-3 rounded-control px-4 text-left text-sm text-ink-muted transition-ui hover:bg-raised"
+            >
+              <span className="flex-1">¿No suena? Toca aquí para reactivarlo</span>
+            </button>
+          )}
         </div>
       </nav>
     </div>

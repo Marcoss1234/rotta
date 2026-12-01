@@ -21,7 +21,7 @@ export function setSoundEnabled(on) {
   } catch {
     // Sin almacenamiento: vale solo para esta vez.
   }
-  if (on) unlockSound();
+  if (on) resetSound();
   else stopSilentLoop();
 }
 
@@ -41,6 +41,12 @@ function setPlaybackSession() {
   }
 }
 if (typeof navigator !== "undefined" && soundEnabled()) setPlaybackSession();
+// iOS 17 avisa cuando otra app le quita el audio a esta (state "interrupted") y cuando lo devuelve: se da el audio por viejo.
+try {
+  if (typeof navigator !== "undefined" && navigator.audioSession) navigator.audioSession.onstatechange = () => markStale();
+} catch {
+  // Sin este aviso, vale con los demás.
+}
 function soundEvenOnSilentMode() {
   if (!soundEnabled()) return;
   setPlaybackSession();
@@ -82,6 +88,8 @@ if (typeof document !== "undefined") {
 
 // Comprueba que el audio avanza de verdad: si dice "running" pero su reloj no se mueve, está muerto.
 let lastCheck = null;
+let lastResume = 0;
+let resumeTries = 0;
 function looksDead() {
   if (!context || context.state !== "running") return false;
   const now = typeof performance !== "undefined" ? performance.now() : 0;
@@ -91,6 +99,13 @@ function looksDead() {
 }
 
 function dropContext() {
+  // El audio mudo en bucle también puede quedarse atascado tras una interrupción: se hace uno nuevo.
+  try {
+    silentLoop?.pause();
+  } catch {
+    // Nada que parar.
+  }
+  silentLoop = null;
   try {
     context?.close?.().catch?.(() => {});
   } catch {
@@ -110,10 +125,27 @@ export function unlockSound() {
   const Audio = window.AudioContext ?? window.webkitAudioContext;
   if (!Audio) return null;
   // Audio viejo (se salió de la app) o muerto, o cerrado por el sistema: se tira y se crea uno nuevo con este toque.
+  // También si en el toque anterior se intentó despertar y sigue sin arrancar (otra app se ha quedado con el audio).
+  const now = typeof performance !== "undefined" ? performance.now() : 0;
+  if (context && context.state !== "running" && context.state !== "closed" && now - lastResume > 700) {
+    if (resumeTries >= 1) {
+      dropContext();
+      resumeTries = 0;
+    } else {
+      resumeTries += 1;
+    }
+    lastResume = now;
+  } else if (context?.state === "running") {
+    resumeTries = 0;
+  }
   if (context && (stale || context.state === "closed" || looksDead())) dropContext();
   stale = false;
   if (!context) {
     context = new Audio();
+    // Si el sistema lo corta mientras se usa la app (llamada, otra app con audio), el siguiente toque lo rehace.
+    context.onstatechange = () => {
+      if (context && context.state !== "running" && typeof document !== "undefined" && document.visibilityState === "visible") markStale();
+    };
     master = context.createGain();
     master.gain.value = 0.8;
     // Compresor al final: el remate puede sonar muy fuerte sin que cruja el altavoz.
@@ -138,6 +170,14 @@ export function unlockSound() {
   // segundo plano): con cualquiera de los dos, el siguiente toque lo vuelve a encender.
   if (context.state !== "running") context.resume().catch(() => {});
   return context;
+}
+
+// Para el botón «¿No suena?»: tira el audio y lo crea de nuevo con este toque.
+export function resetSound() {
+  dropContext();
+  stale = false;
+  const audio = unlockSound();
+  return audio;
 }
 
 function impulse(audio, seconds, decay) {
