@@ -51,7 +51,8 @@ export const saveCharacter = (look) => request("/profile/character", { method: "
 export const getProfile = () => request("/profile");
 export const getCoins = () => request("/coins");
 export const listDuels = () => request("/duelos");
-export const challengeDuel = (rivalId) => request("/duelos", { method: "POST", body: { rival_id: rivalId } });
+// `sim`: los ajustes de la física del saque que pide quien reta (opcional, ver serveConfig.js).
+export const challengeDuel = (rivalId, sim) => request("/duelos", { method: "POST", body: { rival_id: rivalId, ...(sim ? { sim } : {}) } });
 // `play`: { serves?, receptions? } según el turno (ver backend/duels.py).
 export const playDuel = (duelId, play) => request(`/duelos/${encodeURIComponent(duelId)}/jugar`, { method: "POST", body: play });
 export const declineDuel = (duelId) => request(`/duelos/${encodeURIComponent(duelId)}/rechazar`, { method: "POST" });

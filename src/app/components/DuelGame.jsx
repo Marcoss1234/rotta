@@ -10,6 +10,7 @@ import { gesturePlan, jumpAt } from "@/app/character/gestureTimes.js";
 import { normalizeLook } from "@/app/character/looks.js";
 import { FAULT_POINTS, RECEIVE_POINTS, SERVES, flightMs, judge, landing, pointsAt } from "@/app/duels.js";
 import { analyzeSwipe, fingerSpeed, previewSwipe } from "@/app/swipe.js";
+import { flightBall, flownShot } from "@/app/serveFlight.js";
 import { DOLLY_MS, INTRO_MS, ballWorldOf, cameraFor, worldOf } from "@/app/duelCamera.js";
 import { HOME, faceOffScene, flightOffset, incomingScene, follow, incomingTarget, receiveBox, serveBallSpot, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
@@ -75,6 +76,9 @@ const rosterOf = (person, fallbackId) => ({
   picture: null,
 });
 
+// Lo que hace falta del saque del rival para animarlo: el efecto, el trazo y, si lo trae, su vuelo guardado (física nueva).
+const fxOf = (shot) => ({ curve: shot.curve, kind: shot.kind, path: shot.path, ...(shot.sim ? { flight: shot.sim } : {}) });
+
 export default function DuelGame({ duel, me, onDone, onClose }) {
   // Una sola vez: cada comprobación abre un contexto 3D y el navegador solo admite unos pocos (los de más matan el del juego).
   const [canDraw3D] = useState(webglAvailable);
@@ -111,6 +115,8 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const index = mode === "receive" ? receptions.length : serves.length;
   const wind = duel.winds[Math.min(index, SERVES - 1)];
   const incomingShot = mode === "receive" ? duel.incoming?.[Math.min(index, SERVES - 1)] : null;
+  // Los ajustes de la física del saque con los que se creó el duelo (null = el vuelo de siempre).
+  const sim = duel.sim ?? null;
   const myFirst = me.name.split(" ")[0];
   const rivalFirst = duel.opponent.name.split(" ")[0];
   const names = useMemo(() => ({ me: me.name, rival: duel.opponent.name }), [me.name, duel.opponent.name]);
@@ -121,12 +127,13 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const [scene, setScene] = useState(() => faceOffScene(names));
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
-  const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names, null, { curve: duel.incoming[0].curve, kind: duel.incoming[0].kind, path: duel.incoming[0].path }) : serveScene({ x: 0.5, y: 0.25 }, names));
+  const firstScene = () => (receiving ? incomingScene(incomingTarget(duel.incoming[0]), names, null, fxOf(duel.incoming[0])) : serveScene({ x: 0.5, y: 0.25 }, names));
 
   // El reloj de la jugada (solo mientras hay algo moviéndose); al recibir, cada saque llega más rápido.
   // Al sacar, tras el corte la imagen se queda parada; al recibir, la jugada sigue hasta el final.
   const running = phase === "runup" || phase === "flying" || phase === "incoming" || (phase === "landed" && mode === "receive");
-  const rate = mode === "receive" ? 1 / RECEIVE_FASTER ** index : 1;
+  // Con un vuelo guardado (física nueva) se reproduce a su velocidad original: sin acelerar cada saque.
+  const rate = mode === "receive" && !incomingShot?.sim ? 1 / RECEIVE_FASTER ** index : 1;
   useEffect(() => {
     if (!running) return undefined;
     let frame = 0;
@@ -266,11 +273,11 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     if (phase !== "incoming" || !incomingShot || tap || t < scene.arrival - contactTime("recepcion")) return;
     // La que cuenta es la del rectángulo que lleva el dedo (sin dedo, donde está el jugador).
     const field = tapToField(ctrl.current.target ?? ctrl.current.pos);
-    const reached = { x: field.x, depth: field.depth, time: Math.round(0.85 * flightMs(index, incomingShot.kind)) };
+    const reached = { x: field.x, depth: field.depth, time: Math.round(0.85 * (incomingShot.sim?.ms ?? flightMs(index, incomingShot.kind))) };
     const received = judge(incomingShot, reached, index) === "received";
     const landingSpot = incomingTarget(incomingShot);
     setTap(reached);
-    setScene(incomingScene(landingSpot, names, { at: t, spot: ctrl.current.pos, received }, { curve: incomingShot.curve, kind: incomingShot.kind, path: incomingShot.path }));
+    setScene(incomingScene(landingSpot, names, { at: t, spot: ctrl.current.pos, received }, fxOf(incomingShot)));
     // Si lo recibe, acaba de ponerse justo bajo el balón.
     ctrl.current.target = received ? landingSpot : (ctrl.current.target ?? ctrl.current.pos);
     ctrl.current.received = received; // para la cámara lenta y los efectos de una buena recepción
@@ -315,7 +322,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
         clock.current = { t: 0, last: performance.now() };
         setT(0);
         if (nextMode === "receive") {
-          setScene(incomingScene(incomingTarget(duel.incoming[nextIndex]), names, null, { curve: duel.incoming[nextIndex].curve, kind: duel.incoming[nextIndex].kind, path: duel.incoming[nextIndex].path }));
+          setScene(incomingScene(incomingTarget(duel.incoming[nextIndex]), names, null, fxOf(duel.incoming[nextIndex])));
           setPhase("ready");
         } else {
           setScene(serveScene({ x: 0.5, y: 0.25 }, names));
@@ -335,7 +342,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       setPhase("sending");
       try {
         const play = {};
-        if (serving) play.serves = serves.map(({ aim, power, curve, kind, path }) => ({ aim, power, curve, kind, ...(path ? { path } : {}) }));
+        if (serving) play.serves = serves.map(({ aim, power, curve, kind, path, vel, top }) => ({ aim, power, curve, kind, ...(path ? { path } : {}), ...(sim && vel !== undefined ? { vel } : {}), ...(sim && top !== undefined ? { top } : {}) }));
         if (receiving) play.receptions = receptions;
         setResult(await playDuel(duel.id, play));
       } catch (requestError) {
@@ -359,6 +366,11 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   };
   // Un saque a partir de lo que ha dicho el dedo: dónde cae (con el viento, el efecto y el temblor del flotante) y cuántos puntos.
   const servedAt = (raw) => {
+    if (sim) {
+      // Física nueva: el vuelo entero se calcula con la semilla del saque (la misma cuenta que hace el servidor).
+      const flown = flownShot(raw, wind, sim);
+      return { ...raw, ...flown, points: pointsAt(flown.x, flown.depth, raw.kind) };
+    }
     const spot = landing(raw.aim, raw.power, wind, raw.curve, raw.kind);
     return { ...raw, ...spot, points: pointsAt(spot.x, spot.depth, raw.kind) };
   };
@@ -366,7 +378,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     if (phase !== "swipe") return;
     swipe.current = null;
     const shot = servedAt(raw);
-    setScene(serveScene(serveTarget(shot), names, { curve: shot.curve, kind: shot.kind, path: shot.path }));
+    setScene(serveScene(serveTarget(shot), names, { curve: shot.curve, kind: shot.kind, path: shot.path, ...(shot.flight ? { flight: shot.flight } : {}) }));
     setVerdict({ outcome: shot.points ? "serve" : "fault", earned: shot.points, shot, serve: shot });
     // El trazo del dedo NO se borra: se queda de principio a final mientras vuela el balón (se quita al empezar el siguiente saque).
     setLive(null);
@@ -440,10 +452,17 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     const spot = scene.release !== undefined ? serveBallSpot(scene, frameT) : null;
     if (spot) return frame.map((element) => (element.type === "ball" ? { ...element, x: spot.x, y: spot.y } : element));
     // En el aire, el efecto curva el balón y el flotante tiembla.
-    const bend = scene.release !== undefined ? flightOffset(scene, frameT) : 0;
+    // Con un vuelo calculado (física nueva) el balón sigue sus puntos guardados y no hay desvío aparte.
+    const flown = scene.flight ? flightBall(scene, frameT) : null;
+    if (flown) return frame.map((element) => (element.type === "ball" ? { ...element, x: flown.x, y: flown.y } : element));
+    const bend = scene.release !== undefined && !scene.flight ? flightOffset(scene, frameT) : 0;
     return bend ? frame.map((element) => (element.type === "ball" ? { ...element, x: element.x + bend } : element)) : frame;
   }, [scene, frameT, mode]);
-  const ballState = useMemo(() => (frameT > 0 ? ballStateAt(scene.recording, frameT, BALL_IDS) : ballStateAt(scene.recording, 0, BALL_IDS)), [scene, frameT]);
+  const ballState = useMemo(() => {
+    const state = frameT > 0 ? ballStateAt(scene.recording, frameT, BALL_IDS) : ballStateAt(scene.recording, 0, BALL_IDS);
+    const flown = scene.flight ? flightBall(scene, frameT) : null;
+    return flown ? { ...state, heights: new Map(state.heights).set("ball", flown.h) } : state;
+  }, [scene, frameT]);
   const actions = useMemo(() => actionsAt(scene.recording, frameT), [scene, frameT]);
 
   // El golpe del saque: destello, sacudida y líneas de velocidad hasta que el balón se corta en la red.

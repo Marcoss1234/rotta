@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Swords } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { challengeDuel, declineDuel, listDuels } from "@/app/api.js";
+import { ARCADE_CHOICES, PULL_CHOICES, challengeSim, loadSimChoice, saveSimChoice } from "@/app/serveConfig.js";
 import Avatar from "@/app/components/Avatar.jsx";
 import DuelSummary from "@/app/components/DuelSummary.jsx";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, Notice, PageHeader, Select } from "@/app/ui/index.js";
@@ -52,12 +53,15 @@ export default function DuelsPage({ user, onAccessLost }) {
     load();
   }, [load]);
 
+  const [simChoice, setSimChoice] = useState(() => loadSimChoice());
+  const changeSim = (patch) => setSimChoice((current) => saveSimChoice({ ...current, ...patch }));
+
   const challenge = async () => {
     if (!rivalId || busy) return;
     setBusy(true);
     setError("");
     try {
-      const duel = await challengeDuel(rivalId);
+      const duel = await challengeDuel(rivalId, challengeSim(simChoice));
       setRivalId("");
       play(duel);
     } catch (requestError) {
@@ -101,6 +105,36 @@ export default function DuelsPage({ user, onAccessLost }) {
             ))}
           </Select>
         </Field>
+        <details className="rounded-2xl bg-white/5 px-3 py-2 text-sm" data-testid="sim-panel">
+          <summary className="cursor-pointer font-semibold text-ink">Pruebas del saque</summary>
+          <div className="mt-3 space-y-3">
+            <p className="text-xs text-ink-muted">Lo que elijas se guarda en este móvil y vale para los duelos que lances ahora (el rival ve lo mismo). Los duelos ya empezados no cambian.</p>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={simChoice.on === true} onChange={(event) => changeSim({ on: event.target.checked })} />
+              <span>Física nueva del balón (efectos y flotante de verdad)</span>
+            </label>
+            <Field id="sim-depth" label="Lo lejos que cae depende de">
+              <Select id="sim-depth" value={simChoice.depth ?? "length"} onChange={(event) => changeSim({ depth: event.target.value })}>
+                <option value="length">El largo del trazo</option>
+                <option value="speed">La velocidad del dedo (como antes)</option>
+              </Select>
+            </Field>
+            <Field id="sim-pull" label="Corrección hacia donde dibujas">
+              <Select id="sim-pull" value={String(simChoice.pull ?? 0.6)} onChange={(event) => changeSim({ pull: Number(event.target.value) })}>
+                {PULL_CHOICES.map((value) => (
+                  <option key={value} value={value}>{Math.round(value * 100)} %</option>
+                ))}
+              </Select>
+            </Field>
+            <Field id="sim-arcade" label="Exageración de los efectos">
+              <Select id="sim-arcade" value={String(simChoice.arcade ?? 1.4)} onChange={(event) => changeSim({ arcade: Number(event.target.value) })}>
+                {ARCADE_CHOICES.map((value) => (
+                  <option key={value} value={value}>x{value}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </details>
         <div className="flex items-center gap-3">
           <Button onClick={challenge} disabled={!rivalId || busy || data?.challenges_left === 0} icon={Swords}>
             Retar y sacar

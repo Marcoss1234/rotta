@@ -22,7 +22,8 @@ export const flightMs = (index, kind = "power") => Math.round(1500 * 0.93 ** ind
 // ¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? `tap`: {x, depth, time} o null.
 export function isReceived(shot, tap, index) {
   const kind = shot.kind ?? "power";
-  if (!tap || tap.time > flightMs(index, kind) + TIME_GRACE_MS) return false;
+  // Con la física nueva el saque trae su vuelo guardado: dura lo que dice (`shot.sim.ms`).
+  if (!tap || tap.time > (shot.sim?.ms ?? flightMs(index, kind)) + TIME_GRACE_MS) return false;
   const scale = kind === "float" ? FLOAT_BOX_SCALE : 1;
   return Math.abs(tap.x - shot.x) <= RECEIVE_HALF_WIDTH * scale && Math.abs(tap.depth - shot.depth) <= RECEIVE_HALF_DEPTH * scale;
 }

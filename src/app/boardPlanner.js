@@ -286,7 +286,8 @@ export function buildPlay(steps, elements, ballId) {
     applyBack();
     const target = steps[index - 1].target;
     if (!target) break;
-    const arrival = contact + flightTime(ballAt, target, steps[index - 1].action, steps[index - 1].tempo);
+    // `flightMs`: lo que dura el vuelo si ya viene calculado (el saque con la física nueva); si no, según la distancia.
+    const arrival = contact + (steps[index - 1].flightMs ?? flightTime(ballAt, target, steps[index - 1].action, steps[index - 1].tempo));
     ballPoints.push(point(arrival, target));
     lastTime = Math.max(lastTime, arrival);
 

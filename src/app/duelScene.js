@@ -1,6 +1,7 @@
 import { buildPlay } from "@/app/boardPlanner.js";
 import { actionDuration, contactTime, takeoffTime } from "@/app/boardRecording.js";
 import { SERVE_RELEASE } from "@/app/components/board/Board3D.jsx";
+import { flightNetTime } from "@/app/serveFlight.js";
 
 // Las jugadas del duelo en 3D: cada saque y cada recepción es una jugada corta del motor de la pizarra (el mismo
 // que usa la tienda), con nuestro campo abajo (y de 0,5 a 1) y el del rival arriba. Coordenadas de la pizarra, de 0 a 1.
@@ -75,8 +76,10 @@ function withApproach(base, id, spots) {
 /** Yo saco: `target` es dónde cae (pizarra). */
 export function serveScene(target, names, fx = {}) {
   const elements = [token("me", SERVE_SPOT, names.me), token("rival", IDLE_RIVAL, names.rival), { ...ball }];
-  const base = finish(elements, [{ playerId: "me", action: "saque", target }]);
-  const scene = { ...withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT }), fx };
+  // Con la física nueva (`fx.flight`) el vuelo ya está calculado: dura lo que dice y el balón sigue sus puntos (ver serveFlight.js).
+  const base = finish(elements, [{ playerId: "me", action: "saque", target, ...(fx.flight ? { flightMs: fx.flight.ms } : {}) }]);
+  const scene = { ...withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT }), fx, flight: fx.flight ?? null };
+  if (fx.flight) return { ...scene, cut: Math.round(scene.contact + Math.min(flightNetTime(fx.flight), 0.9 * (scene.arrival - scene.contact)) - 40) };
   // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
   const ballPoints = scene.recording.tracks.find((track) => track.id === "ball").points;
   const [start, end] = [ballPoints[1], ballPoints[2]];
@@ -90,9 +93,9 @@ export function serveScene(target, names, fx = {}) {
  */
 export function incomingScene(landing, names, reaction = null, fx = {}) {
   const elements = [token("rival", FAR_TAKEOFF, names.rival), token("me", HOME, names.me), { ...ball }];
-  const steps = [{ playerId: "rival", action: "saque", target: landing }];
+  const steps = [{ playerId: "rival", action: "saque", target: landing, ...(fx.flight ? { flightMs: fx.flight.ms } : {}) }];
   if (reaction?.received) steps.push({ playerId: "me", action: "recepcion", target: SETTER });
-  const scene = { ...withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT }), fx };
+  const scene = { ...withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT }), fx, flight: fx.flight ?? null };
   if (!reaction) return scene;
   const action = reaction.received ? "recepcion" : "defensa";
   const actionStart = scene.arrival - contactTime(action);
