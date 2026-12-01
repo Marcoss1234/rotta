@@ -195,11 +195,12 @@ function buildNet(scene, top) {
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
 // `onFloorPointer(spot, tipo, evento)`: el dedo sobre el suelo, de que toca (`down`) a que se mueve (`move`) y se suelta (`up`); el duelo lo usa para llevar al jugador.
+// `projectRef`: una referencia donde el visor deja una función (x, y, z en metros) → posición en la pantalla (px), para dibujar cosas encima de lo que se ve en 3D.
 // `forceLow`: calidad baja sin guardarla como preferencia (el duelo la pone si el 3D pierde el contexto de dibujo).
 // `ballScale`: tamaño del balón (1 = el de siempre); el duelo lo agranda para verlo de lejos.
 // `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
 // `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false, onFloorPointer = null }) {
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1, forceLow = false, onFloorPointer = null, projectRef = null }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
   const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale, onFloorPointer });
@@ -258,6 +259,13 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     const environment = studioLighting(renderer, scene, 0.35);
     scene.fog = new THREE.Fog(0x14161b, 38, 85);
     const view = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+    if (projectRef) {
+      const point = new THREE.Vector3();
+      projectRef.current = (x, y, z) => {
+        point.set(x, y, z).project(view);
+        return { x: (point.x * 0.5 + 0.5) * mount.clientWidth, y: (-point.y * 0.5 + 0.5) * mount.clientHeight, behind: point.z > 1 };
+      };
+    }
     const startAspect = mount.clientWidth / Math.max(1, mount.clientHeight);
     const start = showcase ?? cameraPreset(CAMERAS[0].id, startAspect);
     view.fov = fovFor(startAspect);
@@ -1692,6 +1700,7 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     state.frame = requestAnimationFrame(tick);
 
     return () => {
+      if (projectRef) projectRef.current = null;
       cancelAnimationFrame(state.frame);
       observer.disconnect();
       window.removeEventListener("pointerdown", unlock);

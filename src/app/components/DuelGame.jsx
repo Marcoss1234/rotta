@@ -7,10 +7,10 @@ import Viewer3D, { webglAvailable } from "@/app/components/board/Viewer3D.jsx";
 import DuelSummary from "@/app/components/DuelSummary.jsx";
 import { unlockSound } from "@/app/components/board/boardSounds.js";
 import { normalizeLook } from "@/app/character/looks.js";
-import { FAULT_POINTS, RECEIVE_POINTS, SERVES, ZONE_POINTS, flightMs, judge, landing, pointsAt } from "@/app/duels.js";
-import { analyzeSwipe } from "@/app/swipe.js";
+import { FAULT_POINTS, RECEIVE_POINTS, SERVES, flightMs, judge, landing, pointsAt } from "@/app/duels.js";
+import { analyzeSwipe, fingerSpeed, previewSwipe } from "@/app/swipe.js";
 import { DOLLY_MS, INTRO_MS, cameraFor, worldOf } from "@/app/duelCamera.js";
-import { HOME, faceOffScene, flightOffset, incomingScene, incomingTarget, moveToward, serveBallSpot, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { HOME, faceOffScene, flightOffset, incomingScene, incomingTarget, serveBallSpot, serveScene, serveTarget, steer, tapToField } from "@/app/duelScene.js";
 import { Button, IconButton, Notice, cx } from "@/app/ui/index.js";
 
 // Duelo de saques en 3D (el mismo pabellón y personajes de la pizarra), por turnos: según lo que te toque, recibes los 5
@@ -27,6 +27,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // desde el balón hacia la red. Si no se desliza a tiempo, sale un saque normal.
 const FREEZE_BEFORE_MS = 170;
 const SWIPE_WINDOW_MS = 3600;
+// Color del rastro del dedo según lo rápido que va: lento (flotante) azul, normal blanco, fuerte ámbar, muy fuerte rojo.
+const trailColor = (level) => (level < 0.25 ? "#7dd3fc" : level < 0.65 ? "#ffffff" : level < 0.9 ? "#fcd34d" : "#fb7185");
+// Lo que se enseña de lo que saldría mientras se desliza.
+function liveLabel(live) {
+  if (!live) return null;
+  const kind = live.kind === "float" ? "Flotante" : live.level > 0.9 ? "¡Muy fuerte!" : live.level > 0.6 ? "Fuerte" : "Normal";
+  const effect = Math.abs(live.curve) >= 0.3 ? (live.curve > 0 ? "  ·  efecto a la derecha ↷" : "  ·  efecto a la izquierda ↶") : "";
+  return `${kind}${effect}`;
+}
 const DEFAULT_SHOT = { aim: 0.5, power: 0.62, curve: 0, kind: "power" };
 const RECEIVE_FASTER = 0.93; // al recibir, cada saque llega más rápido (igual que flightMs)
 const READY_MS = 900;
@@ -39,8 +48,6 @@ const WINDUP_RATE = 1.35; // al recibir, la carrerilla y el lanzamiento del riva
 const IMPACT_MS = 420; // lo que dura el destello y la sacudida del golpe
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-// Colores de las zonas según lo que valen.
-const ZONE_STYLE = { 3: "bg-amber-300/40 text-amber-100", 2: "bg-sky-300/30 text-sky-100", 1: "bg-white/10 text-white/70" };
 
 function WindBadge({ wind }) {
   // De lado: hacia dónde empuja; de largo: si alarga (hacia el fondo) o acorta.
@@ -53,27 +60,6 @@ function WindBadge({ wind }) {
       <Wind aria-hidden="true" className="h-4 w-4" />
       {label} <span aria-hidden="true" className="font-score text-sm">{side}{depth}</span>
     </span>
-  );
-}
-
-// El campo del rival en pequeño con lo que vale cada zona y dónde apunta tu saque (con el viento ya contado).
-function MiniCourt({ x, depth }) {
-  return (
-    <div aria-hidden="true" className="pointer-events-none relative h-28 w-28 overflow-hidden rounded-xl bg-black/50 ring-1 ring-white/30">
-      {ZONE_POINTS.map((row, rowIndex) =>
-        row.map((zonePoints, column) => (
-          <span
-            key={`${rowIndex}-${column}`}
-            className={cx("absolute flex items-center justify-center font-score text-lg", ZONE_STYLE[zonePoints])}
-            style={{ left: `${column * 33.3}%`, width: "33.4%", top: `${(2 - rowIndex) * 33.3}%`, height: "33.4%", outline: "1px solid rgba(255,255,255,0.15)" }}
-          >
-            {zonePoints}
-          </span>
-        )),
-      )}
-      {x !== null && <span className="absolute inset-y-0 w-0.5 bg-white" style={{ left: `${clamp(x, 0, 1) * 100}%` }} />}
-      {depth !== null && <span className="absolute inset-x-0 h-0.5 bg-white" style={{ bottom: `${clamp(depth, 0, 1) * 100}%` }} />}
-    </div>
   );
 }
 
@@ -105,9 +91,11 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const [swipeNote, setSwipeNote] = useState("");
   const swipe = useRef(null);
   // Al recibir: dónde está mi jugador (lo lleva el dedo), adónde va y dónde tengo el dedo en la pantalla.
-  const ctrl = useRef({ pos: { ...HOME }, target: null });
+  const ctrl = useRef({ pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null });
   const [finger, setFinger] = useState(null);
   const swipeStart = useRef(0);
+  const [live, setLive] = useState(null); // lo que saldría con lo que lleva el dedo (mientras desliza)
+  const project = useRef(null); // del visor: de metros a píxeles de la pantalla (para dibujar el aro sobre el balón)
   const [tap, setTap] = useState(null); // al recibir: dónde y cuándo has tocado (campo del que saca)
   const [verdict, setVerdict] = useState(null); // lo que pasó con el último saque, para enseñarlo
   const [error, setError] = useState("");
@@ -150,7 +138,10 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       const dt = Math.max(0, now - clock.current.last);
       clock.current.t += dt * rate * slow * windup;
       clock.current.last = now;
-      if (mode === "receive") ctrl.current.pos = moveToward(ctrl.current.pos, ctrl.current.target, dt);
+      if (mode === "receive") {
+        const next = steer(ctrl.current, ctrl.current.target, dt);
+        ctrl.current = { ...ctrl.current, pos: next.pos, vel: next.vel };
+      }
       setT(clock.current.t);
       frame = requestAnimationFrame(tick);
     };
@@ -288,6 +279,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     const outcome = judge(incomingShot, tap, index);
     const earned = outcome === "received" ? RECEIVE_POINTS : outcome === "fault" ? FAULT_POINTS : 0;
     setPoints((total) => total + earned);
+    if (outcome === "received") navigator.vibrate?.([18, 40, 18]);
     setVerdict({ outcome, earned, shot: incomingShot });
     setReceptions((done) => [...done, tap ? { x: tap.x, depth: tap.depth, time: tap.time } : null]);
     setPhase("landed");
@@ -316,7 +308,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       const next = (nextMode, nextIndex) => {
         barStart.current = performance.now();
         setTrail([]);
-        ctrl.current = { pos: { ...HOME }, target: null };
+        ctrl.current = { pos: { ...HOME }, vel: { x: 0, y: 0 }, target: null };
         setFinger(null);
         clock.current = { t: 0, last: performance.now() };
         setT(0);
@@ -375,31 +367,42 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     setScene(serveScene(serveTarget(shot), names, { curve: shot.curve, kind: shot.kind }));
     setVerdict({ outcome: shot.points ? "serve" : "fault", earned: shot.points, shot, serve: shot });
     setTrail([]);
+    setLive(null);
+    navigator.vibrate?.(shot.kind === "float" ? 12 : 30);
     setPhase("flying");
   };
+  // El dedo: cada punto con su hora real (la del evento, no la de cuando el móvil llega a atenderlo, que con carga sale tarde y falsea la velocidad).
+  const sample = (event) => ({ x: event.clientX, y: event.clientY, t: event.timeStamp || performance.now() });
   const swipeDown = (event) => {
     if (phase !== "swipe" || swipe.current) return;
     unlockSound();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    swipe.current = { id: event.pointerId, points: [{ x: event.clientX, y: event.clientY, t: performance.now() }] };
+    swipe.current = { id: event.pointerId, points: [sample(event)] };
     setSwipeNote("");
-    setTrail([{ x: event.clientX, y: event.clientY }]);
+    setTrail([{ x: event.clientX, y: event.clientY, level: 0 }]);
+    setLive(null);
   };
   const swipeMove = (event) => {
     const current = swipe.current;
     if (!current || current.id !== event.pointerId) return;
-    current.points.push({ x: event.clientX, y: event.clientY, t: performance.now() });
-    setTrail(current.points.map(({ x, y }) => ({ x, y })));
+    // Los móviles juntan varios puntos en un evento: se usan todos (más precisión en un gesto de 150 ms).
+    const batch = event.nativeEvent?.getCoalescedEvents?.() ?? [];
+    for (const item of batch.length ? batch : [event]) current.points.push({ x: item.clientX, y: item.clientY, t: item.timeStamp || event.timeStamp || performance.now() });
+    const level = fingerSpeed(current.points, window.innerHeight);
+    setTrail(current.points.slice(-24).map(({ x, y }) => ({ x, y, level })));
+    const preview = previewSwipe(current.points, window.innerHeight);
+    setLive(preview ? { ...preview, level } : null);
   };
   const swipeUp = (event) => {
     const current = swipe.current;
     if (!current || current.id !== event.pointerId) return;
-    current.points.push({ x: event.clientX, y: event.clientY, t: performance.now() });
-    const raw = analyzeSwipe(current.points);
+    current.points.push(sample(event));
+    const raw = analyzeSwipe(current.points, { height: window.innerHeight });
     if (!raw) {
       // No se ha entendido: otra vez (el tiempo sigue parado).
       swipe.current = null;
       setTrail([]);
+      setLive(null);
       setSwipeNote("Desliza más largo y hacia la red");
       return;
     }
@@ -452,6 +455,8 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const shake = impact > 0 ? { transform: `translate(${(Math.sin(sinceHit * 0.9) * 9 * impact).toFixed(1)}px, ${(Math.cos(sinceHit * 1.3) * 7 * impact).toFixed(1)}px)` } : undefined;
   const ballElement = shown.find((element) => element.type === "ball");
   const ballWorld = ballElement ? worldOf(ballElement, ballState.heights.get("ball") ?? 0) : null;
+  // Dónde se ve el balón en la pantalla (para el aro con el que se empieza a deslizar).
+  const ballScreen = phase === "swipe" && project.current && ballWorld ? project.current(...ballWorld) : null;
   const camera = cameraFor({ phase, mode, st: barNow - stageStart.current, t: frameT, contact: scene.contact, ball: ballWorld, wall: barNow });
 
   const banner = (() => {
@@ -493,6 +498,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
           showcase={START_CAMERA}
           cameraShot={camera}
           ballScale={mode === "receive" ? 2.3 : 1.4}
+          projectRef={project}
           onFloorPointer={mode === "receive" ? onFloorPointer : null}
         />
       </div>
@@ -515,9 +521,18 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
           />
           {trail.length > 1 && (
             <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-[6] h-full w-full">
-              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" />
-              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke="white" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeOpacity="0.32" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points={trail.map(({ x, y }) => `${x},${y}`).join(" ")} fill="none" stroke={trailColor(trail.at(-1).level ?? 0)} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx={trail.at(-1).x} cy={trail.at(-1).y} r="11" fill={trailColor(trail.at(-1).level ?? 0)} />
             </svg>
+          )}
+          {/* El aro sobre el balón: ahí se empieza a deslizar, hacia arriba. */}
+          {ballScreen && !trail.length && (
+            <span aria-hidden="true" className="pointer-events-none absolute z-[6] flex flex-col items-center" style={{ left: ballScreen.x, top: ballScreen.y, transform: "translate(-50%, -50%)" }}>
+              <span className="h-20 w-20 animate-ping rounded-full border-4 border-white/80" />
+              <span className="absolute h-14 w-14 rounded-full border-4 border-white shadow-[0_0_18px_rgba(255,255,255,0.9)]" />
+              <span className="absolute -bottom-16 font-score text-3xl text-white drop-shadow">↑</span>
+            </span>
           )}
         </>
       )}
@@ -563,15 +578,15 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
       )}
       {!playing && <IconButton className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[7]" icon={X} label="Salir del duelo" onClick={onClose} />}
 
-      {(phase === "start" || phase === "runup" || phase === "swipe") && (
-        <div className="pointer-events-none absolute bottom-24 left-3 z-10">
-          <MiniCourt x={null} depth={null} />
-        </div>
-      )}
       {phase === "swipe" && (
         <p className="pointer-events-none absolute inset-x-0 top-24 z-10 animate-pulse text-center" role="status">
           <span className="inline-block rounded-full bg-black/65 px-5 py-2 font-title text-xl text-white">¡Desliza desde el balón!</span>
           {swipeNote && <span className="mt-2 block text-sm font-semibold text-amber-200 drop-shadow">{swipeNote}</span>}
+          {live && (
+            <span className="mt-2 inline-block rounded-full px-4 py-1 font-title text-lg text-black" style={{ background: trailColor(live.level) }}>
+              {liveLabel(live)}
+            </span>
+          )}
         </p>
       )}
 

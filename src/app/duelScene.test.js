@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECEIVE_SPEED, moveToward, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { RECEIVE_ACCEL, RECEIVE_SPEED, steer, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
 
@@ -92,15 +92,47 @@ describe("duelScene", () => {
     expect(reacted.recording.tracks.some((track) => track.id === "me")).toBe(true);
   });
 
-  it("moveToward: avanza a una velocidad máxima y no se pasa del destino", () => {
-    const start = { x: 0.5, y: 0.82 };
+  it("steer: arranca acelerando, no pasa de la velocidad máxima, frena y llega parado sin pasarse", () => {
+    const start = { pos: { x: 0.5, y: 0.82 }, vel: { x: 0, y: 0 } };
     const far = { x: 0.9, y: 0.55 };
-    // En un segundo avanza lo que corre y no más (la pista mide 10 x 19 m).
-    const after = moveToward(start, far, 1000);
-    const meters = Math.hypot((after.x - start.x) * 10, (after.y - start.y) * 19);
-    expect(meters).toBeCloseTo(RECEIVE_SPEED, 1);
-    expect(moveToward(start, far, 60000)).toEqual(far);
-    expect(moveToward(start, null, 500)).toBe(start);
-    expect(moveToward(start, start, 500)).toEqual(start);
+    const speedOf = (state) => Math.hypot(state.vel.x, state.vel.y);
+    // No sale de golpe a toda velocidad: en 50 ms va a menos de la mitad de la máxima.
+    const early = steer(start, far, 50);
+    expect(speedOf(early)).toBeLessThan(RECEIVE_SPEED / 2);
+    expect(speedOf(early)).toBeCloseTo(RECEIVE_ACCEL * 0.05, 0);
+    // Corriendo no pasa de la máxima.
+    let state = start;
+    let fastest = 0;
+    for (let ms = 0; ms < 1500; ms += 16) {
+      state = steer(state, far, 16);
+      fastest = Math.max(fastest, speedOf(state));
+    }
+    expect(fastest).toBeLessThanOrEqual(RECEIVE_SPEED + 0.05);
+    expect(fastest).toBeGreaterThan(RECEIVE_SPEED - 0.5);
+    // Llega parado exactamente al destino y no se pasa nunca de él (a lo largo del camino, la posición no supera el destino).
+    const way = { x: (far.x - start.pos.x) * 10, y: (far.y - start.pos.y) * 19 };
+    const length = Math.hypot(way.x, way.y);
+    let pastTarget = -Infinity;
+    for (let ms = 0; ms < 4000; ms += 16) {
+      state = steer(state, far, 16);
+      const along = (((state.pos.x - far.x) * 10) * way.x + ((state.pos.y - far.y) * 19) * way.y) / length;
+      pastTarget = Math.max(pastTarget, along);
+    }
+    expect(state.pos).toEqual(far);
+    expect(state.vel).toEqual({ x: 0, y: 0 });
+    expect(pastTarget).toBeLessThanOrEqual(0.02); // como mucho 2 cm: no se nota
+    // Sin destino, frena (a trozos: un paso largo se recorta para que no dé saltos).
+    let coasting = { pos: start.pos, vel: { x: 5, y: 0 } };
+    for (let ms = 0; ms < 600; ms += 16) coasting = steer(coasting, null, 16);
+    expect(speedOf(coasting)).toBeLessThan(0.1);
+    expect(steer(start, far, 99999).pos.x).toBeLessThan(0.9 + 1e-9);
+  });
+
+  it("steer: cambiar de destino sobre la marcha gira sin teletransportarse (la posición es continua)", () => {
+    let state = { pos: { x: 0.5, y: 0.82 }, vel: { x: 0, y: 0 } };
+    for (let ms = 0; ms < 400; ms += 16) state = steer(state, { x: 0.9, y: 0.6 }, 16);
+    const before = state.pos;
+    const after = steer(state, { x: 0.1, y: 0.95 }, 16).pos;
+    expect(Math.hypot((after.x - before.x) * 10, (after.y - before.y) * 19)).toBeLessThan(0.12);
   });
 });

@@ -142,16 +142,40 @@ export function flightOffset(scene, time) {
   return side * (bulge + wobble);
 }
 
-// Recibir arrastrando: el jugador va hacia donde pones el dedo, con una velocidad máxima (si no, bastaría tocar donde cae el balón).
-export const RECEIVE_SPEED = 5.2; // metros por segundo
-/** Un paso de `ms` milisegundos de `pos` hacia `target` (pizarra, de 0 a 1; la pista mide 10 x 19 m). */
-export function moveToward(pos, target, ms) {
-  if (!target) return pos;
-  const dx = (target.x - pos.x) * 10;
-  const dy = (target.y - pos.y) * 19;
-  const distance = Math.hypot(dx, dy);
-  const step = (RECEIVE_SPEED * Math.max(0, ms)) / 1000;
-  if (distance <= step || distance < 1e-6) return { x: target.x, y: target.y };
-  const f = step / distance;
-  return { x: pos.x + (target.x - pos.x) * f, y: pos.y + (target.y - pos.y) * f };
+// Recibir arrastrando: el jugador va hacia donde pones el dedo, con una velocidad máxima y con aceleración y frenado (si no, bastaría tocar
+// donde cae el balón, y se movería a trompicones).
+export const RECEIVE_SPEED = 5.2; // m/s
+export const RECEIVE_ACCEL = 17; // m/s²
+const STEP_MS = 8;
+/**
+ * Un paso de `ms` milisegundos de quien se mueve: `state` = { pos (pizarra, de 0 a 1; la pista mide 10 x 19 m), vel (m/s) }.
+ * Acelera hacia `target`, frena a tiempo para llegar parado y no se pasa. Sin `target` solo frena.
+ */
+export function steer(state, target, ms) {
+  let { pos, vel } = state;
+  let left = Math.min(100, Math.max(0, ms));
+  while (left > 0) {
+    const dt = Math.min(STEP_MS, left) / 1000;
+    left -= STEP_MS;
+    const dx = target ? (target.x - pos.x) * 10 : 0;
+    const dy = target ? (target.y - pos.y) * 19 : 0;
+    const distance = Math.hypot(dx, dy);
+    // La velocidad que querría llevar: la máxima, o la que permite frenar justo en el destino.
+    const wanted = target ? Math.min(RECEIVE_SPEED, Math.sqrt(2 * RECEIVE_ACCEL * 0.9 * distance)) : 0;
+    const want = distance > 1e-6 ? { x: (dx / distance) * wanted, y: (dy / distance) * wanted } : { x: 0, y: 0 };
+    // Cambia su velocidad hacia la que quiere, como mucho lo que acelera en este paso.
+    let ax = want.x - vel.x;
+    let ay = want.y - vel.y;
+    const change = Math.hypot(ax, ay);
+    const room = RECEIVE_ACCEL * dt;
+    if (change > room) {
+      ax = (ax / change) * room;
+      ay = (ay / change) * room;
+    }
+    vel = { x: vel.x + ax, y: vel.y + ay };
+    pos = { x: pos.x + (vel.x * dt) / 10, y: pos.y + (vel.y * dt) / 19 };
+    // Llega: se queda parado en el destino.
+    if (target && distance < 0.04 && Math.hypot(vel.x, vel.y) < 0.4) return { pos: { x: target.x, y: target.y }, vel: { x: 0, y: 0 } };
+  }
+  return { pos, vel };
 }

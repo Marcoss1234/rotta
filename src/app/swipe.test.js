@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeSwipe } from "@/app/swipe.js";
+import { analyzeSwipe, fingerSpeed, peakSpeed, previewSwipe } from "@/app/swipe.js";
 
 // Un deslizamiento de (x0, y0) a (x1, y1) en `ms` ms, con `bend` px de arco hacia la derecha (positivo) o izquierda.
 function swipe(x0, y0, x1, y1, ms, bend = 0) {
@@ -54,5 +54,49 @@ describe("analyzeSwipe", () => {
     expect(analyzeSwipe(swipe(200, 600, 203, 590, 80))).toBeNull(); // un toque
     expect(analyzeSwipe(swipe(200, 300, 200, 600, 200))).toBeNull(); // hacia atrás
     expect(analyzeSwipe(swipe(200, 600, 420, 590, 200))).toBeNull(); // casi plano
+  });
+
+  it("cuenta el tramo más rápido, no la media: apoyar el dedo y frenar al soltar no le quitan fuerza", () => {
+    const quick = swipe(200, 600, 200, 300, 150);
+    // El mismo gesto, pero con el dedo apoyado 300 ms antes (temblando) y 200 ms parado al final.
+    const dwell = [
+      { x: 200, y: 600, t: -300 }, { x: 201, y: 601, t: -200 }, { x: 200, y: 600, t: -100 },
+      ...quick,
+      { x: 200, y: 300, t: 250 }, { x: 200, y: 300, t: 350 },
+    ];
+    expect(analyzeSwipe(dwell).power).toBeCloseTo(analyzeSwipe(quick).power, 1);
+    expect(analyzeSwipe(dwell).kind).toBe("power");
+    expect(peakSpeed(quick)).toBeGreaterThan(1800);
+  });
+
+  it("el temblor al apoyar el dedo no cambia la dirección", () => {
+    const shaky = [{ x: 200, y: 600, t: 0 }, { x: 207, y: 596, t: 30 }, { x: 196, y: 598, t: 60 }, ...swipe(200, 598, 200, 300, 160).map((p) => ({ ...p, t: p.t + 90 }))];
+    expect(analyzeSwipe(shaky).aim).toBeCloseTo(0.5, 1);
+  });
+
+  it("el mismo gesto da el mismo saque en una pantalla más grande (la escala es la altura de la pantalla)", () => {
+    const phone = analyzeSwipe(swipe(200, 600, 200, 300, 200), { height: 844 });
+    const tablet = analyzeSwipe(swipe(400, 1200, 400, 600, 200), { height: 1688 }); // el doble de píxeles, el mismo gesto
+    expect(tablet.power).toBeCloseTo(phone.power, 1);
+    expect(tablet.aim).toBeCloseTo(phone.aim, 1);
+    // Y un gesto corto en píxeles que en el móvil ya valdría, en una pantalla grande aún es un toque.
+    expect(analyzeSwipe(swipe(200, 600, 200, 560, 100), { height: 844 })).not.toBeNull();
+    expect(analyzeSwipe(swipe(200, 600, 200, 560, 100), { height: 1688 })).toBeNull();
+  });
+
+  it("la vista previa enseña lo que saldría con un gesto aún corto, y coincide con el final", () => {
+    const full = swipe(200, 600, 200, 300, 200);
+    const partial = [{ x: 200, y: 600, t: 0 }, { x: 200, y: 588, t: 16 }, { x: 200, y: 576, t: 32 }]; // 24 px: aún no es un deslizamiento
+    expect(analyzeSwipe(partial)).toBeNull();
+    const early = previewSwipe(partial);
+    expect(early).not.toBeNull();
+    expect(early.aim).toBeCloseTo(analyzeSwipe(full).aim, 1);
+    expect(previewSwipe(full)).toEqual(analyzeSwipe(full, { preview: true }));
+  });
+
+  it("fingerSpeed (color del rastro): lento cerca de 0, rápido cerca de 1", () => {
+    expect(fingerSpeed(swipe(200, 600, 200, 400, 900))).toBeLessThan(0.1);
+    expect(fingerSpeed(swipe(200, 600, 200, 300, 110))).toBeGreaterThan(0.8);
+    expect(fingerSpeed([])).toBe(0);
   });
 });
