@@ -35,8 +35,7 @@ const FIGURE_H = 72;
 // En el ordenador la pista va en una columna y los personajes se veían pequeños: allí van más grandes.
 // Los personajes crecen con la pista, con la proporción del móvil (que se ve bien): en el ordenador, con una pista
 // más grande, se veían pequeños.
-// (El personaje llena ahora todo el alto de su imagen; antes, un 70 %: de ahí 0,68 en vez de 0,95.)
-const PHONE_FIGURE = 0.68;
+const PHONE_FIGURE = 0.9;
 const PHONE_COURT_W = 280;
 const figureFor = (w) => Math.min(1.3, Math.max(0.6, (PHONE_FIGURE * w) / PHONE_COURT_W));
 const FOOTROOM = 24;
@@ -656,7 +655,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
                 <Token
                   player={player}
                   sprite={sprites[player.id]}
-                  size={fit ? 0.42 : 0.85}
+                  size={fit ? 0.55 : 0.85}
                   canEdit={canEdit}
                   hidden={moving?.player.id === player.id}
                   onPointerDown={startDrag}
