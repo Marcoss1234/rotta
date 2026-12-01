@@ -8,12 +8,20 @@ export const RECEIVE_RADIUS = 0.12;
 export const RECEIVE_POINTS = 2;
 export const FAULT_POINTS = 1;
 export const TIME_GRACE_MS = 150;
-export const flightMs = (index) => Math.round(1500 * 0.93 ** index);
+// Tipos de saque (como en backend/duels.py): el potente llega antes; el flotante, más tarde, tiembla y no pasa de 2 puntos.
+export const FLOAT_RADIUS = 0.1;
+export const FLOAT_MAX_POINTS = 2;
+export const CURVE_SIDE = 0.12;
+const FLOAT_WOBBLE_SIDE = 0.1;
+const FLOAT_WOBBLE_DEPTH = 0.07;
+const FLIGHT_BY_KIND = { power: 0.92, float: 1.1 };
+export const flightMs = (index, kind = "power") => Math.round(1500 * 0.93 ** index * (FLIGHT_BY_KIND[kind] ?? 1));
 
 // ¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? `tap`: {x, depth, time} o null.
 export function isReceived(shot, tap, index) {
-  if (!tap || tap.time > flightMs(index) + TIME_GRACE_MS) return false;
-  return Math.hypot(tap.x - shot.x, tap.depth - shot.depth) <= RECEIVE_RADIUS;
+  const kind = shot.kind ?? "power";
+  if (!tap || tap.time > flightMs(index, kind) + TIME_GRACE_MS) return false;
+  return Math.hypot(tap.x - shot.x, tap.depth - shot.depth) <= (kind === "float" ? FLOAT_RADIUS : RECEIVE_RADIUS);
 }
 
 // Qué pasa con un saque que llega: "fault" (red o fuera), "received" o "ace" (cae sin que lo reciban).
@@ -23,14 +31,23 @@ export function judge(shot, tap, index) {
 }
 
 // Dónde cae el balón en el campo contrario: x de 0 a 1 de lado a lado y depth de 0 (la red) a 1 (el fondo).
-export function landing(aim, power, wind) {
-  const x = -0.15 + aim * 1.3 + wind.x;
-  const depth = -0.2 + power * 1.45 + wind.d;
+// El efecto (`curve`, de -1 a 1) lo desvía a un lado y el flotante tiembla con el sorteo del duelo (`wind.fx`, `wind.fd`).
+export function landing(aim, power, wind, curve = 0, kind = "power") {
+  let x = -0.15 + aim * 1.3 + wind.x + curve * CURVE_SIDE;
+  let depth = -0.2 + power * 1.45 + wind.d;
+  if (kind === "float") {
+    x += (wind.fx ?? 0) * FLOAT_WOBBLE_SIDE;
+    depth += (wind.fd ?? 0) * FLOAT_WOBBLE_DEPTH;
+  }
   return { x: Math.round(x * 1e4) / 1e4, depth: Math.round(depth * 1e4) / 1e4 };
 }
 
 // Puntos según la zona: esquinas del fondo 3; fondo centro y bandas del medio 2; el resto 1; red o fuera 0.
-export function pointsAt(x, depth) {
+export function pointsAt(x, depth, kind = "power") {
+  const points = zonePoints(x, depth);
+  return kind === "float" ? Math.min(points, FLOAT_MAX_POINTS) : points;
+}
+function zonePoints(x, depth) {
   if (depth < 0 || depth > 1 || x < 0 || x > 1) return 0;
   const column = Math.min(2, Math.floor(x * 3));
   const row = Math.min(2, Math.floor(depth * 3));

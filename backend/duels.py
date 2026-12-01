@@ -16,7 +16,7 @@ Lo calcula el servidor (no el móvil), con la misma cuenta que usa la web para l
 import math
 import random
 from datetime import datetime, timedelta, timezone
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -51,6 +51,15 @@ FAULT_POINTS = 1
 FLIGHT_MS = 1500
 FLIGHT_FASTER = 0.93
 TIME_GRACE_MS = 150
+# Tipos de saque (se eligen al deslizar el dedo): el potente llega antes; el flotante tarda más, tiembla en el aire (por eso es
+# más difícil de colocarse bajo él: radio menor) y no llega a las esquinas del fondo (como mucho 2 puntos).
+FLIGHT_BY_KIND = {"power": 0.92, "float": 1.1}
+FLOAT_RADIUS = 0.10
+FLOAT_MAX_POINTS = 2
+# Efecto: cuánto desvía a un lado el balón el efecto máximo (curva de 1), y cuánto tiembla un flotante.
+CURVE_SIDE = 0.12
+FLOAT_WOBBLE_SIDE = 0.10
+FLOAT_WOBBLE_DEPTH = 0.07
 
 # Quién juega en cada turno y qué hace.
 TURN_TODO = {1: "serve", 2: "receive+serve", 3: "receive"}
@@ -63,10 +72,14 @@ Unit = Annotated[float, Field(ge=0, le=1)]
 
 
 class Serve(BaseModel):
+    """Un saque: dirección y fuerza (de 0 a 1), el efecto (de -1, curva a la izquierda, a 1, a la derecha) y el tipo."""
+
     model_config = ConfigDict(extra="forbid")
 
     aim: Unit
     power: Unit
+    curve: Annotated[float, Field(ge=-1, le=1)] = 0.0
+    kind: Literal["power", "float"] = "power"
 
 
 class Reception(BaseModel):
@@ -121,11 +134,15 @@ def _start_of_day():
 # ---------- La cuenta de cada saque (la misma que src/app/duels.js) ----------
 
 
-def landing(aim, power, wind):
+def landing(aim, power, wind, curve=0.0, kind="power"):
     """Dónde cae el balón en el campo contrario: x de 0 a 1 de lado a lado y `depth` de 0 (la red) a 1 (el fondo).
-    Fuera de 0–1: fuera (o en la red, si depth < 0)."""
-    x = -0.15 + aim * 1.3 + wind["x"]
+    Fuera de 0–1: fuera (o en la red, si depth < 0). El efecto lo desvía a un lado y el flotante tiembla (el temblor es
+    el mismo para los dos: sale del sorteo del duelo, `fx` y `fd` de cada saque)."""
+    x = -0.15 + aim * 1.3 + wind["x"] + curve * CURVE_SIDE
     depth = -0.2 + power * 1.45 + wind["d"]
+    if kind == "float":
+        x += wind.get("fx", 0) * FLOAT_WOBBLE_SIDE
+        depth += wind.get("fd", 0) * FLOAT_WOBBLE_DEPTH
     return round(x, 4), round(depth, 4)
 
 
@@ -143,18 +160,20 @@ def points_at(x, depth):
     return 1
 
 
-def flight_ms(index):
-    """Lo que tarda en llegar el saque número `index` (0 a 4): cada uno, un poco más rápido."""
-    return round(FLIGHT_MS * FLIGHT_FASTER**index)
+def flight_ms(index, kind="power"):
+    """Lo que tarda en llegar el saque número `index` (0 a 4): cada uno, un poco más rápido; el potente, más; el flotante, menos."""
+    return round(FLIGHT_MS * FLIGHT_FASTER**index * FLIGHT_BY_KIND.get(kind, 1))
 
 
 def is_received(shot, reception, index):
     """¿Llegó a tiempo y tocó lo bastante cerca de donde cayó el saque? (solo tiene sentido si el saque entró)."""
     if not reception:
         return False
-    if reception["time"] > flight_ms(index) + TIME_GRACE_MS:
+    kind = shot.get("kind", "power")
+    if reception["time"] > flight_ms(index, kind) + TIME_GRACE_MS:
         return False
-    return math.hypot(reception["x"] - shot["x"], reception["depth"] - shot["depth"]) <= RECEIVE_RADIUS
+    radius = FLOAT_RADIUS if kind == "float" else RECEIVE_RADIUS
+    return math.hypot(reception["x"] - shot["x"], reception["depth"] - shot["depth"]) <= radius
 
 
 def judge(shot, reception, index):
@@ -168,8 +187,12 @@ def judge(shot, reception, index):
 def score_serves(serves, winds):
     shots = []
     for serve, wind in zip(serves, winds):
-        x, depth = landing(serve["aim"], serve["power"], wind)
-        shots.append({"aim": serve["aim"], "power": serve["power"], "x": x, "depth": depth, "points": points_at(x, depth)})
+        curve, kind = serve.get("curve", 0.0), serve.get("kind", "power")
+        x, depth = landing(serve["aim"], serve["power"], wind, curve, kind)
+        points = points_at(x, depth)
+        if kind == "float":
+            points = min(points, FLOAT_MAX_POINTS)
+        shots.append({"aim": serve["aim"], "power": serve["power"], "curve": curve, "kind": kind, "x": x, "depth": depth, "points": points})
     return shots, sum(shot["points"] for shot in shots)
 
 
@@ -194,14 +217,23 @@ def summarize(duel):
             "ace_points": ace_points,
             "received": received,
             "faults_forced": faults,
-            "shots": [{"x": s["x"], "depth": s["depth"], "points": s["points"], "outcome": o} for s, o in zip(mine_shots, outcomes)],
+            "shots": [{"x": s["x"], "depth": s["depth"], "points": s["points"], "kind": s.get("kind", "power"), "outcome": o} for s, o in zip(mine_shots, outcomes)],
         }
     return summary
 
 
 def new_winds(rng=None):
     rng = rng or random.SystemRandom()
-    return [{"x": round(rng.uniform(-WIND_SIDE, WIND_SIDE), 3), "d": round(rng.uniform(-WIND_DEPTH, WIND_DEPTH), 3)} for _ in range(SERVES)]
+    return [
+        {
+            "x": round(rng.uniform(-WIND_SIDE, WIND_SIDE), 3),
+            "d": round(rng.uniform(-WIND_DEPTH, WIND_DEPTH), 3),
+            # El temblor de un saque flotante (de -1 a 1 a cada lado y de largo): igual para los dos.
+            "fx": round(rng.uniform(-1, 1), 3),
+            "fd": round(rng.uniform(-1, 1), 3),
+        }
+        for _ in range(SERVES)
+    ]
 
 
 # ---------- Quién puede jugar ----------
@@ -317,7 +349,7 @@ def _view(duel, me, people):
         "expires_at": duel["expires_at"],
         "winds": duel["winds"],
         # Los saques del otro que me toca recibir: dónde caen (coordenadas de su campo).
-        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"]} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
+        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"], "kind": shot.get("kind", "power"), "curve": shot.get("curve", 0.0)} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
         "mine": summary.get(me) if finished else None,
         "theirs": summary.get(other) if finished else None,
         "result": None if not finished else "tie" if winner is None else "won" if winner == me else "lost",
@@ -372,6 +404,8 @@ async def list_duels(user=Depends(require_approved), db=Depends(get_db)):
             "receive_radius": RECEIVE_RADIUS,
             "receive_points": RECEIVE_POINTS,
             "fault_points": FAULT_POINTS,
+            "float_radius": FLOAT_RADIUS,
+            "float_max_points": FLOAT_MAX_POINTS,
         },
     }
 

@@ -73,10 +73,10 @@ function withApproach(base, id, spots) {
 }
 
 /** Yo saco: `target` es dónde cae (pizarra). */
-export function serveScene(target, names) {
+export function serveScene(target, names, fx = {}) {
   const elements = [token("me", SERVE_SPOT, names.me), token("rival", IDLE_RIVAL, names.rival), { ...ball }];
   const base = finish(elements, [{ playerId: "me", action: "saque", target }]);
-  const scene = withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT });
+  const scene = { ...withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT }), fx };
   // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
   const ballPoints = scene.recording.tracks.find((track) => track.id === "ball").points;
   const [start, end] = [ballPoints[1], ballPoints[2]];
@@ -88,11 +88,11 @@ export function serveScene(target, names) {
  * El rival saca y cae en `landing`. Con `reaction` ({ at, spot, received }) yo corro desde el momento del toque
  * hasta donde he tocado: si lo he recibido, juego el balón (recepción al colocador); si no, me tiro y no llego.
  */
-export function incomingScene(landing, names, reaction = null) {
+export function incomingScene(landing, names, reaction = null, fx = {}) {
   const elements = [token("rival", FAR_TAKEOFF, names.rival), token("me", HOME, names.me), { ...ball }];
   const steps = [{ playerId: "rival", action: "saque", target: landing }];
   if (reaction?.received) steps.push({ playerId: "me", action: "recepcion", target: SETTER });
-  const scene = withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT });
+  const scene = { ...withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT }), fx };
   if (!reaction) return scene;
   const action = reaction.received ? "recepcion" : "defensa";
   const actionStart = scene.arrival - contactTime(action);
@@ -128,4 +128,16 @@ export function serveBallSpot(scene, time) {
   const f = Math.min(1, (time - scene.release) / Math.max(1, scene.contact - scene.release));
   const ahead = 1 - (1 - f) ** 2.2;
   return { x: from.x + (contactSpot.x - from.x) * ahead, y: from.y + (contactSpot.y - from.y) * ahead };
+}
+
+// El efecto del saque en el aire: el balón se abulta hacia el lado de la curva y vuelve a la línea al caer; el flotante tiembla.
+// Devuelve cuánto se desvía en x (pizarra) en ese momento, o 0 antes del golpe y después de llegar.
+export function flightOffset(scene, time) {
+  const { curve = 0, kind = "power" } = scene.fx ?? {};
+  if (time <= scene.contact || time >= scene.arrival) return 0;
+  const f = (time - scene.contact) / Math.max(1, scene.arrival - scene.contact);
+  const side = scene.runId === "rival" ? -1 : 1; // el rival mira al revés: su derecha es nuestra izquierda
+  const bulge = curve * 0.05 * Math.sin(Math.PI * f);
+  const wobble = kind === "float" ? 0.012 * Math.sin(f * 22) * Math.sin(Math.PI * Math.min(1, f * 1.15)) : 0;
+  return side * (bulge + wobble);
 }

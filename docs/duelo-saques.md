@@ -67,3 +67,23 @@ cargada con `lazy`: mientras se juega no hay menú ni consultas de las demás pa
 
 Falta: probar en un móvil real (fluidez y peso), afinar la dificultad de recibir (radio 0,12), celebración al ganar,
 probar con dos móviles, publicar en `main` (sin commit ni subida: el commit fue bloqueado por permisos).
+
+## Saque deslizando (01-12-2026, pedido por Marcos: «como el Score! Hero»)
+
+Cambia los dos toques (dirección y fuerza) por **un deslizamiento del dedo desde el balón**:
+1. Se toca para empezar: el jugador corre la batida desde 2 m detrás de la línea, lanza el balón hacia delante y salta.
+2. Justo antes del golpe (170 ms antes) **el tiempo se para** con él en lo alto. Se desliza el dedo hacia la red (ventana de 3,6 s;
+   si no se desliza, sale un saque normal `DEFAULT_SHOT`).
+3. `src/app/swipe.js` (`analyzeSwipe`, con `swipe.test.js`) lo traduce a `{aim, power, curve, kind}`:
+   - **dirección**: ángulo del dedo (±32° cubren el ancho de la pista; pasarse = fuera);
+   - **fuerza**: velocidad media (260 px/s corto, 2400 px/s máximo; demasiado rápido = fuera);
+   - **efecto** (`curve`, −1 a 1): curvatura del recorrido (positivo = a la derecha); desvía la caída (`CURVE_SIDE` 0,12);
+   - **flotante** (`kind: "float"`): lento (< 700 px/s) y recto. Tiembla con el sorteo del duelo (`fx`, `fd` de cada viento),
+     tarda más (×1,1), el que recibe tiene menos radio (0,10) y **no pasa de 2 puntos**. El potente llega antes (×0,92).
+4. Servidor (`backend/duels.py`): `Serve` gana `curve` y `kind` (opcionales: los duelos de antes valen); `landing`,
+   `flight_ms(index, kind)`, `is_received` y `score_serves` los cuentan; el que recibe ve `kind` y `curve` de cada saque.
+   La misma cuenta está en `src/app/duels.js`.
+5. En el aire el balón se abulta hacia el lado del efecto y el flotante tiembla (`flightOffset` en `duelScene.js`).
+
+Sin comprobar: el tacto en un móvil real (cuánto cuenta la velocidad, cuánta curva hace falta, el rastro del dedo) y los números
+de dificultad. Probado en la demo con 3D por software: ver abajo.

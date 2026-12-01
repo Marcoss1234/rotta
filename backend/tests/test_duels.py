@@ -251,3 +251,38 @@ def test_rechazar_y_caducar(admin, monkeypatch):
     assert turn(eva, duel["id"], receptions=NOTHING, serves=[CORNER] * 5).status_code == 409
     # El plazo corre desde el turno anterior: si no hizo nada, el retado ni lo vio y no cobra nada.
     assert mine(eva, duel["id"])["coins"] == 0
+
+
+def test_efecto_y_flotante_cambian_donde_cae_y_lo_dificil_que_es_recibirlo():
+    wind = {"x": 0, "d": 0, "fx": 1, "fd": -1}
+    straight = duels.landing(0.5, 0.7, wind)
+    assert duels.landing(0.5, 0.7, wind, curve=1) == (pytest.approx(straight[0] + duels.CURVE_SIDE, abs=1e-3), straight[1])
+    assert duels.landing(0.5, 0.7, wind, curve=-1)[0] == pytest.approx(straight[0] - duels.CURVE_SIDE, abs=1e-3)
+    # El flotante tiembla con el sorteo del duelo (igual para los dos); el potente no.
+    floating = duels.landing(0.5, 0.7, wind, kind="float")
+    assert floating[0] == pytest.approx(straight[0] + duels.FLOAT_WOBBLE_SIDE, abs=1e-3)
+    assert floating[1] == pytest.approx(straight[1] - duels.FLOAT_WOBBLE_DEPTH, abs=1e-3)
+    # Sin sorteo guardado (duelos de antes) no tiembla.
+    assert duels.landing(0.5, 0.7, {"x": 0, "d": 0}, kind="float") == straight
+    # El flotante llega más despacio, el potente antes; y a un flotante hay que acercarse más.
+    assert duels.flight_ms(0, "power") == duels.flight_ms(0) < duels.flight_ms(0, "float")
+    spot = {"x": 0.5, "depth": 0.5, "points": 1}
+    near = hit(0.5 + duels.RECEIVE_RADIUS - 0.01, 0.5)
+    assert duels.is_received(spot, near, 0) and not duels.is_received({**spot, "kind": "float"}, near, 0)
+    # No llega a las esquinas del fondo: como mucho 2 puntos.
+    shots, _ = duels.score_serves([{**CORNER, "kind": "float"}, CORNER], CALM)
+    assert [shot["points"] for shot in shots] == [duels.FLOAT_MAX_POINTS, 3]
+
+
+def test_los_saques_nuevos_se_validan_y_llegan_al_que_recibe(admin):
+    ana, _ = member(admin, "token-ana")
+    luis, luis_id = member(admin, "token-luis")
+    duel = ana.post("/api/duelos", json={"rival_id": luis_id}).json()
+    assert turn(ana, duel["id"], serves=[{**CORNER, "curve": 2}] * 5).status_code == 422
+    assert turn(ana, duel["id"], serves=[{**CORNER, "kind": "topspin"}] * 5).status_code == 422
+    served = turn(ana, duel["id"], serves=[{**MIDDLE, "curve": 0.5, "kind": "float"}, *[CORNER] * 4])
+    assert served.status_code == 200, served.text
+    incoming = mine(luis, duel["id"])["incoming"]
+    assert (incoming[0]["kind"], incoming[0]["curve"]) == ("float", 0.5) and (incoming[1]["kind"], incoming[1]["curve"]) == ("power", 0.0)
+    # Los duelos y saques de antes (sin curva ni tipo) siguen valiendo.
+    assert turn(luis, duel["id"], receptions=NOTHING, serves=[MIDDLE] * 5).status_code == 200
