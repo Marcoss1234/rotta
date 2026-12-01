@@ -1,6 +1,8 @@
 import asyncio
 
 import pytest
+
+from api_routes import route_methods
 from fastapi.testclient import TestClient
 from mongomock_motor import AsyncMongoMockClient
 
@@ -120,9 +122,8 @@ def test_ninguna_lectura_de_un_club_enseña_datos_de_otro(mongo):
 
     mintonette = admin_of("mintonette")
     checked = 0
-    for route in app.routes:
-        path = getattr(route, "path", "")
-        if "GET" not in getattr(route, "methods", set()) or not path.startswith("/api/") or "{" in path:
+    for method, path, _ in route_methods(app):
+        if method != "GET" or not path.startswith("/api/") or "{" in path:
             continue
         for query in ("", "?team_id=femenino", "?group_id=femenino"):
             response = mintonette.get(path + query)

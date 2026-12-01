@@ -15,6 +15,7 @@ from pymongo import ASCENDING
 
 from auth import characters_by_user, heights_by_user, pictures_by_user
 from database import get_db
+from limits import allow_or_429
 from notifications import send_notifications, team_member_ids
 from players import _is_staff, require_approved
 from teams import TeamId, team_name
@@ -113,6 +114,7 @@ def _public(item, authors=None):
 async def send_announcement(body: AnnouncementCreate, user=Depends(require_approved), db=Depends(get_db)):
     if not _can_send(user, body.team_id):
         raise HTTPException(status_code=403, detail="Solo puedes escribir a tus equipos")
+    await allow_or_429(db, f"announce:{user['id']}", 20, timedelta(hours=1), "Has mandado muchos mensajes seguidos. Espera un rato")
     await _ensure_indexes(db)
     item = {
         "id": str(uuid4()),

@@ -338,3 +338,20 @@ Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar
 - **Saltos:** `jumpAt` es ahora una parábola 4·t·(1−t) (antes seno, más flotante).
 - Pruebas nuevas: `src/app/character/gestures.test.js` (14: toque/despegue conservados, posturas existentes, parábola, defensa completa, piernas sin cruzarse, zancada por dirección, pies sin patinar en 4 direcciones × 3 velocidades). Tests: 293 de web y 676 de servidor.
 - **No comprobado:** móvil real, ni cómo se ve la jugada completa con cada combinación de jugadores; sin vídeos de referencia (no hay acceso): las posturas salen de conocimiento de técnica de vóley y de las fotos que ya había. Pendiente: giro del tronco (hoy el modelo no gira hombros y caderas por separado), saque con carrerilla, colocación en salto, paso cruzado en desplazamientos rápidos laterales, y afinar con vídeos reales si Marcos los pasa.
+
+## 2026-12-01 — Revisión de seguridad y sonido del iPhone
+
+**Seguridad (probado con tests: backend 697, web 294):**
+- `backend/limits.py`: límite de escrituras (240/min por sesión), límites por usuario en chat, fotos, avatar, escudo y avisos; IP del cliente solo de proxies de confianza (`TRUSTED_PROXIES`, 1 por defecto: Render) y no falsificable.
+- `server.py`: cabeceras de seguridad, tope de 3 MB por petición, documentación de la API apagada salvo `ENABLE_API_DOCS=true`.
+- Administrador principal protegido: no se puede cambiar/borrar ni restablecer su contraseña; solo él restablece la de otros admins (evita robo de cuentas). Opcional: `MAIN_ADMIN_USERNAMES`, `GIFTS_ONLY_MAIN_ADMIN=1`.
+- Login con Google limitado por IP. FastAPI 0.165 y uvicorn 0.55 (sin vulnerabilidades conocidas). Regalos de la tienda quitados.
+- Barrido automático (`test_intrusion.py`): toda ruta exige sesión salvo las públicas listadas.
+- Sin arreglo (por diseño o no explotable): aviso de react-router, edición de plantilla entre equipos por entrenadores, copia de seguridad solo admin.
+- Pendiente para Marcos: comprobar que `ADMIN_EMAILS` en Render solo tiene su correo.
+
+**Sonido del iPhone (no verificable sin un iPhone; hecho por las reglas conocidas de Safari):**
+- `chime.js` y la voz Piper (`speech.js`) usan ahora el audio ya desbloqueado (`soundOutput`, `playVoiceBlob` en `boardSounds.js`) en vez de crear audios nuevos fuera de un toque (nacían mudos).
+- `audioSession.js` (instalado en `main.jsx`): cualquier toque (touchend/pointerup/click/tecla) reactiva el audio suspendido o interrumpido.
+- La voz que esperaba un toque usa esos eventos y no `pointerdown`; `speechSynthesis.resume()` antes de hablar.
+- Siguiente paso: que Marcos lo pruebe en el iPhone (apagar pantalla, llamada, volver a la app) y avise si se repite.

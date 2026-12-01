@@ -12,6 +12,7 @@ from pymongo.errors import DuplicateKeyError
 from auth import pictures_by_user
 from clubs import with_club
 from database import get_db
+from limits import allow_or_429
 from help_requests import help_cards, remove_help
 from notifications import send_notifications
 from players import require_approved
@@ -259,6 +260,7 @@ async def list_messages(
 @router.post("/channels/{channel_id}/messages", status_code=201)
 async def send_message(channel_id: ChannelId, body: NewMessage, user=Depends(require_approved), db=Depends(get_db)):
     _require_channel(user, channel_id)
+    await allow_or_429(db, f"chat-msg:{user['id']}", 40, timedelta(minutes=1))
     await _ensure_indexes(db)
     message = {
         "id": str(uuid4()),
@@ -287,6 +289,8 @@ async def send_image(
 ):
     """Una foto, con un texto opcional al pie. El cuerpo es la imagen tal cual (JPG o WebP)."""
     _require_channel(user, channel_id)
+    # Cada foto pesa hasta 2 MB y se guarda en la base de datos: pocas por hora y persona.
+    await allow_or_429(db, f"chat-img:{user['id']}", 20, timedelta(hours=1), "Has subido muchas fotos seguidas. Espera un rato")
     data = await request.body()
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="La foto es demasiado grande")

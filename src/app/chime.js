@@ -1,4 +1,6 @@
 // Un sonido corto y alegre al conseguir algo (sin archivos: se genera). Respeta el interruptor de sonido del personaje.
+// Usa el audio ya desbloqueado de la app (boardSounds): en el iPhone, uno nuevo creado después de esperar al servidor nacería mudo.
+import { soundOutput } from "@/app/components/board/boardSounds.js";
 import { isVoiceOn } from "@/app/speech.js";
 
 // Notas en Hz: un arpegio que sube; si es de estrellas, termina con una nota aguda más.
@@ -8,11 +10,10 @@ const STAR_NOTES = [...NOTES, 1318.5];
 export function playChime({ star = false } = {}) {
   if (!isVoiceOn()) return;
   try {
-    const AudioContextClass = window.AudioContext ?? window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const context = new AudioContextClass();
-    const notes = star ? STAR_NOTES : NOTES;
-    notes.forEach((frequency, index) => {
+    const output = soundOutput();
+    if (!output) return;
+    const { context, master } = output;
+    (star ? STAR_NOTES : NOTES).forEach((frequency, index) => {
       const start = context.currentTime + index * 0.09;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -22,12 +23,10 @@ export function playChime({ star = false } = {}) {
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(0.09, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
-      oscillator.connect(gain).connect(context.destination);
+      oscillator.connect(gain).connect(master);
       oscillator.start(start);
       oscillator.stop(start + 0.4);
     });
-    // Se libera el sonido cuando ha terminado.
-    setTimeout(() => context.close?.(), 1200);
   } catch {
     // Sin sonido no pasa nada: la animación sigue.
   }

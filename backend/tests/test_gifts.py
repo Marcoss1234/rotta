@@ -114,3 +114,44 @@ def test_el_principal_tambien_puede_serlo_por_usuario(monkeypatch):
     # Ser el usuario no basta: tiene que seguir siendo administrador.
     assert not auth.is_main_admin({"role": "jugador", "username": "marcos"})
     assert auth.is_main_admin({"role": "admin", "email": "OTRO@club.es"})
+
+
+def test_otro_administrador_no_puede_quedarse_con_la_cuenta_del_principal(main_admin, monkeypatch):
+    import asyncio
+
+    dreah, _ = approve(main_admin, "token-ana", role="admin")
+    boss_id = main_admin.get("/api/auth/me").json()["id"]
+    # Aunque el principal entre con usuario y contraseña, otro administrador no puede crearle una contraseña temporal.
+    asyncio.run(_set_password(boss_id, "marcos"))
+    monkeypatch.setenv("MAIN_ADMIN_USERNAMES", "marcos")
+    assert dreah.post(f"/api/users/{boss_id}/temporary-password").status_code == 403
+    # Ni quitarle el acceso, ni cambiarle el nombre.
+    assert dreah.patch(f"/api/users/{boss_id}", json={"status": "rejected"}).status_code == 409
+    assert dreah.patch(f"/api/users/{boss_id}", json={"name": "Otro"}).status_code == 403
+
+
+def test_un_administrador_normal_no_restablece_la_contrasena_de_otro_administrador(main_admin, db):  # noqa: F811
+    import asyncio
+
+    dreah, _ = approve(main_admin, "token-ana", role="admin")
+    _, other_id = approve(main_admin, "token-luis", role="admin")
+    asyncio.run(_set_password_by_id(db, other_id, "otra"))
+    # Entre dos administradores normales, no.
+    assert dreah.post(f"/api/users/{other_id}/temporary-password").status_code == 403
+    # El principal sí puede.
+    assert main_admin.post(f"/api/users/{other_id}/temporary-password").status_code == 200
+
+
+async def _set_password(user_id, username):  # pragma: no cover - ayuda de prueba
+    from database import get_db
+    from password_auth import _hash_password
+    from server import app
+
+    database = app.dependency_overrides[get_db]()
+    await database.users.update_one({"id": user_id}, {"$set": {"username": username, "password_hash": _hash_password("una-clave-larga-1")}})
+
+
+async def _set_password_by_id(db, user_id, username):  # pragma: no cover - ayuda de prueba
+    from password_auth import _hash_password
+
+    await db.users.update_one({"id": user_id}, {"$set": {"username": username, "password_hash": _hash_password("una-clave-larga-1")}})

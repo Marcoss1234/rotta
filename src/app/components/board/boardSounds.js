@@ -30,7 +30,8 @@ export function setSoundEnabled(on) {
 // - y, para los demás, un audio mudo que se queda sonando en bucle mientras la app está abierta: mientras
 //   suena, el móvil está en modo "reproducción" y deja oír el resto. Si se parara, volvería a silenciarlo.
 // Se para al salir de la app (para que no salga en la pantalla de bloqueo) y vuelve con el siguiente toque.
-const SILENT_AUDIO = "data:audio/wav;base64,UklGRt0BAABXQVZFZm10IBAAAAABAAEARKwAAESsAAABAAgAZGF0YbkBAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=";
+const SILENT_AUDIO = "data:audio/wav;base64,UklGRt0BAABXQVZFZm10IBAAAAABAAEARKwAAESsAAABAAgAZGF0YbkBAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=";
+
 let silentLoop = null;
 function setPlaybackSession() {
   try {
@@ -109,6 +110,53 @@ function impulse(audio, seconds, decay) {
 }
 
 const ready = () => context && context.state === "running" && soundEnabled();
+
+// El audio ya desbloqueado de la app, para otros sonidos (el de comprar, la voz del personaje). En el iPhone un audio nuevo,
+// creado fuera de un toque (por ejemplo, después de esperar al servidor), nace mudo; este, que se desbloqueó con un toque
+// de verdad, sigue sonando. Devuelve null si aún no hay (nadie ha tocado nada) o si está parado.
+export function soundOutput() {
+  if (!context) return null;
+  if (context.state !== "running") {
+    context.resume().catch(() => {});
+    return null;
+  }
+  return { context, master };
+}
+
+// Reproduce un archivo de sonido (WAV) por ese audio, a la velocidad que se pida. Devuelve { stop, ended } o null si el
+// audio no está listo (quien llama lo intenta de otra forma o espera al siguiente toque).
+export async function playVoiceBlob(blob, rate = 1, onStart = () => {}) {
+  const output = soundOutput();
+  if (!output || !soundEnabled()) return null;
+  const { context: audio, master: out } = output;
+  const bytes = await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer());
+  // Safari antiguo no devuelve una promesa: se admiten las dos formas.
+  const buffer = await new Promise((resolve, reject) => {
+    const maybe = audio.decodeAudioData(bytes, resolve, reject);
+    if (maybe && typeof maybe.then === "function") maybe.then(resolve, reject);
+  });
+  if (audio.state !== "running") return null;
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  source.connect(out);
+  const ended = new Promise((resolve) => {
+    source.onended = resolve;
+  });
+  source.start();
+  onStart();
+  return {
+    ended,
+    stop() {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        // Ya había terminado.
+      }
+    },
+  };
+}
 
 // "Plup": una burbujita al tocar un botón de la app. Corta y suave, sin eco.
 export function playTap() {

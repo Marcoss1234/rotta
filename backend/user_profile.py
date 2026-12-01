@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 from auth import _public_user, picture_of
 from database import get_db
+from limits import allow_or_429
 from players import (
     NUMBER_TAKEN,
     Name,
@@ -149,6 +150,7 @@ async def update_profile(body: ProfileUpdate, user=Depends(require_approved), db
 async def upload_avatar(request: Request, user=Depends(require_approved), db=Depends(get_db)):
     if (user.get("consent") or {}).get("photos") is False:
         raise HTTPException(status_code=403, detail="No hay permiso para fotos: cámbialo en tu perfil si quieres subir una")
+    await allow_or_429(db, f"avatar:{user['id']}", 10, timedelta(hours=1), "Has cambiado la foto muchas veces. Espera un rato")
     data = await request.body()
     if len(data) > MAX_AVATAR_BYTES:
         raise HTTPException(status_code=413, detail="La foto es demasiado grande")

@@ -9,7 +9,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from auth import _admin_emails, _public_user, current_user
+from auth import _public_user, current_user, is_main_admin_account
 from clubs import session_cookie
 from database import get_db
 
@@ -83,7 +83,7 @@ async def save_consent(body: Consent, user=Depends(current_user), db=Depends(get
 @router.delete("/profile", status_code=204)
 async def delete_account(body: DeleteAccount, response: Response, user=Depends(current_user), db=Depends(get_db)):
     """Borra la cuenta y todo lo suyo: ficha, notas, premios, coins, mensajes, fotos y asistencia."""
-    if (user.get("email") or "").casefold() in _admin_emails():
+    if is_main_admin_account(user):
         raise HTTPException(status_code=409, detail="El administrador principal no se puede borrar desde la app")
     user_id = user["id"]
     for name in PERSONAL_COLLECTIONS:

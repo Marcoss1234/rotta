@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from limits import write_limit
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from attendance import router as attendance_router
@@ -33,7 +35,10 @@ from ranking import router as ranking_router
 from schedules import router as schedules_router
 from user_profile import router as profile_router
 
-app = FastAPI(title="Rotta API")
+# Sin documentación interactiva pública (/docs, /redoc, /openapi.json): enseñaría a cualquiera el mapa de todas las rutas.
+# Para verla en local: ENABLE_API_DOCS=true.
+_DOCS = os.environ.get("ENABLE_API_DOCS", "").lower() == "true"
+app = FastAPI(title="Rotta API", docs_url="/docs" if _DOCS else None, redoc_url="/redoc" if _DOCS else None, openapi_url="/openapi.json" if _DOCS else None)
 api_router = APIRouter(prefix="/api")
 
 
@@ -109,31 +114,32 @@ async def create_inscripcion(input_data: InscripcionCreate, db=Depends(get_db)):
     )
 
 
+WRITE_LIMIT = [Depends(write_limit)]
 app.include_router(api_router)
-app.include_router(auth_router)
-app.include_router(backup_router)
-app.include_router(password_auth_router)
-app.include_router(players_router)
-app.include_router(privacy_router)
-app.include_router(attendance_router)
-app.include_router(announcements_router)
-app.include_router(chat_router)
-app.include_router(club_settings_router)
-app.include_router(matches_router)
-app.include_router(events_router)
-app.include_router(ranking_router)
-app.include_router(boards_router)
-app.include_router(board_lineups_router)
-app.include_router(schedules_router)
-app.include_router(notifications_router)
-app.include_router(profile_router)
-app.include_router(characters_router)
-app.include_router(coins_router)
-app.include_router(help_router)
-app.include_router(live_router)
-app.include_router(shop_router)
+app.include_router(auth_router, dependencies=WRITE_LIMIT)
+app.include_router(backup_router, dependencies=WRITE_LIMIT)
+app.include_router(password_auth_router, dependencies=WRITE_LIMIT)
+app.include_router(players_router, dependencies=WRITE_LIMIT)
+app.include_router(privacy_router, dependencies=WRITE_LIMIT)
+app.include_router(attendance_router, dependencies=WRITE_LIMIT)
+app.include_router(announcements_router, dependencies=WRITE_LIMIT)
+app.include_router(chat_router, dependencies=WRITE_LIMIT)
+app.include_router(club_settings_router, dependencies=WRITE_LIMIT)
+app.include_router(matches_router, dependencies=WRITE_LIMIT)
+app.include_router(events_router, dependencies=WRITE_LIMIT)
+app.include_router(ranking_router, dependencies=WRITE_LIMIT)
+app.include_router(boards_router, dependencies=WRITE_LIMIT)
+app.include_router(board_lineups_router, dependencies=WRITE_LIMIT)
+app.include_router(schedules_router, dependencies=WRITE_LIMIT)
+app.include_router(notifications_router, dependencies=WRITE_LIMIT)
+app.include_router(profile_router, dependencies=WRITE_LIMIT)
+app.include_router(characters_router, dependencies=WRITE_LIMIT)
+app.include_router(coins_router, dependencies=WRITE_LIMIT)
+app.include_router(help_router, dependencies=WRITE_LIMIT)
+app.include_router(live_router, dependencies=WRITE_LIMIT)
+app.include_router(shop_router, dependencies=WRITE_LIMIT)
 if os.environ.get("ENABLE_PUBLIC_WRITE_ROUTES", "").lower() == "true":
-    app.include_router(legacy_router)
+    app.include_router(legacy_router, dependencies=WRITE_LIMIT)
 
 frontend_dist = Path(__file__).resolve().parents[1] / "frontend-dist"
 if frontend_dist.is_dir():
@@ -151,6 +157,42 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
+
+
+
+# Lo más grande que acepta la API en una petición (la foto más grande del chat son 2 MB): se mira ANTES de leer el cuerpo,
+# para que nadie agote la memoria del servidor mandando un archivo enorme.
+MAX_REQUEST_BYTES = 3 * 1024 * 1024
+
+
+@app.middleware("http")
+async def limit_request_size(request, call_next):
+    if request.scope["path"].startswith("/api") and request.method not in ("GET", "HEAD", "OPTIONS"):
+        length = request.headers.get("content-length", "")
+        chunked = "chunked" in request.headers.get("transfer-encoding", "").lower()
+        if chunked or (length and (not length.isdigit() or int(length) > MAX_REQUEST_BYTES)):
+            return JSONResponse(status_code=413, content={"detail": "La petición es demasiado grande"})
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """Cabeceras de seguridad en todas las respuestas (API y web)."""
+    response = await call_next(request)
+    headers = response.headers
+    headers.setdefault("X-Content-Type-Options", "nosniff")
+    # Que nadie meta la app dentro de otra página (clics engañosos), ni cargue objetos o formularios ajenos.
+    headers.setdefault("X-Frame-Options", "DENY")
+    headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'")
+    headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+    if os.environ.get("COOKIE_SECURE", "true").lower() != "false":
+        headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    # Los datos de la API son de cada persona: que ninguna caché compartida los guarde.
+    if request.scope["path"].startswith("/api") and "cache-control" not in headers and headers.get("content-type", "").startswith("application/json"):
+        headers["Cache-Control"] = "no-store"
+    return response
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)

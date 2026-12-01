@@ -17,11 +17,14 @@ from auth import (
     _hash_token,
     _public_user,
     current_user,
+    is_main_admin,
+    is_main_admin_account,
     require_admin,
     start_session,
 )
 from clubs import session_cookie
 from database import get_db
+from limits import client_ip as _client_ip
 
 Username = Annotated[
     str,
@@ -99,12 +102,6 @@ def _now():
 
 def _as_utc(value):
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
-
-
-def _client_ip(request):
-    # Vercel rellena esta cabecera por su cuenta: quien llama no puede inventársela.
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "desconocida")
 
 
 def _hash_password(password):
@@ -270,6 +267,12 @@ async def create_temporary_password(user_id: str, admin=Depends(require_admin), 
         raise HTTPException(status_code=409, detail="Esta cuenta entra con Google y no tiene contraseña")
     if target["id"] == admin["id"]:
         raise HTTPException(status_code=409, detail="Tu propia contraseña se cambia desde Perfil")
+    # Con una contraseña temporal se puede entrar como esa persona: a otro administrador (y al principal, siempre) solo se
+    # la puede crear el administrador principal. Si no, cualquier administrador podría quedarse con la cuenta de otro.
+    if is_main_admin_account(target) and not is_main_admin(admin):
+        raise HTTPException(status_code=403, detail="La contraseña del administrador principal no se puede restablecer desde aquí")
+    if target.get("role") == "admin" and not is_main_admin(admin):
+        raise HTTPException(status_code=403, detail="Solo el administrador principal puede restablecer la contraseña de otro administrador")
 
     temporary = "".join(secrets.choice(TEMPORARY_ALPHABET) for _ in range(TEMPORARY_LENGTH))
     await db.users.update_one(

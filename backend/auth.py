@@ -14,6 +14,7 @@ from pymongo import ASCENDING, ReturnDocument
 
 from clubs import session_cookie, with_club
 from database import get_db
+from limits import allow_or_429, client_ip
 from roster_sync import sync_player_with_user
 from teams import TeamId
 
@@ -84,12 +85,16 @@ def _main_admin_usernames():
     return {name.strip().casefold() for name in raw.split(",") if name.strip()}
 
 
-def is_main_admin(user):
-    """El administrador principal: quien está en la configuración del servidor, por correo (ADMIN_EMAILS) o, si entra con
-    usuario y contraseña, por usuario (MAIN_ADMIN_USERNAMES). Otros administradores se hacen desde la app y no lo son."""
-    if user.get("role") != "admin":
-        return False
+def is_main_admin_account(user):
+    """¿Es una cuenta del administrador principal? Lo dice la configuración del servidor, por correo (ADMIN_EMAILS) o, si
+    entra con usuario y contraseña, por usuario (MAIN_ADMIN_USERNAMES). Esas cuentas no las puede tocar otro administrador."""
     return (user.get("email") or "").casefold() in _admin_emails() or (user.get("username") or "").casefold() in _main_admin_usernames()
+
+
+def is_main_admin(user):
+    """El administrador principal: una de esas cuentas, con el rol de administrador. Otros administradores se hacen desde
+    la app y no lo son."""
+    return user.get("role") == "admin" and is_main_admin_account(user)
 
 
 def gifts_only_main_admin():
@@ -268,9 +273,11 @@ async def auth_config():
 
 
 @router.post("/auth/google")
-async def login_with_google(body: GoogleLogin, response: Response, db=Depends(get_db)):
+async def login_with_google(body: GoogleLogin, request: Request, response: Response, db=Depends(get_db)):
     if not _google_client_id():
         raise HTTPException(status_code=503, detail="El acceso con Google no está configurado")
+    # Cada intento hace una comprobación con Google: se limita por IP para que nadie nos bombardee.
+    await allow_or_429(db, f"google-ip:{client_ip(request)}", 60, timedelta(minutes=15), "Demasiados intentos. Espera unos minutos y vuelve a probar")
     try:
         claims = await run_in_threadpool(verify_google_token, body.credential)
     except ValueError as error:
@@ -388,10 +395,13 @@ async def update_user(
     if not target:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    # Cambiar el nombre (también en su ficha de la plantilla): solo el administrador principal.
+    # Cambiar el nombre (también en su ficha de la plantilla). El del administrador principal, solo él mismo (así nadie
+    # puede hacerse pasar por él cambiando el nombre de otra cuenta, ni cambiarle el suyo).
     if body.name is not None and body.name != target["name"]:
         if not can_manage_people(admin):
             raise HTTPException(status_code=403, detail="Solo el administrador principal puede cambiar nombres")
+        if is_main_admin_account(target) and not is_main_admin(admin):
+            raise HTTPException(status_code=403, detail="El nombre del administrador principal solo lo cambia él")
         await db.users.update_one({"id": user_id}, {"$set": {"name": body.name}})
         await db.players.update_one({"user_id": user_id}, {"$set": {"name": body.name, "updated_at": _now()}})
         target = {**target, "name": body.name}
@@ -417,7 +427,7 @@ async def update_user(
 
     if target["id"] == admin["id"]:
         raise HTTPException(status_code=409, detail="No puedes cambiar tu propio acceso")
-    if target.get("email") in _admin_emails():
+    if is_main_admin_account(target):
         raise HTTPException(status_code=409, detail="Este administrador se gestiona en la configuración")
 
     status = body.status or target["status"]

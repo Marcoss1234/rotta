@@ -1,5 +1,6 @@
 // Voz del personaje: usa la voz del propio móvil (sin servicios externos ni coste) o, si la persona las ha descargado,
 // una de las voces de Rotta (src/app/piper). Se puede silenciar con el altavoz de la tarjeta; la elección se guarda en el móvil.
+import { playVoiceBlob } from "@/app/components/board/boardSounds.js";
 import { installedModels, piperVoice, synthesize } from "@/app/piper/piperEngine.js";
 
 const KEY = "rotta-voz";
@@ -121,9 +122,7 @@ export function onVoicesChanged(listener) {
 let currentAudio = null;
 function stopAudio() {
   if (!currentAudio) return;
-  currentAudio.onended = null;
-  currentAudio.onerror = null;
-  currentAudio.pause();
+  currentAudio.stop();
   currentAudio = null;
 }
 
@@ -168,45 +167,45 @@ export function subscribeSpeaking(listener) {
 let waiting = null;
 
 // El móvil no deja hablar hasta que la persona toca algo: si se bloquea, se dice en el primer toque.
+// En el iPhone solo cuenta como «toque» el momento de levantar el dedo (touchend, pointerup, click) o una tecla: con
+// pointerdown el navegador sigue sin dejar sonar.
+const TOUCH_EVENTS = ["touchend", "pointerup", "click", "keydown"];
 function speakOnNextTouch(text) {
   waiting = text;
   const go = () => {
-    window.removeEventListener("pointerdown", go);
+    TOUCH_EVENTS.forEach((name) => window.removeEventListener(name, go, true));
     const pending = waiting;
     waiting = null;
     if (pending && isVoiceOn()) speak(pending, { retry: false });
   };
-  window.addEventListener("pointerdown", go, { once: true });
+  TOUCH_EVENTS.forEach((name) => window.addEventListener(name, go, { capture: true, passive: true }));
 }
 
-// Voz de Rotta (Piper): se genera en el móvil y se reproduce como un audio. Si falla, habla la voz del móvil.
+// Voz de Rotta (Piper): se genera en el móvil y suena por el audio de la app (el que se desbloqueó con un toque: en el iPhone
+// un <audio> nuevo, que arranca después de generar la frase, lo bloquea el navegador). Si falla, habla la voz del móvil.
 async function speakWithPiper(text, config, mine, retry) {
   try {
     if (!piperVoice(config.piperVoice)) throw new Error("Voz desconocida");
     const blob = await synthesize(spokenText(text), config.piperVoice);
     // Mientras se generaba, ha empezado otra frase o se ha silenciado: esta ya no se dice.
     if (mine !== current || !isVoiceOn()) return;
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    audio.playbackRate = config.rate;
-    const finish = () => {
-      URL.revokeObjectURL(url);
-      if (currentAudio === audio) currentAudio = null;
-      if (mine === current) setSpeaking(false);
-    };
-    audio.onplaying = () => mine === current && setSpeaking(true);
-    audio.onended = finish;
-    audio.onerror = finish;
-    stopAudio();
-    currentAudio = audio;
-    await audio.play();
-  } catch (error) {
-    if (mine !== current) return;
-    if (error?.name === "NotAllowedError") {
-      // El móvil no deja sonar sin tocar nada: se dice en el primer toque.
+    const playing = await playVoiceBlob(blob, config.rate, () => mine === current && setSpeaking(true));
+    if (mine !== current) {
+      playing?.stop();
+      return;
+    }
+    if (!playing) {
+      // El audio aún no está desbloqueado (nadie ha tocado la pantalla): se dice en el primer toque.
       if (retry) speakOnNextTouch(text);
       return;
     }
+    currentAudio = playing;
+    playing.ended.then(() => {
+      if (currentAudio === playing) currentAudio = null;
+      if (mine === current) setSpeaking(false);
+    });
+  } catch {
+    if (mine !== current) return;
     // La voz no está o falla: se comprueba qué hay descargado y habla la voz del móvil.
     installedModels().then(setInstalledModelFlags).catch(() => {});
     speakWithDevice(text, mine, retry);
@@ -226,6 +225,8 @@ function speakWithDevice(text, mine, retry) {
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
+    // En el iPhone, tras una llamada o una interrupción, la voz puede quedarse en pausa para siempre: se reanuda.
+    synth.resume?.();
     let started = false;
     const utterance = new SpeechSynthesisUtterance(spokenText(text));
     utterance.lang = "es-ES";

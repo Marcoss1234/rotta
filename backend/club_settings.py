@@ -5,7 +5,7 @@ Cada persona elige además claro u oscuro en su móvil; eso no se guarda aquí.
 Todo va en `club_settings`, documento `{"id": "club"}`; el escudo, en `club_files` (`{"id": "crest"}`).
 """
 import json
-from datetime import datetime, timezone
+from datetime import timedelta, datetime, timezone
 from typing import Annotated, Literal, Optional, get_args
 from uuid import uuid4
 
@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from auth import require_admin
 from clubs import with_club
 from database import get_db
+from limits import allow_or_429
 from teams import ClubStructure, structure
 
 router = APIRouter(prefix="/api")
@@ -106,6 +107,7 @@ async def save_club_identity(body: ClubIdentity, _user=Depends(require_admin), d
 
 @router.put("/club/crest")
 async def upload_club_crest(request: Request, _user=Depends(require_admin), db=Depends(get_db)):
+    await allow_or_429(db, f"crest:{_user['id']}", 10, timedelta(hours=1), "Has cambiado el escudo muchas veces. Espera un rato")
     data = await request.body()
     if len(data) > MAX_CREST_BYTES:
         raise HTTPException(status_code=413, detail="El escudo es demasiado grande")
