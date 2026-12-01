@@ -15,8 +15,8 @@ import { Button, IconButton, cx } from "@/app/ui/index.js";
 const TILT = (48 * Math.PI) / 180;
 const MIN_TILT_DEG = 40;
 const MAX_TILT_DEG = 56;
-const DEPTH = 3; // Distancia de la vista, en anchos de pista.
-const LONG = 1.9; // Largo de la pista (con su zona libre) entre su ancho.
+export const DEPTH = 3; // Distancia de la vista, en anchos de pista.
+export const LONG = 1.9; // Largo de la pista (con su zona libre) entre su ancho.
 // Un punto de la pista (u, v de 0 a 1, v = 0 al fondo) en la pantalla, desde el centro de la pista y en anchos de
 // pista; `s` es cuánto se ve de grande ahí. `tilt`: la inclinación (radianes).
 export function projectCourt(u, v, tilt = TILT) {
@@ -51,7 +51,7 @@ function sizeWith(tilt, width, height, figure) {
   return { tilt, far, near, headroom, w: Math.max(140, Math.min(byWidth, byHeight, 520)) };
 }
 // El ancho de la pista para que quepa en el hueco (alto 0: sin límite de alto), su inclinación y dónde va su centro.
-function courtLayout(width, height, figure = 1) {
+export function courtLayout(width, height, figure = 1) {
   let best = sizeWith(TILT, width, height, figure);
   if (height > 0) {
     // De menos a más tumbada: se queda con la primera que da el tamaño más grande.

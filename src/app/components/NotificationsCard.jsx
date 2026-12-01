@@ -9,6 +9,7 @@ const KINDS = [
   { id: "chat", label: "Mensajes del chat" },
   { id: "matches", label: "Partidos" },
   { id: "ranking", label: "Ranking" },
+  { id: "duels", label: "Duelos de saques" },
 ];
 const AVAILABILITY_HELP = {
   "needs-install": "En iPhone, primero instala la app en la pantalla de inicio y ábrela desde su icono.",

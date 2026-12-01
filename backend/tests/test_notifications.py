@@ -152,7 +152,7 @@ def test_se_puede_apagar_cada_tipo(admin, sent):
     ana = member(admin, "token-ana")
     subscribe(ana, "ana")
     response = ana.put("/api/notifications/preferences", json={"chat": False})
-    assert response.json() == {"chat": False, "matches": True, "ranking": True}
+    assert response.json() == {"chat": False, "matches": True, "ranking": True, "duels": True}
     say(admin)
     assert sent == []
     create_match(admin)

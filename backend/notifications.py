@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/notifications")
 _indexes_ready = False
 
-KINDS = ("chat", "matches", "ranking")
+KINDS = ("chat", "matches", "ranking", "duels")
 MAX_SUBSCRIPTIONS_PER_USER = 8
 PUSH_TIMEOUT_SECONDS = 5
 GONE_STATUSES = (404, 410)
@@ -67,6 +67,7 @@ class PreferencesUpdate(BaseModel):
     chat: Optional[bool] = None
     matches: Optional[bool] = None
     ranking: Optional[bool] = None
+    duels: Optional[bool] = None
 
     @model_validator(mode="after")
     def check_fields(self):

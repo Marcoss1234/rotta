@@ -1216,3 +1216,16 @@ dialog[open]::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .figure-walk { animation: none; }
 }
+
+/* Duelo de saques: el saltito de quien saca. */
+@keyframes duel-jump {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-14%); }
+  100% { transform: translateY(0); }
+}
+.duel-jump {
+  animation: duel-jump 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-jump { animation: none; }
+}
