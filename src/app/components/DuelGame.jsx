@@ -26,12 +26,13 @@ const AIM_MS = 1700;
 const POWER_MS = 1300;
 const FASTER = 0.9; // al sacar, cada saque la barra va más rápido
 const RECEIVE_FASTER = 0.93; // al recibir, cada saque llega más rápido (igual que flightMs)
-const READY_MS = 1300;
-const PAUSE_MS = 1700;
+const READY_MS = 900;
+const PAUSE_MS = 1500;
 const SERVE_PAUSE_MS = 1300; // «Saque hecho» antes del siguiente
 const BALL_IDS = new Set(["ball"]);
 const SLOWMO_MS = 260; // a cada lado del golpe
 const SLOWMO_RATE = 0.3;
+const WINDUP_RATE = 1.35; // al recibir, la carrerilla y el lanzamiento del rival van algo más rápido (la espera cansa)
 const IMPACT_MS = 420; // lo que dura el destello y la sacudida del golpe
 
 const swing = (elapsed, period) => (1 - Math.cos((2 * Math.PI * elapsed) / period)) / 2;
@@ -135,7 +136,8 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
     const tick = (now) => {
       // Cámara lenta justo en el golpe del saque (un instante antes y después del toque).
       const slow = mode === "serve" && Math.abs(clock.current.t - sceneRef.current.contact) < SLOWMO_MS ? SLOWMO_RATE : 1;
-      clock.current.t += Math.max(0, now - clock.current.last) * rate * slow;
+      const windup = mode === "receive" && clock.current.t < sceneRef.current.contact - 300 ? WINDUP_RATE : 1;
+      clock.current.t += Math.max(0, now - clock.current.last) * rate * slow * windup;
       clock.current.last = now;
       setT(clock.current.t);
       frame = requestAnimationFrame(tick);
@@ -372,6 +374,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
           teamId={me.team_id}
           showcase={START_CAMERA}
           cameraShot={camera}
+          ballScale={mode === "receive" ? 2.3 : 1.4}
           onFloorTap={mode === "receive" ? onFloorTap : null}
         />
       </div>

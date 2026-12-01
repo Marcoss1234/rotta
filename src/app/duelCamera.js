@@ -17,7 +17,7 @@ const DOLLY_FROM = shot([-6, 6.4, 12.4], [0, 1.2, 3]); // dentro del pabellón (
 export const SERVE_CAM = shot([-0.6, 3.2, 13.0], [0.3, 0.9, -5.5]); // sobre el hombro de quien saca
 export const PLAY_CAM = shot([0, 5.8, 12.9], [0, 0.4, -2.0]); // detrás de nuestro fondo: se ve todo el suelo para tocar
 // Sobre el rival antes de que saque, desde nuestro lado de la red (una cámara que cruza la red se llena de red: blanco y negro).
-const TOSS_CAM = shot([3.2, 2.7, 4.6], [-1, 1.5, -8.8]);
+const TOSS_CAM = shot([3.2, 2.7, 4.6], [-0.8, 1.4, -10]);
 
 // La posición de un punto de la pizarra (de 0 a 1) en metros; la altura del balón la da el motor en unidades de pizarra (0,1 m).
 export const worldOf = (element, height = 0) => [(element.x * 100 - 50) * 0.1, height * 0.1, (element.y * 190 - 95) * 0.1];

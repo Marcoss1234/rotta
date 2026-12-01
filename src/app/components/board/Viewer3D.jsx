@@ -183,13 +183,14 @@ function buildNet(scene, top) {
 // `teamId`: el equipo de la jugada. En un equipo femenino, las rivales también son chicas.
 // `showcase`: cámara fija ({ position, target }) y sin botones, para enseñar un gesto (la tienda).
 // `onMove(id, x, y, terminado)`: si llega, se pueden arrastrar jugadores, conos y cajónes con el dedo.
+// `ballScale`: tamaño del balón (1 = el de siempre); el duelo lo agranda para verlo de lejos.
 // `cameraShot({ position, target })`: con `showcase`, una cámara dirigida desde fuera que se pone al día en cada fotograma (el duelo).
 // `onFloorTap({ x, y })`: si llega, cada toque en el suelo avisa de dónde (coordenadas de la pizarra, de 0 a 1); lo usa el duelo.
-export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null }) {
+export default function Viewer3D({ elements, rosterById, heights, flashes, actions, beach, teamId, showcase = null, onMove = null, onFloorTap = null, cameraShot = null, ballScale = 1 }) {
   const mountRef = useRef(null);
   const sceneRef = useRef(null);
-  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot });
-  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot };
+  const latest = useRef({ elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale });
+  latest.current = { elements, rosterById, heights, flashes, actions, teamId, onMove, onFloorTap, cameraShot, ballScale };
   const [camera, setCamera] = useState("detras");
   const [sound, setSound] = useState(soundEnabled);
   const [low, setLow] = useState(readLow);
@@ -1496,7 +1497,10 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         // La altura viene de la misma cuenta que en la vista inclinada: se pasa a metros.
         const lift = Math.max(0, ((height + 2) / 1.3) * FIG - 0.11);
         const at = toWorld(element.x, element.y);
-        at.y = BALL_R + lift;
+        // `ballScale`: balón más grande para verlo de lejos (el duelo).
+        const grow = current.ballScale ?? 1;
+        ball.mesh.scale.setScalar(grow);
+        at.y = BALL_R * grow + lift;
         // Un balón encima de un cajón (el del entrenador antes de lanzarlo) no se mete dentro.
         if (boxUnder(current.elements, element.x, element.y)) at.y = Math.max(at.y, BOX_HEIGHT_M + BALL_R);
         // Bote: venía cayendo y ya no baja, pegado al suelo. Suena más cuanto más alto venía.

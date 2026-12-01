@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
 
@@ -69,5 +69,26 @@ describe("duelScene", () => {
     expect(takeoff[2]).toBeCloseTo(SERVE_SPOT.y, 3);
     expect(serveBallSpot(scene, scene.contact - 1).y).toBeCloseTo(SERVE_CONTACT.y, 1);
     expect(serveBallSpot(scene, scene.contact)).toBeNull();
+  });
+
+  it("al recibir, el rival saca igual (en espejo): arranca detrás de su fondo, lanza hacia delante y corre detrás del balón", () => {
+    const scene = incomingScene(incomingTarget({ x: 0.4, depth: 0.7 }), names);
+    const rival = scene.recording.tracks.find((track) => track.id === "rival").points;
+    expect(rival[0].slice(1)).toEqual([FAR_START.x, FAR_START.y]);
+    expect(FAR_START.y).toBeLessThan(0);
+    expect(rival.at(-1).slice(1)).toEqual([FAR_TAKEOFF.x, FAR_TAKEOFF.y]);
+    expect(FAR_CONTACT.y).toBeGreaterThan(FAR_TAKEOFF.y);
+    for (let at = scene.release + 150; at < scene.contact; at += 100) {
+      const spot = serveBallSpot(scene, at);
+      const next = rival.findIndex((point) => point[0] >= at);
+      const [t0, , y0] = rival[Math.max(0, next - 1)];
+      const [t1, , y1] = rival[Math.max(1, next)];
+      const bodyY = t1 === t0 ? y1 : y0 + (y1 - y0) * Math.min(1, Math.max(0, (at - t0) / (t1 - t0)));
+      expect(spot.y, `t=${at}`).toBeGreaterThanOrEqual(bodyY - 0.002); // por delante de él = hacia la red = y mayor
+    }
+    // Con mi reacción, el rival sigue sacando igual y yo me muevo desde el toque.
+    const reacted = incomingScene(incomingTarget({ x: 0.4, depth: 0.7 }), names, { at: 2500, spot: { x: 0.5, y: 0.8 }, received: false });
+    expect(reacted.recording.tracks.some((track) => track.id === "rival")).toBe(true);
+    expect(reacted.recording.tracks.some((track) => track.id === "me")).toBe(true);
   });
 });

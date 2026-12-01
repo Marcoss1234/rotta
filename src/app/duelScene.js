@@ -10,7 +10,10 @@ export const SERVE_CONTACT = { x: SERVE_SPOT.x + 0.045, y: SERVE_SPOT.y - 0.03 }
 // De donde sale: unos 2 m más atrás (más allá de 1 vale: el suelo del pabellón llega hasta 13 m y la pizarra hasta 9,5).
 export const SERVE_START = { x: 0.57, y: 1.105 };
 export const HOME = { x: 0.5, y: 0.82 }; // donde espera quien recibe
-export const FAR_SPOT = { x: 0.4, y: 0.03 }; // el rival sacando, detrás de su fondo
+// El rival saca igual que nosotros pero al otro lado de la pista (todo en espejo).
+export const FAR_TAKEOFF = { x: 1 - SERVE_SPOT.x, y: 1 - SERVE_SPOT.y };
+export const FAR_START = { x: 1 - SERVE_START.x, y: 1 - SERVE_START.y };
+export const FAR_CONTACT = { x: FAR_TAKEOFF.x - 0.045, y: FAR_TAKEOFF.y + 0.03 };
 export const IDLE_RIVAL = { x: 0.5, y: 0.2 }; // el rival esperando mientras sacas tú
 const SETTER = { x: 0.62, y: 0.57 }; // adonde manda la recepción buena
 const RUN_MS = 450;
@@ -53,24 +56,27 @@ export function faceOffScene(names) {
   return { elements: [token("me", { x: 0.5, y: 0.555 }, names.me), token("rival", { x: 0.5, y: 0.445 }, names.rival)], recording: null, contact: 0, arrival: 0 };
 }
 
+/**
+ * Saque en salto en potencia: quien saca empieza bien atrás, suelta el balón (que sube hacia delante, hacia el punto de golpeo)
+ * y corre la batida hasta el despegue, justo detrás de la línea. `spots`: de dónde sale, dónde despega y dónde golpea.
+ */
+function withApproach(base, id, spots) {
+  const begin = base.recording.actions.find((item) => item.id === id).t;
+  const takeoffAt = Math.round(begin + takeoffTime("saque"));
+  const release = Math.round(begin + SERVE_RELEASE * actionDuration("saque"));
+  const run = { id, points: [[0, spots.start.x, spots.start.y], [release, spots.start.x, spots.start.y], [takeoffAt, spots.takeoff.x, spots.takeoff.y]] };
+  // El saque sale desde el punto de golpeo, delante de quien salta (no desde su cintura).
+  const ballTrack = base.recording.tracks.find((track) => track.id === "ball");
+  const heldBall = { ...ballTrack, points: ballTrack.points.map((point, index) => (index < 2 ? [point[0], spots.contact.x, spots.contact.y] : point)) };
+  const others = base.recording.tracks.filter((track) => track.id !== id && track.id !== "ball");
+  return { ...base, recording: { ...base.recording, tracks: [heldBall, run, ...others] }, release, runId: id, spots };
+}
+
 /** Yo saco: `target` es dónde cae (pizarra). */
 export function serveScene(target, names) {
   const elements = [token("me", SERVE_SPOT, names.me), token("rival", IDLE_RIVAL, names.rival), { ...ball }];
   const base = finish(elements, [{ playerId: "me", action: "saque", target }]);
-  // Saque en salto en potencia: empieza bien atrás, suelta el balón (que sube hacia donde va a despegar) y corre la batida
-  // hasta el despegue, justo detrás de la línea.
-  const begin = base.recording.actions.find((item) => item.id === "me").t;
-  const takeoff = Math.round(begin + takeoffTime("saque"));
-  const release = Math.round(begin + SERVE_RELEASE * actionDuration("saque"));
-  const run = { id: "me", points: [[0, SERVE_START.x, SERVE_START.y], [release, SERVE_START.x, SERVE_START.y], [takeoff, SERVE_SPOT.x, SERVE_SPOT.y]] };
-  // El saque sale desde el punto de golpeo, delante de quien salta (no desde su cintura).
-  const ballTrack = base.recording.tracks.find((track) => track.id === "ball");
-  const heldBall = { ...ballTrack, points: ballTrack.points.map((point, index) => (index < 2 ? [point[0], SERVE_CONTACT.x, SERVE_CONTACT.y] : point)) };
-  const scene = {
-    ...base,
-    recording: { ...base.recording, tracks: [heldBall, run] },
-    release,
-  };
+  const scene = withApproach(base, "me", { start: SERVE_START, takeoff: SERVE_SPOT, contact: SERVE_CONTACT });
   // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
   const ballPoints = scene.recording.tracks.find((track) => track.id === "ball").points;
   const [start, end] = [ballPoints[1], ballPoints[2]];
@@ -83,10 +89,10 @@ export function serveScene(target, names) {
  * hasta donde he tocado: si lo he recibido, juego el balón (recepción al colocador); si no, me tiro y no llego.
  */
 export function incomingScene(landing, names, reaction = null) {
-  const elements = [token("rival", FAR_SPOT, names.rival), token("me", HOME, names.me), { ...ball }];
+  const elements = [token("rival", FAR_TAKEOFF, names.rival), token("me", HOME, names.me), { ...ball }];
   const steps = [{ playerId: "rival", action: "saque", target: landing }];
   if (reaction?.received) steps.push({ playerId: "me", action: "recepcion", target: SETTER });
-  const scene = finish(elements, steps);
+  const scene = withApproach(finish(elements, steps), "rival", { start: FAR_START, takeoff: FAR_TAKEOFF, contact: FAR_CONTACT });
   if (!reaction) return scene;
   const action = reaction.received ? "recepcion" : "defensa";
   const actionStart = scene.arrival - contactTime(action);
@@ -103,14 +109,17 @@ export function incomingScene(landing, names, reaction = null) {
 // Dónde está el balón antes del golpe en un saque con carrerilla: en la mano de quien saca hasta que lo suelta y después sube
 // hacia el punto de golpeo (la altura la da el motor). Después del golpe manda la grabación.
 export function serveBallSpot(scene, time) {
-  const me = scene.recording.tracks.find((track) => track.id === "me").points;
+  const runner = scene.recording.tracks.find((track) => track.id === scene.runId).points;
+  const { contact: contactSpot } = scene.spots;
+  // La mano con la que sostiene el balón está a un lado: a la derecha de quien mira a la red (nosotros) o a su derecha (el rival, al revés).
+  const side = scene.runId === "rival" ? -0.045 : 0.045;
   const hand = (at) => {
-    const next = me.findIndex((point) => point[0] >= at);
-    if (next <= 0) return { x: me[0][1] + 0.045, y: me[0][2] };
-    const [t0, x0, y0] = me[next - 1];
-    const [t1, x1, y1] = me[next];
+    const next = runner.findIndex((point) => point[0] >= at);
+    if (next <= 0) return { x: runner[0][1] + side, y: runner[0][2] };
+    const [t0, x0, y0] = runner[next - 1];
+    const [t1, x1, y1] = runner[next];
     const f = t1 === t0 ? 1 : Math.min(1, Math.max(0, (at - t0) / (t1 - t0)));
-    return { x: x0 + (x1 - x0) * f + 0.045, y: y0 + (y1 - y0) * f };
+    return { x: x0 + (x1 - x0) * f + side, y: y0 + (y1 - y0) * f };
   };
   if (time >= scene.contact) return null;
   if (time <= scene.release) return hand(time);
@@ -118,5 +127,5 @@ export function serveBallSpot(scene, time) {
   const from = hand(scene.release);
   const f = Math.min(1, (time - scene.release) / Math.max(1, scene.contact - scene.release));
   const ahead = 1 - (1 - f) ** 2.2;
-  return { x: from.x + (SERVE_CONTACT.x - from.x) * ahead, y: from.y + (SERVE_CONTACT.y - from.y) * ahead };
+  return { x: from.x + (contactSpot.x - from.x) * ahead, y: from.y + (contactSpot.y - from.y) * ahead };
 }
