@@ -1609,6 +1609,11 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
     };
 
     const tick = (now) => {
+      // Con el contexto de dibujo perdido (poca memoria, otra app) no se dibuja nada hasta que vuelva: dibujar con él muerto da errores.
+      if (renderer.getContext().isContextLost()) {
+        state.frame = requestAnimationFrame(tick);
+        return;
+      }
       const current = latest.current;
       syncProps(current);
       syncPlayers(current, now);
