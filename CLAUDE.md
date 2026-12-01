@@ -7,6 +7,11 @@ Rotta es la versión general de la app del C.V. TNT Almería, para venderla a ot
 - Más adelante el TNT podría pasar a ser un club más dentro de Rotta.
 - Commit y push solo cuando el usuario lo pide. Nunca subir `backend/.env` ni dejarlo en un ordenador compartido.
 
+## Despliegue (Render, NO Vercel)
+- La app de verdad está en **Render**: un solo servicio Docker (`render.yaml`, `Dockerfile`) con la web y la API juntas, y los datos en MongoDB Atlas. **No está en Vercel**: no busques despliegues ni proyectos en Vercel (el `vercel.json` y la carpeta `api/` son restos que no se usan).
+- Se publica desde la rama `main`. Para ver si un commit ya está en marcha, se mira en el panel de Render (servicio de Rotta); desde aquí no hay acceso a Render, así que se le pide a Marcos que lo mire o que pulse «Manual Deploy → Deploy latest commit».
+- El duelo en directo necesita un solo servidor (las salas viven en memoria), como ahora en Render.
+
 ## Hecho
 - Sin nada del TNT: nombre, logo provisional `public/rotta-logo.svg`, donde ponía TNT pone Club.
 - Temas: cada club elige sus dos colores (Perfil > Apariencia, solo administradores; `backend/club_settings.py`, `src/app/useTheme.js`, `src/app/theme.js`). Cada persona elige claro, oscuro o automático. Colores con significado fijos (calendario rojo, Voy verde, coins dorado, podio oro/plata/bronce). Pista, pizarra y partido en directo siempre en oscuro (`.force-dark`). Las clases de Tailwind van por variables CSS (`src/theme-palette.css`, generado con `tools/generar-colores-tema.mjs`).
