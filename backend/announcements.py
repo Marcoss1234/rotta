@@ -73,7 +73,10 @@ def _can_send(user, team_id):
 
 
 def _audience_teams(user):
-    """De qué equipos recibe mensajes: el suyo y, si entrena, los que entrena."""
+    """De qué equipos recibe mensajes: el suyo y, si entrena, los que entrena. Un administrador (que suele no tener
+    equipo) recibe los de todos: supervisa todo el club. Devuelve None para «todos»."""
+    if user.get("role") == "admin":
+        return None
     teams = {user.get("team_id")}
     if user.get("role") == "entrenador":
         teams |= set(user.get("coached_team_ids", []))
@@ -136,18 +139,18 @@ async def send_announcement(body: AnnouncementCreate, user=Depends(require_appro
 async def pending_announcements(user=Depends(require_approved), db=Depends(get_db)):
     """Los mensajes que esta persona aún no ha cerrado, del más antiguo al más nuevo."""
     teams = _audience_teams(user)
-    if not teams:
+    if teams is not None and not teams:
         return []
     since = _now() - timedelta(days=VISIBLE_DAYS)
+    query = {
+        "author_id": {"$ne": user["id"]},
+        "dismissed_by": {"$ne": user["id"]},
+        "created_at": {"$gt": since},
+    }
+    if teams is not None:
+        query["team_id"] = {"$in": list(teams)}
     items = (
-        await db.announcements.find(
-            {
-                "team_id": {"$in": list(teams)},
-                "author_id": {"$ne": user["id"]},
-                "dismissed_by": {"$ne": user["id"]},
-                "created_at": {"$gt": since},
-            }
-        )
+        await db.announcements.find(query)
         .sort("created_at", ASCENDING)
         .limit(MAX_PENDING)
         .to_list(MAX_PENDING)

@@ -143,3 +143,29 @@ def test_sin_sesion_no_se_puede_nada(db):  # noqa: F811
     anonymous = client_for()
     assert anonymous.get("/api/announcements/pending").status_code == 401
     assert send(anonymous).status_code == 401
+
+
+def test_un_administrador_sin_equipo_tambien_recibe_los_mensajes_de_otros(admin):
+    # Fallo que había: a un administrador sin equipo no le llegaba nada, porque solo se miraba su equipo.
+    coach = member(admin, "token-coach", "femenino", role="entrenador", coached=["femenino"])
+    other_admin = member(admin, "token-bea", None, role="admin")
+    message_id = send(coach).json()["id"]
+    pending = other_admin.get("/api/announcements/pending").json()
+    assert [item["id"] for item in pending] == [message_id]
+    # También el administrador de la configuración, si el mensaje no es suyo; y a quien lo escribe, no.
+    assert [item["id"] for item in admin.get("/api/announcements/pending").json()] == [message_id]
+    assert coach.get("/api/announcements/pending").json() == []
+    # Y recibe los de cualquier equipo.
+    other = send(coach, team="femenino").json()["id"]
+    masculino = send(admin, team="masculino").json()["id"]
+    ids = [item["id"] for item in other_admin.get("/api/announcements/pending").json()]
+    assert ids == [message_id, other, masculino]
+
+
+def test_un_entrenador_recibe_los_de_los_equipos_que_entrena_y_no_los_de_otros(admin):
+    coach = member(admin, "token-coach", "femenino", role="entrenador", coached=["femenino", "masculino"])
+    boss = member(admin, "token-other", "femenino", role="entrenador", coached=["femenino"])
+    message_id = send(boss, team="femenino").json()["id"]
+    assert [item["id"] for item in coach.get("/api/announcements/pending").json()] == [message_id]
+    luis = member(admin, "token-luis", "masculino")
+    assert luis.get("/api/announcements/pending").json() == []

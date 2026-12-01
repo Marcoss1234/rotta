@@ -86,6 +86,75 @@ function restingHead(rig) {
   }
 }
 
+// Lo que hay que ver en cada encuadre según lo que lleva puesto el personaje (cajas en el mundo, con él en reposo):
+// así lo alto o lo ancho (orejas, cuernos, alas, estrellas…) no se corta. Cada caja incluye la zona de siempre del encuadre.
+function contentFits(rig, head) {
+  if (!rig?.real || !head) return null;
+  const scale = rig.scale ?? 1;
+  const holders = (names) => {
+    const box = new THREE.Box3();
+    rig.group.traverse((object) => {
+      if (names.includes(object.name)) box.expandByObject(object);
+    });
+    return box;
+  };
+  const v = (x, y, z) => new THREE.Vector3(x, y, z).multiplyScalar(scale);
+  const around = (center, half) => new THREE.Box3(center.clone().sub(half), center.clone().add(half));
+  const union = (...boxes) => boxes.reduce((all, box) => (box.isEmpty() ? all : all.union(box)), new THREE.Box3());
+  return {
+    pelo: union(around(head, v(0.34, 0.34, 0.34)), holders(["Acc_head", "Acc_hair"])),
+    cara: union(around(head, v(0.27, 0.27, 0.27)), holders(["Acc_face"])),
+    // Con un collar o bufanda, se ve la cabeza entera y el pecho (el encuadre de siempre corta la cabeza).
+    pecho: (() => {
+      const worn = holders(["Acc_neck"]);
+      if (worn.isEmpty()) return union(around(head.clone().add(v(0, -0.3, 0)), v(0.32, 0.45, 0.3)));
+      return union(around(head, v(0.3, 0.3, 0.3)), worn.clone().expandByScalar(0.05 * scale));
+    })(),
+    // Con capa, alas o cola puestas, la cámara se acerca a eso (y a la cabeza, para reconocer al personaje); sin nada, se
+    // queda el encuadre de cuerpo entero de siempre.
+    espalda: (() => {
+      const worn = holders(["Acc_back", "Acc_tail"]);
+      if (worn.isEmpty()) return union(around(head.clone().add(v(0, -0.5, 0)), v(0.34, 0.7, 0.34)));
+      return { tight: true, box: union(worn.clone().expandByScalar(0.07 * scale), around(head, v(0.2, 0.2, 0.2))) };
+    })(),
+  };
+}
+
+// Ajusta un encuadre para que quepa la caja: si ya cabe con el encuadre de siempre, no cambia; si no, se aleja lo justo y
+// se centra en la caja. `aspect`: ancho / alto de lo que se ve.
+function fitView(view, fit, camera, aspect) {
+  // `tight`: se acerca a la caja aunque el encuadre de siempre ya quepa (accesorios pequeños en la espalda).
+  const tight = Boolean(fit?.tight);
+  const box = fit?.tight ? fit.box : fit;
+  if (!box || box.isEmpty()) return view;
+  const direction = view.camera.clone().sub(view.target);
+  const baseDistance = direction.length();
+  direction.normalize();
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+  const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const distanceFor = (center) => {
+    let halfWidth = 0;
+    let halfHeight = 0;
+    let depth = 0;
+    [box.min.x, box.max.x].forEach((x) =>
+      [box.min.y, box.max.y].forEach((y) =>
+        [box.min.z, box.max.z].forEach((z) => {
+          const corner = new THREE.Vector3(x, y, z).sub(center);
+          halfWidth = Math.max(halfWidth, Math.abs(corner.dot(right)));
+          halfHeight = Math.max(halfHeight, Math.abs(corner.dot(up)));
+          depth = Math.max(depth, Math.abs(corner.dot(direction)));
+        }),
+      ),
+    );
+    return Math.max(halfHeight / tan, halfWidth / (tan * aspect)) * 1.1 + depth;
+  };
+  // ¿Cabe con el encuadre de siempre (centrado donde estaba)?
+  if (!tight && distanceFor(view.target) <= baseDistance) return view;
+  const center = box.getCenter(new THREE.Vector3());
+  return { target: center, camera: center.clone().addScaledVector(direction, Math.max(distanceFor(center) * (tight ? 1.3 : 1), baseDistance * (tight ? 0.3 : 0.7))) };
+}
+
 const juggle = (progress, contact, height) => {
   const since = (((progress - contact) % 1) + 1) % 1;
   return 4 * height * since * (1 - since);
@@ -235,6 +304,9 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
         } else {
           view = scaled(FULL_VIEW, fitOf(state.rig));
         }
+        // Con lo que lleva puesto: si algo se saldría del encuadre, la cámara se aleja lo justo.
+        const fit = state.fits?.[state.focus === "pelo" || state.focus === "cara" || state.focus === "pecho" || state.focus === "espalda" ? state.focus : ""];
+        if (view && fit) view = fitView(view, fit, camera, camera.aspect);
       } else if (state.returning) {
         view = scaled(DEFAULT_VIEW, fitOf(state.rig));
       }
@@ -248,8 +320,10 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
         camera.position.copy(view.camera);
         state.snap = false;
       }
-      controls.target.lerp(view.target, 0.1);
-      camera.position.lerp(view.camera, 0.1);
+      // El avance se mide en tiempo, no en fotogramas: igual de rápido en un móvil lento que en uno rápido.
+      const ease = 1 - Math.exp(-state.dt * 9);
+      controls.target.lerp(view.target, ease);
+      camera.position.lerp(view.camera, ease);
       const arrived = camera.position.distanceTo(view.camera) < 0.02;
       if (state.focus && arrived) state.framing = false;
       if (!state.focus && arrived) {
@@ -276,8 +350,11 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
 
     const handPoint = (index) => (state.rig.real ? state.rig.handPoint(index) : state.rig.joints.hands[index].getWorldPosition(new THREE.Vector3()));
 
+    let lastTick = 0;
     const tick = (now) => {
       state.frame = requestAnimationFrame(tick);
+      state.dt = Math.min(0.5, lastTick ? (now - lastTick) / 1000 : 0.016);
+      lastTick = now;
       if (!state.visible || document.hidden || !state.rig) return;
       const move = currentMove(now);
       // Sigue el balón con la mirada; si no hay balón, mira a quien le está viendo.
@@ -377,6 +454,7 @@ export default function AvatarStage({ look, name, number, position, heightCm = n
       state.rig = rig;
       state.restHead = null;
       state.headRest = restingHead(rig);
+      state.fits = contentFits(rig, state.headRest);
       // Jugador nuevo (llegó el modelo, cambió el pelo o la estatura…): la cámara vuelve a encuadrarlo, salvo que
       // la persona ya la haya movido a mano.
       if (state.focus && !state.userMoved) state.framing = true;
