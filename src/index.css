@@ -1201,3 +1201,18 @@ dialog[open]::backdrop {
   .buy-particle, .buy-ring { display: none; }
   .buy-title { animation-name: coin-fade; animation-duration: 2200ms; opacity: 1; }
 }
+
+/* Plantilla, pista semi-3D: mientras se arrastra a alguien y aún no están sus pasos dibujados, se balancea al andar. */
+@keyframes figure-walk {
+  0%, 100% { transform: rotate(-5deg) translateY(0); }
+  25% { transform: rotate(0deg) translateY(-3px); }
+  50% { transform: rotate(5deg) translateY(0); }
+  75% { transform: rotate(0deg) translateY(-3px); }
+}
+.figure-walk {
+  transform-origin: 50% 100%;
+  animation: figure-walk 0.42s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .figure-walk { animation: none; }
+}

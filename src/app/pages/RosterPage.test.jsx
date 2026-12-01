@@ -35,20 +35,22 @@ async function renderPage({ user = COACH, players = [LUCIA, MARTA], onAccessLost
   return { onAccessLost };
 }
 const showList = () => fireEvent.click(screen.getByRole("tab", { name: /Jugadores/ }));
+const showCourt = () => fireEvent.click(screen.getByRole("tab", { name: "Pista" }));
 const openProfile = (name) => fireEvent.click(screen.getByRole("button", { name: `Ver la ficha de ${name}` }));
 
 beforeEach(() => vi.clearAllMocks());
 
 describe("Plantilla", () => {
-  it("en el móvil: dos vistas, Pista y Jugadores (con el número)", async () => {
+  it("en el móvil: dos vistas, primero Jugadores (con el número) y luego Pista", async () => {
     await renderPage();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Pista", "Jugadores2"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Jugadores2", "Pista"]);
+    expect(screen.queryByTestId("court")).toBeNull();
+    expect(within(screen.getByTestId("roster-list")).getAllByRole("button", { name: /Ver la ficha/ })).toHaveLength(2);
+    showCourt();
     expect(screen.getByTestId("court")).toBeTruthy();
     expect(screen.queryByTestId("roster-list")).toBeNull();
     showList();
-    expect(screen.queryByTestId("court")).toBeNull();
-    expect(within(screen.getByTestId("roster-list")).getAllByRole("button", { name: /Ver la ficha/ })).toHaveLength(2);
     // Quien puede editar tiene al final el enlace para invitar al equipo (A4).
     expect(within(screen.getByTestId("roster-list")).getByRole("button", { name: /Invitar al equipo/ })).toBeTruthy();
   });
@@ -66,12 +68,12 @@ describe("Plantilla", () => {
     }
   });
 
-  it("resumen por posición (encima de la lista) y contacto para el cuerpo técnico", async () => {
-    await renderPage();
-    expect(screen.queryByRole("list", { name: "Jugadores por posición" })).toBeNull();
-    showList();
-    const summary = screen.getByRole("list", { name: "Jugadores por posición" });
-    expect(within(summary).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["1Líbero", "1Central"]);
+  it("lista por puestos (en el orden de un equipo, por dorsal) y contacto para el cuerpo técnico", async () => {
+    const ANA = player("p3", "Ana Gil", { position: "Central", number: 2 });
+    await renderPage({ players: [MARTA, LUCIA, ANA] });
+    const groups = within(screen.getByTestId("roster-list")).getAllByRole("region");
+    expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual(["Central: 2 jugadores", "Líbero: 1 jugador"]);
+    expect(within(groups[0]).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Ver la ficha de Ana Gil", "Ver la ficha de Lucía Pérez"]);
     expect(screen.getByText("600 111 222")).toBeTruthy();
   });
 
@@ -86,6 +88,8 @@ describe("Plantilla", () => {
   it("un jugador no ve Añadir ni Editar, y la pista es solo para mirar", async () => {
     await renderPage({ user: PLAYER_USER, players: [player("p1", "Lucía Pérez", { position: "Central", number: 7 })] });
     expect(screen.queryByRole("button", { name: "Añadir" })).toBeNull();
+    showCourt();
+    expect(screen.getByTestId("court")).toBeTruthy();
     expect(screen.queryByTestId("court-token")).toBeNull();
     showList();
     openProfile("Lucía Pérez");
@@ -151,6 +155,7 @@ describe("Plantilla", () => {
 
   it("cambiar el puesto desde la pista; si el servidor falla, vuelve al anterior", async () => {
     await renderPage();
+    showCourt();
     api.updatePlayer.mockRejectedValue(apiError("No se ha podido conectar con el servidor", 0));
     const token = screen.getAllByTestId("court-token").find((item) => item.dataset.player === "Marta Ruiz");
     fireEvent.keyDown(token, { key: "Enter" });
@@ -165,6 +170,7 @@ describe("Plantilla", () => {
 
   it("teclado en la pista: flechas mueven la chapa y Suprimir la devuelve al banquillo", async () => {
     await renderPage();
+    showCourt();
     api.updatePlayer.mockResolvedValue({});
     const marta = () => screen.getByRole("button", { name: /Mover a Marta Ruiz/ });
     await act(async () => fireEvent.keyDown(marta(), { key: "ArrowRight" }));
@@ -176,6 +182,7 @@ describe("Plantilla", () => {
 
   it("mover una chapa falla: vuelve a su sitio", async () => {
     await renderPage();
+    showCourt();
     api.updatePlayer.mockRejectedValue(apiError("No se ha podido conectar con el servidor", 0));
     const lucia = screen.getByRole("button", { name: /Mover a Lucía Pérez/ });
     expect(within(screen.getByTestId("court-bench")).getAllByTestId("court-token")).toHaveLength(1);
@@ -186,6 +193,7 @@ describe("Plantilla", () => {
 
   it("un 403 al mover la chapa avisa de que se ha perdido el acceso", async () => {
     const { onAccessLost } = await renderPage();
+    showCourt();
     api.updatePlayer.mockRejectedValue(apiError("Solo para entrenadores y administradores", 403));
     await act(async () => fireEvent.keyDown(screen.getByRole("button", { name: /Mover a Marta Ruiz/ }), { key: "ArrowLeft" }));
     expect(onAccessLost).toHaveBeenCalled();
@@ -193,23 +201,26 @@ describe("Plantilla", () => {
 
   it("ventanita de puesto: el foco empieza en su puesto actual, no en el primero", async () => {
     await renderPage();
+    showCourt();
     fireEvent.keyDown(screen.getByRole("button", { name: /Mover a Marta Ruiz/ }), { key: "Enter" });
     expect(document.activeElement.textContent).toBe("Líbero");
     expect(within(screen.getByRole("dialog", { name: /Marta Ruiz/ })).getAllByRole("button", { pressed: true }).map((item) => item.textContent)).toEqual(["Líbero"]);
   });
 
-  it("chapas: el puesto se escribe a 12 px en su color, y el líbero lleva la chapa de su color", async () => {
+  it("chapas: el aro del color de su puesto (el líbero, rellena) y la leyenda de colores encima", async () => {
     await renderPage();
+    showCourt();
     const marta = screen.getByRole("button", { name: /Mover a Marta Ruiz/ });
-    const role = within(marta).getByText("Líbero");
-    expect(role.className).toContain("text-xs");
-    expect(role.className).toContain("text-sky-300");
+    expect(within(marta).getByText("Marta")).toBeTruthy();
     expect(within(marta).getByText("3").className).toContain("bg-sky-400");
+    const legend = screen.getByRole("list", { name: "Color de cada puesto" });
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Líbero", "Central"]);
     expect(within(screen.getByRole("button", { name: /Mover a Lucía Pérez/ })).getByText("7").className).toContain("border-amber-400");
   });
 
   it("gradas vacías: una línea, sin asientos", async () => {
     await renderPage();
+    showCourt();
     const stands = screen.getByTestId("court-stands");
     expect(stands.textContent).toContain("Todavía no hay familias en este equipo.");
     expect(within(stands).queryAllByRole("listitem")).toHaveLength(0);
@@ -223,6 +234,7 @@ describe("Plantilla", () => {
     await act(async () => {
       render(<MemoryRouter><RosterPage user={COACH} onAccessLost={() => {}} /></MemoryRouter>);
     });
+    showCourt();
     expect(within(screen.getByTestId("court-stands")).getByText("Rosa")).toBeTruthy();
   });
 });

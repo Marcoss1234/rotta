@@ -1,10 +1,55 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Info } from "lucide-react";
 import CourtStands from "@/app/components/CourtStands.jsx";
 import { positionTone } from "@/app/components/RankingVisuals.jsx";
 import { POSITIONS } from "@/app/roles.js";
 import { courtColors } from "@/app/courtColors.js";
+import { spriteFor, WALK_FRAMES, walkFramesFor } from "@/app/character/playerSprites.js";
 import { Button, IconButton, cx } from "@/app/ui/index.js";
+
+// ---------- Pista semi-3D: la cancha inclinada (CSS) y cada jugador de pie, con la imagen de su personaje ----------
+// La inclinación y la perspectiva se calculan aquí con la misma cuenta que hace el navegador, para poner a cada
+// personaje en su sitio (más pequeño al fondo) y saber dónde cae al soltarlo.
+const TILT = (52 * Math.PI) / 180;
+const DEPTH = 3; // Distancia de la vista, en anchos de pista.
+const LONG = 1.9; // Largo de la pista (con su zona libre) entre su ancho.
+const COS = Math.cos(TILT);
+const SIN = Math.sin(TILT);
+// Un punto de la pista (u, v de 0 a 1, v = 0 al fondo) en la pantalla, desde el centro de la pista y en anchos de
+// pista; `s` es cuánto se ve de grande ahí.
+export function projectCourt(u, v) {
+  const depth = (v - 0.5) * LONG;
+  const s = DEPTH / (DEPTH - depth * SIN);
+  return { x: (u - 0.5) * s, y: depth * COS * s, s };
+}
+// Al revés: de la pantalla a la pista.
+export function unprojectCourt(x, y) {
+  const depth = (y * DEPTH) / (DEPTH * COS + y * SIN);
+  const s = DEPTH / (DEPTH - depth * SIN);
+  return { u: x / s + 0.5, v: depth / LONG + 0.5 };
+}
+const FAR = projectCourt(0.5, 0);
+const NEAR = projectCourt(0.5, 1);
+// Alto de la figura en px a tamaño 1, y el sitio que hay que dejar arriba (los del fondo asoman) y abajo (sus nombres).
+const FIGURE_H = 72;
+const HEADROOM = Math.round(FIGURE_H * FAR.s) + 6;
+const FOOTROOM = 24;
+// El ancho de la pista para que quepa en el hueco (alto 0: sin límite de alto) y dónde va su centro.
+function courtLayout(width, height) {
+  // La zona libre de las esquinas de delante puede salirse un poco por los lados: la pista gana tamaño.
+  const byWidth = (width + 36) / NEAR.s;
+  const byHeight = height > 0 ? (height - HEADROOM - FOOTROOM) / (NEAR.y - FAR.y) : Infinity;
+  const w = Math.max(140, Math.min(byWidth, byHeight, 400));
+  const needed = HEADROOM + (NEAR.y - FAR.y) * w + FOOTROOM;
+  // Si sobra alto (el móvil, limitado por el ancho), la pista va centrada en el hueco.
+  const spare = height > 0 ? Math.max(0, (height - needed) / 2) : 0;
+  const cy = spare + HEADROOM - FAR.y * w;
+  return { w, cx: width / 2, cy, height: Math.ceil(needed) };
+}
+// El puesto abreviado, debajo de cada personaje.
+const POSITION_ABBR = { Colocador: "COL", Opuesto: "OPU", Receptor: "REC", Central: "CEN", Líbero: "LÍB" };
+// En las pruebas (sin 3D) se quedan las chapas.
+const SPRITES = import.meta.env.MODE !== "test";
 
 const DRAG_THRESHOLD = 4;
 // Con el dedo la chapa sube un poco para que se vea; con ratón va justo debajo del puntero.
@@ -23,9 +68,10 @@ const initials = (name) =>
 // Siempre una pista de verdad (D27): antes Plantilla y el directo la pintaban con los colores del tema y se veía rara.
 export function CourtDrawing({ beach, horizontal = false, showZones = true, stretch = false }) {
   const { surround, floor, front: frontZone, line, zones } = courtColors(beach);
+  const viewBox = horizontal ? "0 0 190 100" : "0 0 100 190";
 
   return (
-    <svg viewBox={horizontal ? "0 0 190 100" : "0 0 100 190"} preserveAspectRatio={stretch ? "none" : undefined} aria-hidden="true" className="absolute inset-0 h-full w-full">
+    <svg viewBox={viewBox} preserveAspectRatio={stretch ? "none" : undefined} aria-hidden="true" className="absolute inset-0 h-full w-full">
       <g transform={horizontal ? "translate(0 100) rotate(-90)" : undefined}>
       <rect x="0" y="0" width="100" height="190" fill={surround} />
       <rect x="5" y="5" width="90" height="180" fill={floor} />
@@ -56,14 +102,13 @@ export function CourtDrawing({ beach, horizontal = false, showZones = true, stre
 }
 
 // La chapa: el aro del color de su puesto (el mismo de PositionTag); el líbero, rellena de su color.
-// Debajo, el nombre y el puesto a 12 px, el puesto en su color. La pista va siempre en oscuro (force-dark).
-// compact: algo más estrecha (la cancha del móvil, que va al lado del banquillo).
-function Badge({ player, lifted = false, compact = false }) {
-  const role = player.position && player.position !== "Sin definir" ? player.position : "";
+// Debajo, solo el nombre en una pastilla (el puesto ya lo dice el color, con la leyenda encima de la pista).
+// La pista va siempre en oscuro (force-dark).
+function Badge({ player, lifted = false }) {
   const tone = positionTone(player.position);
   const libero = player.position === "Líbero";
   return (
-    <span className={`flex select-none flex-col items-center gap-0.5 ${compact ? "w-[4.5rem]" : "w-20"}`}>
+    <span className="flex w-[4.25rem] select-none flex-col items-center gap-1">
       <span
         className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[3px] text-sm font-extrabold shadow-[0_3px_8px_rgba(0,0,0,0.55)] motion-safe:transition-transform ${
           libero ? tone.chip : `${tone.chip} bg-zinc-950 text-white`
@@ -88,20 +133,64 @@ function Badge({ player, lifted = false, compact = false }) {
           player.number ?? initials(player.name)
         )}
       </span>
-      <span className="flex max-w-full flex-col items-center rounded-md bg-black/75 px-1.5 py-0.5 text-center backdrop-blur-[2px]">
-        <span className="max-w-full truncate text-xs font-semibold leading-4 text-snow">{shortName(player.name)}</span>
-        {role && <span className={`max-w-full truncate text-xs font-medium leading-4 ${tone.label}`}>{role}</span>}
+      <span className="max-w-full truncate rounded-full bg-black/60 px-2 text-xs font-semibold leading-5 text-white">{shortName(player.name)}</span>
+    </span>
+  );
+}
+
+// Qué color es cada puesto (solo los que hay en el equipo), encima de la pista.
+function PositionLegend({ players }) {
+  const present = POSITIONS.filter((position) => players.some((player) => player.position === position));
+  if (present.length === 0) return null;
+  return (
+    <ul aria-label="Color de cada puesto" className="flex flex-wrap gap-x-3 gap-y-1">
+      {present.map((position) => (
+        <li key={position} className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+          <span aria-hidden="true" className={cx("h-2 w-2 rounded-full", positionTone(position).dot)} />
+          {position}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// El personaje de pie (la imagen de su personaje 3D), con su nombre, dorsal y el color de su puesto debajo de los pies.
+// La caja termina en los pies: así se coloca con los pies justo en su sitio de la pista.
+// flip: mirando a la derecha (las imágenes de la zancada miran a la izquierda); walking: balanceo de andar.
+function Figure({ player, src, flip = false, walking = false, size = 1 }) {
+  return (
+    <span className="relative flex select-none flex-col items-center">
+      <span className={cx("block", flip && "-scale-x-100")}>
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className={cx("pointer-events-none block drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)]", walking && "figure-walk")}
+          style={{ height: FIGURE_H * size, width: (FIGURE_H * size * 2) / 3 }}
+        />
+      </span>
+      <span className="absolute left-1/2 top-full mt-0.5 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/75 px-2 py-px text-xs font-semibold leading-4 text-white">
+        {player.number !== null && player.number !== undefined && <span className="font-score">{player.number}</span>}
+        {shortName(player.name)}
+        {/* El puesto, abreviado y en su color (con los colores solos no se entendía). */}
+        {POSITION_ABBR[player.position] && (
+          <span className={cx("font-bold tracking-wide", positionTone(player.position).label)}>
+            <span aria-hidden="true">{POSITION_ABBR[player.position]}</span>
+            <span className="sr-only">{player.position}</span>
+          </span>
+        )}
       </span>
     </span>
   );
 }
 
-function Token({ player, canEdit, hidden, onPointerDown, onPointerUp, onKeyDown, compact = false }) {
+function Token({ player, sprite = null, size = 1, canEdit, hidden, onPointerDown, onPointerUp, onKeyDown }) {
   const label = `${player.name}${player.number !== null ? `, dorsal ${player.number}` : ""}, ${player.position}`;
   const dimmed = hidden ? "opacity-30" : "";
+  const look = sprite ? <Figure player={player} src={sprite} size={size} /> : <Badge player={player} />;
 
   if (!canEdit) {
-    return <div role="img" aria-label={label} title={player.name}><Badge player={player} compact={compact} /></div>;
+    return <div role="img" aria-label={label} title={player.name}>{look}</div>;
   }
   return (
     <button
@@ -117,7 +206,7 @@ function Token({ player, canEdit, hidden, onPointerDown, onPointerUp, onKeyDown,
       // touch-none y sin menú de "guardar imagen": en el móvil, mantener pulsada la chapa no debe abrir nada.
       className={`cursor-grab touch-none select-none rounded-lg [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rotta-text active:cursor-grabbing ${dimmed}`}
     >
-      <Badge player={player} compact={compact} />
+      {look}
     </button>
   );
 }
@@ -184,10 +273,28 @@ function PositionPicker({ player, onPick, onClose }) {
   );
 }
 
-// fit (móvil, pantalla fija): la cancha entera, con sus medidas de verdad, a la izquierda y tan alta como quepa; el
-// banquillo a la derecha, en una columna que se desliza hacia abajo; las gradas, más abajo, deslizando la tarjeta.
-// action: un botón al lado del título (en el móvil, abrir la lista de jugadores).
-export default function CourtBoard({ players, family = [], canEdit, beach, onMove, onChangePosition, fit = false, action = null }) {
+// La pista entera, la leyenda de colores encima y el banquillo debajo; las gradas, al final.
+// fit (móvil, pantalla fija): sin tarjeta alrededor; la pista, tan alta como quepa sin tapar el banquillo, que va
+// en una fila que se desliza de lado. Las gradas, deslizando hacia abajo.
+// Las imágenes de los personajes de la plantilla, según van llegando (las guardadas, al momento).
+function useSprites(players, female) {
+  const [sprites, setSprites] = useState({});
+  useEffect(() => {
+    if (!SPRITES) return undefined;
+    let alive = true;
+    players.forEach((player) => {
+      spriteFor(player, female).then((url) => {
+        if (alive && url) setSprites((current) => (current[player.id] === url ? current : { ...current, [player.id]: url }));
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [players, female]);
+  return sprites;
+}
+
+export default function CourtBoard({ players, family = [], canEdit, beach, female = false, onMove, onChangePosition, fit = false }) {
   const courtRef = useRef(null);
   const dragRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -197,6 +304,40 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
   // En el móvil la explicación se abre con ⓘ (para dejarle sitio a la cancha); en el resto se ve siempre.
   const [helpOpen, setHelpOpen] = useState(false);
   const draggingId = drag?.player.id;
+  const sprites = useSprites(players, female);
+  // Las posturas de la zancada de quien se ha arrastrado (se piden al empezar a arrastrarlo).
+  const [steps, setSteps] = useState({});
+  // Tamaño del hueco de la pista: de ahí sale lo grande que se dibuja.
+  const [box, setBox] = useState({ width: 320, height: 0 });
+  useLayoutEffect(() => {
+    const element = courtRef.current;
+    if (!element) return undefined;
+    const measure = () => {
+      const width = element.clientWidth || 320;
+      const height = fit ? element.parentElement?.clientHeight ?? 0 : 0;
+      setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (fit && element.parentElement) observer.observe(element.parentElement);
+    return () => observer.disconnect();
+  }, [fit]);
+  const layout = courtLayout(box.width, box.height);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  // Dónde caería al soltarlo (en la pista, de 0 a 1), o null si queda fuera.
+  const pointOnCourt = (clientX, clientY) => {
+    const element = courtRef.current;
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    const { w, cx, cy } = layoutRef.current;
+    const point = unprojectCourt((clientX - rect.left - cx) / w, (clientY - rect.top - cy) / w);
+    return point.u >= 0 && point.u <= 1 && point.v >= 0 && point.v <= 1 ? point : null;
+  };
+  const pointRef = useRef(pointOnCourt);
+  pointRef.current = pointOnCourt;
 
   useEffect(() => {
     if (!draggingId) return undefined;
@@ -232,7 +373,11 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
       if (!current) return;
       const moved =
         current.moved || Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > DRAG_THRESHOLD;
-      dragRef.current = { ...current, x: event.clientX, y: event.clientY, moved };
+      // Lo que lleva andado (para el paso que toca) y hacia qué lado mira (el último movimiento claro de lado).
+      const dx = event.clientX - current.x;
+      const travel = current.travel + Math.hypot(dx, event.clientY - current.y);
+      const facing = Math.abs(dx) > 1.5 ? Math.sign(dx) : current.facing;
+      dragRef.current = { ...current, x: event.clientX, y: event.clientY, moved, travel, facing };
       setDrag(dragRef.current);
       if (!moved) edgeDirection = 0;
       else if (event.clientY < EDGE_SCROLL_TOP) edgeDirection = -1;
@@ -249,16 +394,10 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
         return;
       }
 
-      // Se coloca donde se ve la chapa, no donde está el dedo.
-      const dropX = event.clientX;
-      const dropY = event.clientY - current.lift;
-      const rect = courtRef.current.getBoundingClientRect();
-      const onCourt = dropX >= rect.left && dropX <= rect.right && dropY >= rect.top && dropY <= rect.bottom;
-      if (onCourt) {
-        onMoveRef.current(current.player, {
-          x: clamp((dropX - rect.left) / rect.width),
-          y: clamp((dropY - rect.top) / rect.height),
-        });
+      // Se coloca donde se ven sus pies (o la chapa), no donde está el dedo.
+      const point = pointRef.current(event.clientX, event.clientY - current.lift);
+      if (point) {
+        onMoveRef.current(current.player, { x: clamp(point.u), y: clamp(point.v) });
       } else if (current.player.court) {
         onMoveRef.current(current.player, null);
       }
@@ -293,8 +432,15 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
       startY: event.clientY,
       lift: event.pointerType === "mouse" ? 0 : TOUCH_LIFT,
       moved: false,
+      travel: 0,
+      facing: -1,
     };
     setDrag(dragRef.current);
+    // La primera vez que se le arrastra se dibujan las posturas de su zancada (luego ya están guardadas).
+    if (SPRITES && sprites[player.id] && steps[player.id] === undefined) {
+      setSteps((current) => ({ ...current, [player.id]: null }));
+      walkFramesFor(player, female).then((frames) => setSteps((current) => ({ ...current, [player.id]: frames })));
+    }
   };
 
   // Un toque muy rápido puede soltarse antes de que la pista empiece a escuchar el arrastre:
@@ -327,105 +473,153 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
   const onCourt = players.filter((player) => player.court);
   const onBench = players.filter((player) => !player.court);
   const moving = drag?.moved ? drag : null;
+  const counter = (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className="text-xs font-semibold text-ink-muted">
+        <span className="font-score text-sm text-ink">{onCourt.length}</span> en pista
+      </span>
+      {canEdit && (
+        <IconButton
+          icon={Info}
+          size="sm"
+          label={helpOpen ? "Ocultar cómo se usa" : "Cómo se usa la pista"}
+          aria-expanded={helpOpen}
+          aria-controls="court-help"
+          onClick={() => setHelpOpen((open) => !open)}
+          className="-my-2 -mr-2"
+        />
+      )}
+    </span>
+  );
+  const help = canEdit && (
+    <p id="court-help" className={cx("rounded-control bg-raised px-3 py-2 text-xs text-ink-muted", !helpOpen && "sr-only")}>
+      Arrastra a cada jugador a donde quieras. Se guarda solo, y si lo sacas de la pista vuelve al banquillo. Tócalo para cambiar su puesto.
+      <span className="sr-only"> Con el teclado: flechas para mover, Intro para cambiar el puesto y Suprimir para devolverla al banquillo.</span>
+    </p>
+  );
 
   return (
     <section
       aria-labelledby="court-title"
-      className={fit ? "ui-card h-full min-h-0 overflow-y-auto overscroll-contain rounded-card bg-card p-3" : "ui-card rounded-card bg-card p-4 md:p-5"}
+      className={fit ? "no-scrollbar h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2" : "ui-card flex flex-col gap-3 rounded-card bg-card p-4 md:p-5"}
       data-testid="court-panel"
     >
-      <div className={fit ? "flex h-full min-h-[26rem] flex-col" : undefined}>
-      <div className={`flex shrink-0 justify-between gap-3 ${fit ? "items-center" : "items-baseline"}`}>
+      <div className={fit ? "flex h-full min-h-[26rem] flex-col gap-3" : "contents"}>
+      {/* En el móvil la pista empieza justo debajo de las pestañas: cuántos hay en pista y ⓘ van en el banquillo, y
+          la leyenda y la ayuda, debajo de él. */}
+      <div className={fit ? "sr-only" : "flex shrink-0 items-center justify-between gap-3"}>
         <h2 id="court-title" className="font-title text-lg leading-tight text-ink">Pista</h2>
-        <span className="flex items-center gap-1">
-          <p className="text-xs font-semibold text-ink-muted">{onCourt.length} en pista</p>
-          {action && <span className="ml-1">{action}</span>}
-          {fit && canEdit && (
-            <IconButton
-              icon={Info}
-              size="sm"
-              label={helpOpen ? "Ocultar cómo se usa" : "Cómo se usa la pista"}
-              aria-expanded={helpOpen}
-              aria-controls="court-help"
-              onClick={() => setHelpOpen((open) => !open)}
-              className="-my-2 -mr-2"
-            />
-          )}
-        </span>
+        {!fit && counter}
       </div>
-      {canEdit && (
-        <p id="court-help" className={cx("mt-1 shrink-0 text-xs text-ink-muted", fit && !helpOpen && "sr-only")}>
-          Arrastra cada chapa a donde quieras. Se guarda sola, y si la sacas de la pista vuelve al banquillo. Tócala para cambiar su puesto.
-          <span className="sr-only"> Con el teclado: flechas para mover, Intro para cambiar el puesto y Suprimir para devolverla al banquillo.</span>
-        </p>
-      )}
+      {!fit && <PositionLegend players={players} />}
+      {!fit && help}
 
-      {/* fit: la cancha a la izquierda con sus medidas de verdad (tan alta como quepa) y el banquillo a la derecha. */}
-      <div className={fit ? "mt-2 flex min-h-0 flex-1 gap-2" : undefined} style={fit ? { containerType: "size" } : undefined}>
-      <div
-        ref={courtRef}
-        data-testid="court"
-        // isolate: el orden de las chapas solo cuenta dentro de la pista, nunca por encima del menú.
-        // force-dark: la pista, el banquillo y las gradas van siempre en oscuro (como la pizarra y el directo).
-        className={`going-court force-dark relative isolate overflow-hidden rounded-inner ${fit ? "shrink-0" : "mx-auto mt-3 w-full max-w-sm"} ${beach ? "going-court-beach" : ""}`}
-        // Con fit: 100 de ancho por 190 de largo, del alto que haya, dejando sitio al banquillo (6,5 rem) a la derecha.
-        style={fit ? { aspectRatio: "100 / 190", height: "min(100cqh, (100cqw - 7rem) * 190 / 100)" } : { aspectRatio: "100 / 190" }}
-      >
-        <CourtDrawing beach={beach} />
-        {onCourt.map((player) => (
+      {/* La pista inclinada, tan grande como quepa (en el móvil, en el hueco que queda), con cada uno de pie en su sitio. */}
+      <div className={fit ? "min-h-[18rem] flex-1" : undefined}>
+        <div
+          ref={courtRef}
+          data-testid="court"
+          // isolate: el orden de los jugadores solo cuenta dentro de la pista, nunca por encima del menú.
+          // force-dark: la pista, el banquillo y las gradas van siempre en oscuro (como la pizarra y el directo).
+          className="force-dark relative isolate w-full overflow-x-clip"
+          style={{ height: fit ? "100%" : layout.height }}
+        >
           <div
-            key={player.id}
-            className="absolute -translate-x-1/2 -translate-y-[22px]"
+            aria-hidden="true"
+            className={cx("going-court absolute overflow-hidden rounded-inner shadow-[0_24px_40px_rgba(0,0,0,0.45)]", beach && "going-court-beach")}
             style={{
-              left: `${player.court.x * 100}%`,
-              top: `${player.court.y * 100}%`,
-              zIndex: 1 + Math.round(player.court.y * 100),
+              width: layout.w,
+              height: layout.w * LONG,
+              left: layout.cx - layout.w / 2,
+              top: layout.cy - (layout.w * LONG) / 2,
+              transform: `perspective(${layout.w * DEPTH}px) rotateX(${TILT}rad)`,
             }}
           >
-            <Token
-              player={player}
-              canEdit={canEdit}
-              compact={fit}
-              hidden={moving?.player.id === player.id}
-              onPointerDown={startDrag}
-              onPointerUp={endTap}
-              onKeyDown={handleTokenKey}
-            />
+            <CourtDrawing beach={beach} />
           </div>
-        ))}
+          {onCourt.map((player) => {
+            const at = projectCourt(player.court.x, player.court.y);
+            const sprite = sprites[player.id];
+            const left = layout.cx + at.x * layout.w;
+            const top = layout.cy + at.y * layout.w;
+            const layer = 1 + Math.round(player.court.y * 100);
+            return (
+              <div key={player.id}>
+                {sprite && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute rounded-[50%] bg-black/40 blur-[2px]"
+                    style={{ left, top, width: 30 * at.s, height: 10 * at.s, transform: "translate(-50%, -50%)", zIndex: layer }}
+                  />
+                )}
+                <div
+                  className="absolute"
+                  style={{
+                    left,
+                    top,
+                    zIndex: layer,
+                    // Con personaje, los pies en su sitio; con chapa, el centro de la chapa.
+                    // La figura se hace más grande o más pequeña por dentro (así su nombre no cambia de tamaño).
+                    transform: sprite ? "translate(-50%, -100%)" : `translate(-50%, -22px) scale(${at.s})`,
+                    transformOrigin: "50% 22px",
+                  }}
+                >
+                  <Token
+                    player={player}
+                    sprite={sprite}
+                    size={at.s}
+                    canEdit={canEdit}
+                    hidden={moving?.player.id === player.id}
+                    onPointerDown={startDrag}
+                    onPointerUp={endTap}
+                    onKeyDown={handleTokenKey}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <div
-        className={`force-dark rounded-card bg-raised text-ink ${fit ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "mx-auto mt-3 max-w-sm p-3"}`}
-        data-testid="court-bench"
-      >
-        <h3 className="flex shrink-0 items-baseline justify-between gap-1 font-display text-sm font-extrabold text-ink">
-          Banquillo <span className="font-body text-xs font-semibold text-ink-muted">{onBench.length}</span>
-        </h3>
+      {/* Banquillo: debajo de la pista; en el móvil, una fila que se desliza de lado. */}
+      <div className={cx("force-dark mx-auto w-full shrink-0 rounded-card bg-raised text-ink", fit ? "px-3 pb-1 pt-2" : "max-w-sm p-3")} data-testid="court-bench">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex items-baseline gap-1.5 font-title text-sm text-ink">
+            Banquillo <span className="font-body text-xs font-semibold text-ink-muted">{onBench.length}</span>
+          </h3>
+          {fit && counter}
+        </div>
         {onBench.length === 0 ? (
-          <p className="mt-1 text-sm text-ink-muted">No hay nadie en el banquillo.</p>
+          <p className="mt-1 pb-1 text-sm text-ink-muted">Están todos en la pista.</p>
         ) : (
-          <div className={fit ? "no-scrollbar -mx-2 mt-1.5 flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto overscroll-contain px-2 pb-1" : "mt-2 flex flex-wrap gap-x-1.5 gap-y-2"}>
+          <div className={fit ? "no-scrollbar -mx-3 mt-1 flex gap-1 overflow-x-auto overscroll-contain px-3 pb-6" : "mt-2 flex flex-wrap gap-x-2 gap-y-7 pb-6"}>
             {onBench.map((player) => (
-              <Token
-                key={player.id}
-                player={player}
-                canEdit={canEdit}
-                compact={fit}
-                hidden={moving?.player.id === player.id}
-                onPointerDown={startDrag}
-                onPointerUp={endTap}
-                onKeyDown={handleTokenKey}
-              />
+              <div key={player.id} className="flex shrink-0 justify-center" style={{ minWidth: sprites[player.id] ? (fit ? 68 : 76) : undefined }}>
+                <Token
+                  player={player}
+                  sprite={sprites[player.id]}
+                  size={fit ? 0.72 : 1}
+                  canEdit={canEdit}
+                  hidden={moving?.player.id === player.id}
+                  onPointerDown={startDrag}
+                  onPointerUp={endTap}
+                  onKeyDown={handleTokenKey}
+                />
+              </div>
             ))}
           </div>
         )}
       </div>
-      </div>
 
       </div>
 
-      <CourtStands family={family} />
+      {fit && (
+        <div className="mt-3 space-y-3">
+          <PositionLegend players={players} />
+          {help}
+        </div>
+      )}
+      <div className={fit ? "mt-3" : undefined}><CourtStands family={family} /></div>
 
       {picking && (
         <PositionPicker
@@ -438,15 +632,31 @@ export default function CourtBoard({ players, family = [], canEdit, beach, onMov
         />
       )}
 
-      {moving && (
-        <div
-          aria-hidden="true"
-          className="force-dark pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[22px]"
-          style={{ left: moving.x, top: moving.y - moving.lift }}
-        >
-          <Badge player={moving.player} lifted />
-        </div>
-      )}
+      {moving && (() => {
+        const sprite = sprites[moving.player.id];
+        if (!sprite) {
+          return (
+            <div aria-hidden="true" className="force-dark pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[22px]" style={{ left: moving.x, top: moving.y - moving.lift }}>
+              <Badge player={moving.player} lifted />
+            </div>
+          );
+        }
+        // Va andando: con sus posturas de la zancada si ya están (un paso cada 14 px), y si no, balanceándose.
+        // Del tamaño que tendría en ese punto de la pista.
+        const frames = steps[moving.player.id];
+        const frame = frames ? frames[Math.floor(moving.travel / 14) % WALK_FRAMES] : sprite;
+        const point = pointOnCourt(moving.x, moving.y - moving.lift);
+        const scale = point ? projectCourt(point.u, point.v).s : 1;
+        return (
+          <div
+            aria-hidden="true"
+            className="force-dark pointer-events-none fixed z-50"
+            style={{ left: moving.x, top: moving.y - moving.lift, transform: "translate(-50%, -100%)" }}
+          >
+            <Figure player={moving.player} src={frame} size={scale * 1.08} flip={frames ? moving.facing > 0 : false} walking={!frames} />
+          </div>
+        );
+      })()}
     </section>
   );
 }

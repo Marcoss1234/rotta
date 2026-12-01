@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { motion } from "framer-motion";
-import { LayoutGrid, Link2, Mail, Phone, UserPlus, Users } from "lucide-react";
+import { ChevronRight, LayoutGrid, Link2, Mail, Phone, UserPlus, Users } from "lucide-react";
 import InviteDialog from "@/app/components/InviteDialog.jsx";
 import { useSearchParams } from "react-router-dom";
 import { createPlayer, deletePlayer, listPlayers, listTeamFamily, listTeams, updatePlayer } from "@/app/api.js";
@@ -9,11 +9,11 @@ import CourtBoard from "@/app/components/CourtBoard.jsx";
 import RosterTabs from "@/app/components/board/RosterTabs.jsx";
 import PlayerDialog from "@/app/components/PlayerDialog.jsx";
 import PlayerProfileDialog from "@/app/components/PlayerProfileDialog.jsx";
-import { GroupPicker, PositionTag, positionTone, RankingHero } from "@/app/components/RankingVisuals.jsx";
-import { isStaff, POSITIONS } from "@/app/roles.js";
-import { isBeachTeam } from "@/app/teams.js";
+import { GroupPicker, positionTone, RankingHero } from "@/app/components/RankingVisuals.jsx";
+import { isStaff } from "@/app/roles.js";
+import { isBeachTeam, isFemaleTeam } from "@/app/teams.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
-import { Button, cx, Dialog, EmptyState, IconButton, Notice, TabPanel, Tabs, TeamSelect } from "@/app/ui/index.js";
+import { Button, cx, EmptyState, IconButton, Notice, TabPanel, Tabs, TeamSelect } from "@/app/ui/index.js";
 
 // En el ordenador (desde 1024 px) la pista y los jugadores van en dos columnas; en el móvil y la tableta, en dos
 // vistas para no tener que bajar por toda la pista, el banquillo y las gradas hasta llegar a la lista.
@@ -23,15 +23,23 @@ const PHONE = "(max-width: 767px)";
 
 const playersLabel = (count) => (count === 1 ? "1 jugador" : `${count} jugadores`);
 
-// El dorsal, grande y neutro (en gris, para que el nombre mande); el color del club solo en una rayita debajo.
+// La lista va por puestos, en el orden en que se forma un equipo; dentro de cada puesto, por dorsal.
+const LIST_ORDER = ["Colocador", "Opuesto", "Receptor", "Central", "Líbero", "Sin definir"];
+const byDorsal = (a, b) => (a.number ?? 999) - (b.number ?? 999) || a.name.localeCompare(b.name, "es");
+function groupByPosition(players) {
+  const known = new Set(LIST_ORDER);
+  return LIST_ORDER.map((position) => ({
+    position,
+    players: players.filter((player) => (known.has(player.position) ? player.position : "Sin definir") === position).sort(byDorsal),
+  })).filter((group) => group.players.length > 0);
+}
+
+// El dorsal a la izquierda, grande y neutro (en gris, para que el nombre mande). Sin dorsal, una raya.
 function Dorsal({ number }) {
-  if (number === null || number === undefined) return null;
+  const has = number !== null && number !== undefined;
   return (
-    <span className="flex w-10 shrink-0 flex-col items-center gap-1">
-      <span className="font-score text-2xl leading-none text-ink-muted">
-        <span className="sr-only">Dorsal </span>{number}
-      </span>
-      <span aria-hidden="true" className="h-1 w-5 rounded-full bg-club" />
+    <span className="w-7 shrink-0 text-center font-score text-xl leading-none text-ink-muted">
+      {has ? <><span className="sr-only">Dorsal </span>{number}</> : <span aria-hidden="true">–</span>}
     </span>
   );
 }
@@ -40,17 +48,19 @@ function PlayerCardContent({ player }) {
   const preferred = player.preferred_positions.filter((position) => position !== player.position);
   return (
     <>
+      <Dorsal number={player.number} />
       <Avatar name={player.name} picture={player.picture} className="h-10 w-10 text-sm" />
       <span className="min-w-0 flex-1 text-left">
         <span className="block break-words font-title text-base leading-tight text-ink">{player.name}</span>
-        <span className="mt-1 flex flex-wrap items-center gap-1">
-          <PositionTag position={player.position} />
-          {preferred.map((position) => (
-            <span key={position} className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink-muted ring-1 ring-inset ring-line">
-              <span className="sr-only">También prefiere </span>{position}
-            </span>
-          ))}
-        </span>
+        {preferred.length > 0 && (
+          <span className="mt-1 flex flex-wrap items-center gap-1">
+            {preferred.map((position) => (
+              <span key={position} className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink-muted ring-1 ring-inset ring-line">
+                <span className="sr-only">También </span>{position}
+              </span>
+            ))}
+          </span>
+        )}
         {/* El contacto solo llega del servidor a entrenadores y administradores. */}
         {(player.phone || player.email) && (
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-muted">
@@ -63,39 +73,20 @@ function PlayerCardContent({ player }) {
           </span>
         )}
       </span>
-      <Dorsal number={player.number} />
+      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
     </>
   );
 }
 
-// Cuántos hay en cada puesto, encima de la lista: el número grande y el punto del color de la posición.
-function SquadSummary({ players }) {
-  const counts = POSITIONS
-    .map((position) => ({ position, count: players.filter((player) => player.position === position).length }))
-    .filter(({ count }) => count > 0);
-  if (counts.length === 0) return null;
+// hideTitle: en el móvil y la tableta el título ya lo dice la pestaña.
+function PlayerList({ players, teamId, canEdit, onOpen, onAdd, onInvite, hideTitle = false }) {
+  const groups = groupByPosition(players);
   return (
-    <ul aria-label="Jugadores por posición" className="flex flex-wrap gap-1.5">
-      {counts.map(({ position, count }) => (
-        <li key={position} className="flex items-center gap-1.5 rounded-control bg-raised py-1 pl-2.5 pr-3">
-          <span aria-hidden="true" className={cx("h-2 w-2 rounded-full", positionTone(position).dot)} />
-          <span className="font-score text-base leading-none text-ink">{count}</span>
-          <span className="text-sm font-semibold text-ink-muted">{position}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// inSheet: dentro de la hoja del móvil, que ya lleva su título.
-function PlayerList({ players, teamId, canEdit, onOpen, onAdd, onInvite, inSheet = false }) {
-  return (
-    <section aria-labelledby={inSheet ? undefined : "squad-title"} aria-label={inSheet ? "Jugadores" : undefined} className="space-y-3">
-      <div className={cx("flex items-baseline justify-between gap-3", inSheet && "hidden")}>
+    <section aria-labelledby="squad-title" className="space-y-3">
+      <div className={cx("flex items-baseline justify-between gap-3", hideTitle && "sr-only")}>
         <h2 id="squad-title" className="font-title text-lg leading-tight text-ink">Jugadores</h2>
         <p className="text-xs font-semibold text-ink-muted">{playersLabel(players.length)}</p>
       </div>
-      <SquadSummary players={players} />
       {players.length === 0 ? (
         <EmptyState action={canEdit && (
           <div className="flex flex-wrap gap-2">
@@ -106,38 +97,47 @@ function PlayerList({ players, teamId, canEdit, onOpen, onAdd, onInvite, inSheet
           {canEdit ? "Este equipo aún no tiene jugadores. Añade el primero." : "Este equipo aún no tiene jugadores."}
         </EmptyState>
       ) : (
-        // Un solo bloque con filas (Premium deportivo, compacto): no una tarjeta por jugador.
-        <ul key={teamId} className="ui-card divide-y divide-line overflow-hidden rounded-card bg-card" data-testid="roster-list">
-          {players.map((player, index) => (
-            <motion.li
-              key={player.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(index * 0.03, 0.3), duration: 0.25 }}
-            >
-              <button
-                type="button"
-                onClick={() => onOpen(player)}
-                aria-label={`Ver la ficha de ${player.name}`}
-                className={cx(
-                  "flex min-h-[3.75rem] w-full items-center gap-3 px-3 py-2.5 transition-ui",
-                  "hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rotta-text",
-                )}
-              >
-                <PlayerCardContent player={player} />
-              </button>
-            </motion.li>
+        // Un solo bloque por puesto, con su título (punto de color, puesto y cuántos) y filas dentro.
+        <div key={teamId} className="space-y-4" data-testid="roster-list">
+          {groups.map((group, groupIndex) => (
+            <section key={group.position} aria-label={`${group.position}: ${playersLabel(group.players.length)}`}>
+              <h3 className="mb-1.5 flex items-center gap-2 px-1 text-xs font-semibold text-ink-muted">
+                <span aria-hidden="true" className={cx("h-2 w-2 rounded-full", positionTone(group.position).dot)} />
+                <span className="text-ink">{group.position}</span>
+                <span>{group.players.length}</span>
+              </h3>
+              <ul className="ui-card divide-y divide-line overflow-hidden rounded-card bg-card">
+                {group.players.map((player, index) => (
+                  <motion.li
+                    key={player.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min((groupIndex * 2 + index) * 0.03, 0.3), duration: 0.25 }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpen(player)}
+                      aria-label={`Ver la ficha de ${player.name}`}
+                      className={cx(
+                        "flex min-h-14 w-full items-center gap-3 px-3 py-2 transition-ui",
+                        "hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rotta-text",
+                      )}
+                    >
+                      <PlayerCardContent player={player} />
+                    </button>
+                  </motion.li>
+                ))}
+              </ul>
+            </section>
           ))}
-          {/* A4: el enlace de invitación del equipo, al final de la lista (sin franja propia). */}
+          {/* A4: el enlace de invitación del equipo, al final de la lista. */}
           {canEdit && (
-            <li>
-              <button type="button" onClick={onInvite} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm font-semibold text-club-ui transition-ui hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rotta-text">
-                <Link2 aria-hidden="true" className="h-5 w-5" />
-                Invitar al equipo con un enlace
-              </button>
-            </li>
+            <button type="button" onClick={onInvite} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-club-ui ring-1 ring-inset ring-line transition-ui hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text">
+              <Link2 aria-hidden="true" className="h-4 w-4" />
+              Invitar al equipo con un enlace
+            </button>
           )}
-        </ul>
+        </div>
       )}
     </section>
   );
@@ -170,9 +170,7 @@ export default function RosterPage({ user, onAccessLost }) {
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [inviting, setInviting] = useState(false);
-  const [view, setView] = useState("pista");
-  // Móvil: la lista de jugadores se abre en una hoja desde abajo (la pantalla es para la cancha y el banquillo).
-  const [listOpen, setListOpen] = useState(false);
+  const [view, setView] = useState("jugadores");
   const viewsId = useId();
   const wide = useMediaQuery(WIDE);
   const phone = useMediaQuery(PHONE);
@@ -299,21 +297,16 @@ export default function RosterPage({ user, onAccessLost }) {
       family={family}
       canEdit={canEdit}
       beach={isBeachTeam(teamId)}
+      female={isFemaleTeam(teamId)}
       onMove={moveOnCourt}
       onChangePosition={changePosition}
       fit={phone}
-      action={phone && (
-        <Button variant="secondary" size="sm" icon={Users} onClick={() => setListOpen(true)}>
-          Jugadores <span className="ui-count rounded-full bg-club px-1.5 text-xs font-bold leading-5 text-on-club">{players.length}</span>
-        </Button>
-      )}
     />
   );
-  const list = players && <PlayerList players={players} teamId={teamId} canEdit={canEdit} onOpen={setViewing} onAdd={openAdd} onInvite={() => setInviting(true)} />;
+  const list = players && <PlayerList players={players} teamId={teamId} canEdit={canEdit} hideTitle={!wide} onOpen={setViewing} onAdd={openAdd} onInvite={() => setInviting(true)} />;
 
-  // Pantalla fija en el móvil (Premium deportivo): arriba la cabecera, Plantilla o Pizarra, el equipo y Pista o
-  // Jugadores; debajo, la cancha entera ajustada al alto que queda (con el banquillo debajo) o la lista, que se
-  // desliza por dentro. En escritorio, cancha y lista lado a lado.
+  // Pantalla fija en el móvil (Premium deportivo): arriba equipo, Plantilla | Pizarra y Añadir; debajo, Jugadores o
+  // Pista, y lo elegido se desliza por dentro. En escritorio, pista y lista lado a lado.
   return (
     <div className={phone ? "flex h-full min-h-0 flex-col gap-2.5" : "space-y-5"}>
       {/* En el móvil, Plantilla | Pizarra van en la línea de la cabecera (el equipo ya se ve en sus botones). */}
@@ -351,47 +344,24 @@ export default function RosterPage({ user, onAccessLost }) {
         </div>
       )}
 
-      {players && phone && <div className="min-h-0 flex-1">{court}</div>}
-
-      {players && phone && listOpen && (
-        <Dialog title="Jugadores" description={playersLabel(players.length)} placement="auto" onClose={() => setListOpen(false)}>
-          <PlayerList
-            players={players}
-            teamId={teamId}
-            canEdit={canEdit}
-            inSheet
-            onOpen={(player) => {
-              setListOpen(false);
-              setViewing(player);
-            }}
-            onAdd={() => {
-              setListOpen(false);
-              openAdd();
-            }}
-            onInvite={() => {
-              setListOpen(false);
-              setInviting(true);
-            }}
-          />
-        </Dialog>
-      )}
-
       {inviting && team && <InviteDialog team={team} onClose={() => setInviting(false)} />}
 
-      {players && !wide && !phone && (
-        <div className="space-y-4">
+      {/* Móvil y tableta: Jugadores (lo primero que se busca en una plantilla) o Pista. */}
+      {players && !wide && (
+        <div className={phone ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-4"}>
           <Tabs
             id={viewsId}
-            label="Ver la pista o la lista de jugadores"
+            label="Ver la lista de jugadores o la pista"
             value={view}
             onChange={setView}
+            className="shrink-0"
             items={[
-              { id: "pista", label: "Pista", icon: LayoutGrid },
               { id: "jugadores", label: "Jugadores", icon: Users, count: players.length },
+              { id: "pista", label: "Pista", icon: LayoutGrid },
             ]}
           />
-          <TabPanel tabsId={viewsId} tab="pista" value={view}>{court}</TabPanel>
-          <TabPanel tabsId={viewsId} tab="jugadores" value={view}>{list}</TabPanel>
+          <TabPanel tabsId={viewsId} tab="jugadores" value={view} className={phone ? "no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2" : undefined}>{list}</TabPanel>
+          <TabPanel tabsId={viewsId} tab="pista" value={view} className={phone ? "min-h-0 flex-1" : undefined}>{court}</TabPanel>
         </div>
       )}
 

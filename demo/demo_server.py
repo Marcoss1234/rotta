@@ -39,6 +39,7 @@ import attendance  # noqa: E402
 import auth  # noqa: E402
 import coins as coins_module  # noqa: E402
 import honors  # noqa: E402
+import limits  # noqa: E402
 import players as players_module  # noqa: E402
 import privacy  # noqa: E402
 import ranking  # noqa: E402
@@ -48,6 +49,10 @@ from server import app  # noqa: E402
 from teams import EXAMPLE_STRUCTURE, use_club_structure  # noqa: E402
 
 
+
+# Al llenar el club de la demo se hacen cientos de cambios en segundos con la misma sesión: sin esto, el límite
+# de ritmo (backend/limits.py) la corta con un 429 y la demo no arranca.
+limits.WRITES_PER_MINUTE = 100_000
 
 CLUB_TIME = attendance.CLUB_TIME
 TODAY = datetime.now(CLUB_TIME).date()
