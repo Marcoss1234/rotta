@@ -1610,10 +1610,6 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
 
     const tick = (now) => {
       // Con el contexto de dibujo perdido (poca memoria, otra app) no se dibuja nada hasta que vuelva: dibujar con él muerto da errores.
-      if (renderer.getContext().isContextLost()) {
-        state.frame = requestAnimationFrame(tick);
-        return;
-      }
       const current = latest.current;
       syncProps(current);
       syncPlayers(current, now);
@@ -1650,7 +1646,8 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         view.position.add(jolt);
         state.shake *= 0.86;
       }
-      renderer.render(scene, view);
+      // Con el contexto de dibujo perdido (poca memoria, otra app) no se dibuja hasta que vuelva: dibujar con él muerto da errores.
+      if (!renderer.getContext().isContextLost()) renderer.render(scene, view);
       // Si la pestaña estaba oculta, el primer fotograma no cuenta.
       if (document.hidden) quality.last = 0;
       else adaptQuality(now);
