@@ -33,8 +33,12 @@ export function unprojectCourt(x, y, tilt = TILT) {
 // Alto de la figura en px a tamaño 1, y el sitio que hay que dejar abajo (sus nombres).
 const FIGURE_H = 72;
 // En el ordenador la pista va en una columna y los personajes se veían pequeños: allí van más grandes.
-const DESKTOP_FIGURE = 1.22;
-const PHONE_FIGURE = 0.95;
+// Los personajes crecen con la pista, con la proporción del móvil (que se ve bien): en el ordenador, con una pista
+// más grande, se veían pequeños.
+// (El personaje llena ahora todo el alto de su imagen; antes, un 70 %: de ahí 0,68 en vez de 0,95.)
+const PHONE_FIGURE = 0.68;
+const PHONE_COURT_W = 280;
+const figureFor = (w) => Math.min(1.3, Math.max(0.6, (PHONE_FIGURE * w) / PHONE_COURT_W));
 const FOOTROOM = 24;
 // Lo grande que sale la pista con una inclinación: arriba se deja sitio para que asomen los del fondo.
 function sizeWith(tilt, width, height, figure) {
@@ -352,8 +356,9 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
     if (fit && element.parentElement) observer.observe(element.parentElement);
     return () => observer.disconnect();
   }, [fit]);
-  // Tamaño de los personajes: en el móvil el de siempre; en el ordenador, más grandes.
-  const figure = fit ? PHONE_FIGURE : DESKTOP_FIGURE;
+  // Tamaño de los personajes según lo grande que sale la pista (dos pasadas: el sitio de arriba depende de ellos).
+  // En el ordenador, un poco más (se mira desde más lejos que el móvil).
+  const figure = figureFor(courtLayout(box.width, box.height, fit ? PHONE_FIGURE : 1.2).w) * (fit ? 1 : 1.15);
   const layout = courtLayout(box.width, box.height, figure);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -651,7 +656,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
                 <Token
                   player={player}
                   sprite={sprites[player.id]}
-                  size={fit ? 0.58 : 1.2}
+                  size={fit ? 0.42 : 0.85}
                   canEdit={canEdit}
                   hidden={moving?.player.id === player.id}
                   onPointerDown={startDrag}
