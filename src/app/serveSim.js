@@ -213,7 +213,8 @@ export function simulateServe(shot, wind, seed, over = {}) {
     seed: seed >>> 0,
     ms: Math.round(result.t * k),
     k: samples,
-    land: { x: round((result.land.u + COURT_W / 2) / COURT_W, 4), depth: round(result.land.s / COURT_L, 4) },
+    // En la red: depth -0,01 (falta, como un saque que no llega a la red).
+    land: { x: round((result.land.u + COURT_W / 2) / COURT_W, 4), depth: result.net ? -0.01 : round(result.land.s / COURT_L, 4) },
     net: result.net,
     spin: { top: round(spin.top, 3), side: round(spin.side, 3) },
     speed: round(launch.speed, 2),

@@ -244,7 +244,7 @@ def simulate_serve(shot, wind, seed, over=None):
         "seed": seed & 0xFFFFFFFF,
         "ms": int(_round(result["t"] * k, 0)),
         "k": samples,
-        "land": {"x": _round((result["land"]["u"] + COURT_W / 2) / COURT_W, 4), "depth": _round(result["land"]["s"] / COURT_L, 4)},
+        "land": {"x": _round((result["land"]["u"] + COURT_W / 2) / COURT_W, 4), "depth": -0.01 if result["net"] else _round(result["land"]["s"] / COURT_L, 4)},
         "net": result["net"],
         "spin": {"top": _round(spin["top"], 3), "side": _round(spin["side"], 3)},
         "speed": _round(launch["speed"], 2),

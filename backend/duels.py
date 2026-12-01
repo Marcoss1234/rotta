@@ -30,6 +30,7 @@ from database import get_db
 from honors import crowns_by_user, give_coins
 from notifications import send_notifications
 from players import require_approved
+from serve_sim import simulate_serve, sim_config
 
 CLUB_TIME = ZoneInfo("Europe/Madrid")
 SERVES = 5
@@ -66,6 +67,41 @@ CURVE_SIDE = 0.35
 FLOAT_WOBBLE_SIDE = 0.10
 FLOAT_WOBBLE_DEPTH = 0.07
 
+# Física nueva del saque (fase B): apagada de serie (el vuelo es el de siempre). Se enciende para todos con DUEL_SIM=on o, en cada
+# duelo, al retar (`Challenge.sim`, si DUEL_SIM_CLIENT no es «off»). El duelo guarda los ajustes con los que se creó: los dos jugadores
+# y la reproducción usan siempre esos, aunque luego cambie el entorno. Ajustes por entorno: DUEL_SIM_ARCADE, DUEL_SIM_PULL,
+# DUEL_SIM_DEPTH (length|speed), DUEL_SIM_TIMESCALE.
+SIM_KEYS = ("on", "arcade", "pull", "depth", "timeScale")
+
+
+def env_sim():
+    """Los ajustes de la física del saque que dice el entorno (los de serie si no dice nada)."""
+    over = {"on": os.getenv("DUEL_SIM", "off").lower() == "on"}
+    for key, name in (("arcade", "DUEL_SIM_ARCADE"), ("pull", "DUEL_SIM_PULL"), ("timeScale", "DUEL_SIM_TIMESCALE")):
+        if os.getenv(name):
+            try:
+                over[key] = float(os.getenv(name))
+            except ValueError:
+                pass
+    if os.getenv("DUEL_SIM_DEPTH"):
+        over["depth"] = os.getenv("DUEL_SIM_DEPTH")
+    cfg = sim_config(over)
+    return {key: cfg[key] for key in SIM_KEYS}
+
+
+def allow_client_sim():
+    return os.getenv("DUEL_SIM_CLIENT", "on").lower() != "off"
+
+
+def duel_sim(requested):
+    """Los ajustes de este duelo: los del entorno y, si se permite y los pide quien reta, los suyos (limitados). None = vuelo de siempre."""
+    over = dict(env_sim())
+    if requested is not None and allow_client_sim():
+        over.update({key: value for key, value in requested.items() if value is not None and key in SIM_KEYS})
+    cfg = sim_config(over)
+    return {key: cfg[key] for key in SIM_KEYS} if cfg["on"] else None
+
+
 # Quién juega en cada turno y qué hace.
 TURN_TODO = {1: "serve", 2: "receive+serve", 3: "receive"}
 LAST_TURN = 3
@@ -87,6 +123,9 @@ class Serve(BaseModel):
     kind: Literal["power", "float"] = "power"
     # La forma del trazo del dedo (desvío a un lado en 8 puntos del recorrido, de -1 a 1): solo para dibujar el vuelo igual que el trazo.
     path: Optional[List[Annotated[float, Field(ge=-1, le=1)]]] = Field(default=None, max_length=8)
+    # Solo con la física nueva: la velocidad del dedo (de 0 a 1) y el efecto de arriba/abajo (de -1 a 1). Opcionales: sin ellos, el saque es el de siempre.
+    vel: Optional[Unit] = None
+    top: Optional[Annotated[float, Field(ge=-1, le=1)]] = None
 
 
 class Reception(BaseModel):
@@ -99,10 +138,23 @@ class Reception(BaseModel):
     time: Annotated[int, Field(ge=0, le=10000)]
 
 
+class SimSwitch(BaseModel):
+    """Los ajustes de la física del saque que pide quien reta (todo opcional; se limitan en `sim_config`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    on: Optional[bool] = None
+    arcade: Optional[Annotated[float, Field(ge=0.5, le=3)]] = None
+    pull: Optional[Annotated[float, Field(ge=0, le=1)]] = None
+    depth: Optional[Literal["length", "speed"]] = None
+    timeScale: Optional[Annotated[float, Field(ge=0.8, le=2.5)]] = None
+
+
 class Challenge(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rival_id: str = Field(min_length=1, max_length=64)
+    sim: Optional[SimSwitch] = None
 
 
 class Play(BaseModel):
@@ -177,7 +229,8 @@ def is_received(shot, reception, index):
     if not reception:
         return False
     kind = shot.get("kind", "power")
-    if reception["time"] > flight_ms(index, kind) + TIME_GRACE_MS:
+    flight = (shot.get("sim") or {}).get("ms") or flight_ms(index, kind)  # con la física nueva, lo que dura el vuelo guardado
+    if reception["time"] > flight + TIME_GRACE_MS:
         return False
     scale = FLOAT_BOX_SCALE if kind == "float" else 1
     return abs(reception["x"] - shot["x"]) <= RECEIVE_HALF_WIDTH * scale and abs(reception["depth"] - shot["depth"]) <= RECEIVE_HALF_DEPTH * scale
@@ -191,15 +244,25 @@ def judge(shot, reception, index):
     return "received" if is_received(shot, reception, index) else "ace"
 
 
-def score_serves(serves, winds):
+def score_serves(serves, winds, sim=None):
+    """Dónde cae cada saque y cuántos puntos vale. Con `sim` (los ajustes de física del duelo) se calcula el vuelo entero, con la
+    semilla del saque, y se guarda con él: es lo que se reproduce después, sin recalcular."""
     shots = []
     for serve, wind in zip(serves, winds):
         curve, kind = serve.get("curve", 0.0), serve.get("kind", "power")
-        x, depth = landing(serve["aim"], serve["power"], wind, curve, kind)
+        flight = None
+        if sim:
+            flight = simulate_serve(serve, wind, wind.get("sd", 0), sim)
+            x, depth = flight["land"]["x"], flight["land"]["depth"]
+        else:
+            x, depth = landing(serve["aim"], serve["power"], wind, curve, kind)
         points = points_at(x, depth)
         if kind == "float":
             points = min(points, FLOAT_MAX_POINTS)
-        shots.append({"aim": serve["aim"], "power": serve["power"], "curve": curve, "kind": kind, "path": serve.get("path"), "x": x, "depth": depth, "points": points})
+        shot = {"aim": serve["aim"], "power": serve["power"], "curve": curve, "kind": kind, "path": serve.get("path"), "x": x, "depth": depth, "points": points}
+        if flight:
+            shot.update({"vel": serve.get("vel"), "top": serve.get("top"), "sim": flight})
+        shots.append(shot)
     return shots, sum(shot["points"] for shot in shots)
 
 
@@ -238,6 +301,8 @@ def new_winds(rng=None):
             # El temblor de un saque flotante (de -1 a 1 a cada lado y de largo): igual para los dos.
             "fx": round(rng.uniform(-1, 1), 3),
             "fd": round(rng.uniform(-1, 1), 3),
+            # La semilla del vuelo con la física nueva (el temblor del flotante): la misma para los dos y para siempre.
+            "sd": rng.randrange(1, 2**31),
         }
         for _ in range(SERVES)
     ]
@@ -355,8 +420,9 @@ def _view(duel, me, people):
         "created_at": duel["created_at"],
         "expires_at": duel["expires_at"],
         "winds": duel["winds"],
+        "sim": duel.get("sim"),
         # Los saques del otro que me toca recibir: dónde caen (coordenadas de su campo).
-        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"], "kind": shot.get("kind", "power"), "curve": shot.get("curve", 0.0), "path": shot.get("path")} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
+        "incoming": [{"x": shot["x"], "depth": shot["depth"], "points": shot["points"], "kind": shot.get("kind", "power"), "curve": shot.get("curve", 0.0), "path": shot.get("path"), "sim": shot.get("sim")} for shot in duel["serves"][other]] if todo and "receive" in todo else None,
         "mine": summary.get(me) if finished else None,
         "theirs": summary.get(other) if finished else None,
         "result": None if not finished else "tie" if winner is None else "won" if winner == me else "lost",
@@ -414,6 +480,8 @@ async def list_duels(user=Depends(require_approved), db=Depends(get_db)):
             "fault_points": FAULT_POINTS,
             "float_box_scale": FLOAT_BOX_SCALE,
             "float_max_points": FLOAT_MAX_POINTS,
+            # La física nueva del saque: cómo está por defecto y si la puede pedir quien reta.
+            "sim": {**env_sim(), "client": allow_client_sim()},
         },
     }
 
@@ -442,6 +510,7 @@ async def challenge(body: Challenge, user=Depends(require_approved), db=Depends(
         "status": "pending",
         "turn": 1,
         "winds": new_winds(),
+        "sim": duel_sim(body.sim.model_dump(exclude_none=True) if body.sim else None),
         "serves": {},
         "receptions": {},
     }
@@ -477,7 +546,7 @@ async def play(duel_id: str, body: Play, user=Depends(require_approved), db=Depe
     turn = duel["turn"]
     changes = {"turn": turn + 1, "expires_at": _now() + timedelta(hours=ANSWER_HOURS)}
     if body.serves is not None:
-        shots, _ = score_serves([serve.model_dump() for serve in body.serves], duel["winds"])
+        shots, _ = score_serves([serve.model_dump() for serve in body.serves], duel["winds"], duel.get("sim"))
         changes[f"serves.{user['id']}"] = shots
     if body.receptions is not None:
         changes[f"receptions.{user['id']}"] = [reception.model_dump() if reception else None for reception in body.receptions]
