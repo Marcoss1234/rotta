@@ -10,45 +10,59 @@ import { Button, IconButton, cx } from "@/app/ui/index.js";
 // ---------- Pista semi-3D: la cancha inclinada (CSS) y cada jugador de pie, con la imagen de su personaje ----------
 // La inclinación y la perspectiva se calculan aquí con la misma cuenta que hace el navegador, para poner a cada
 // personaje en su sitio (más pequeño al fondo) y saber dónde cae al soltarlo.
+// La inclinación de serie (ordenador y tableta). En el móvil se elige la que deja la pista más grande en el hueco que
+// hay: en pantallas bajas (el iPhone con las barras de Safari) se tumba más para poder ocupar todo el ancho.
 const TILT = (52 * Math.PI) / 180;
+const MIN_TILT_DEG = 40;
+const MAX_TILT_DEG = 68;
 const DEPTH = 3; // Distancia de la vista, en anchos de pista.
 const LONG = 1.9; // Largo de la pista (con su zona libre) entre su ancho.
-const COS = Math.cos(TILT);
-const SIN = Math.sin(TILT);
 // Un punto de la pista (u, v de 0 a 1, v = 0 al fondo) en la pantalla, desde el centro de la pista y en anchos de
-// pista; `s` es cuánto se ve de grande ahí.
-export function projectCourt(u, v) {
+// pista; `s` es cuánto se ve de grande ahí. `tilt`: la inclinación (radianes).
+export function projectCourt(u, v, tilt = TILT) {
   const depth = (v - 0.5) * LONG;
-  const s = DEPTH / (DEPTH - depth * SIN);
-  return { x: (u - 0.5) * s, y: depth * COS * s, s };
+  const s = DEPTH / (DEPTH - depth * Math.sin(tilt));
+  return { x: (u - 0.5) * s, y: depth * Math.cos(tilt) * s, s };
 }
 // Al revés: de la pantalla a la pista.
-export function unprojectCourt(x, y) {
-  const depth = (y * DEPTH) / (DEPTH * COS + y * SIN);
-  const s = DEPTH / (DEPTH - depth * SIN);
+export function unprojectCourt(x, y, tilt = TILT) {
+  const depth = (y * DEPTH) / (DEPTH * Math.cos(tilt) + y * Math.sin(tilt));
+  const s = DEPTH / (DEPTH - depth * Math.sin(tilt));
   return { u: x / s + 0.5, v: depth / LONG + 0.5 };
 }
-const FAR = projectCourt(0.5, 0);
-const NEAR = projectCourt(0.5, 1);
-// Alto de la figura en px a tamaño 1, y el sitio que hay que dejar arriba (los del fondo asoman) y abajo (sus nombres).
+// Alto de la figura en px a tamaño 1, y el sitio que hay que dejar abajo (sus nombres).
 const FIGURE_H = 72;
 // En el ordenador la pista va en una columna y los personajes se veían pequeños: allí van más grandes.
 const DESKTOP_FIGURE = 1.35;
 const PHONE_FIGURE = 1.12;
 const FOOTROOM = 24;
-const headroomFor = (figure) => Math.round(FIGURE_H * figure * FAR.s) + 6;
-// El ancho de la pista para que quepa en el hueco (alto 0: sin límite de alto) y dónde va su centro.
+// Lo grande que sale la pista con una inclinación: arriba se deja sitio para que asomen los del fondo.
+function sizeWith(tilt, width, height, figure) {
+  const far = projectCourt(0.5, 0, tilt);
+  const near = projectCourt(0.5, 1, tilt);
+  const headroom = Math.round(FIGURE_H * figure * far.s) + 6;
+  // Entera dentro del ancho (si se salía por los lados se veía cortada), con un pequeño margen.
+  const byWidth = (width - 6) / near.s;
+  const byHeight = height > 0 ? (height - headroom - FOOTROOM) / (near.y - far.y) : Infinity;
+  return { tilt, far, near, headroom, w: Math.max(140, Math.min(byWidth, byHeight, 520)) };
+}
+// El ancho de la pista para que quepa en el hueco (alto 0: sin límite de alto), su inclinación y dónde va su centro.
 function courtLayout(width, height, figure = 1) {
-  const HEADROOM = headroomFor(figure);
-  // La zona libre de las esquinas de delante puede salirse un poco por los lados: la pista gana tamaño.
-  const byWidth = (width + 36) / NEAR.s;
-  const byHeight = height > 0 ? (height - HEADROOM - FOOTROOM) / (NEAR.y - FAR.y) : Infinity;
-  const w = Math.max(140, Math.min(byWidth, byHeight, 520));
-  const needed = HEADROOM + (NEAR.y - FAR.y) * w + FOOTROOM;
-  // Si sobra alto (el móvil, limitado por el ancho), la pista va centrada en el hueco.
+  let best = sizeWith(TILT, width, height, figure);
+  if (height > 0) {
+    // De menos a más tumbada: se queda con la primera que da el tamaño más grande.
+    best = null;
+    for (let degrees = MIN_TILT_DEG; degrees <= MAX_TILT_DEG; degrees += 1) {
+      const option = sizeWith((degrees * Math.PI) / 180, width, height, figure);
+      if (!best || option.w > best.w + 0.5) best = option;
+    }
+  }
+  const { tilt, far, near, headroom, w } = best;
+  const needed = headroom + (near.y - far.y) * w + FOOTROOM;
+  // Si sobra alto, la pista va centrada en el hueco.
   const spare = height > 0 ? Math.max(0, (height - needed) / 2) : 0;
-  const cy = spare + HEADROOM - FAR.y * w;
-  return { w, cx: width / 2, cy, height: Math.ceil(needed) };
+  const cy = spare + headroom - far.y * w;
+  return { w, tilt, cx: width / 2, cy, height: Math.ceil(needed) };
 }
 // El puesto abreviado, debajo de cada personaje.
 const POSITION_ABBR = { Colocador: "COL", Opuesto: "OPU", Receptor: "REC", Central: "CEN", Líbero: "LÍB" };
@@ -326,9 +340,8 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
     if (!element) return undefined;
     const measure = () => {
       const width = element.clientWidth || 320;
-      // Siempre por el ancho: en el iPhone el hueco libre es bajo (barras, muesca, menú) y ajustarla al alto la dejaba
-      // muy pequeña. El banquillo y las gradas quedan debajo, deslizando.
-      const height = 0;
+      // En el móvil, el alto que queda libre (la pantalla no se desplaza: la pista ocupa todo lo que deja el banquillo).
+      const height = fit ? element.parentElement?.clientHeight ?? 0 : 0;
       setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
     };
     measure();
@@ -349,7 +362,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
     if (!element) return null;
     const rect = element.getBoundingClientRect();
     const { w, cx, cy } = layoutRef.current;
-    const point = unprojectCourt((clientX - rect.left - cx) / w, (clientY - rect.top - cy) / w);
+    const point = unprojectCourt((clientX - rect.left - cx) / w, (clientY - rect.top - cy) / w, layoutRef.current.tilt);
     return point.u >= 0 && point.u <= 1 && point.v >= 0 && point.v <= 1 ? point : null;
   };
   const pointRef = useRef(pointOnCourt);
@@ -491,7 +504,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
   const moving = drag?.moved ? drag : null;
   // Dónde se dibuja cada uno en la pista inclinada: justo donde se ha puesto (se pueden juntar).
   const placed = onCourt.map((player) => {
-    const at = projectCourt(player.court.x, player.court.y);
+    const at = projectCourt(player.court.x, player.court.y, layout.tilt);
     return { player, at, left: layout.cx + at.x * layout.w, top: layout.cy + at.y * layout.w };
   });
   const counter = (
@@ -513,7 +526,15 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
     </span>
   );
   const help = canEdit && (
-    <p id="court-help" className={cx("rounded-control bg-raised px-3 py-2 text-xs text-ink-muted", !helpOpen && "sr-only")}>
+    <p
+      id="court-help"
+      className={cx(
+        "rounded-control bg-raised px-3 py-2 text-xs text-ink-muted",
+        // En el móvil, un cartel encima de la pista (así no empuja nada ni hace que la pantalla se desplace).
+        fit && "absolute inset-x-2 top-2 z-[400] shadow-card ring-1 ring-line",
+        !helpOpen && "sr-only",
+      )}
+    >
       Arrastra a cada jugador a donde quieras. Se guarda solo, y si lo sacas de la pista vuelve al banquillo. Tócalo para cambiar su puesto.
       <span className="sr-only"> Con el teclado: flechas para mover, Intro para cambiar el puesto y Suprimir para devolverla al banquillo.</span>
     </p>
@@ -522,10 +543,10 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
   return (
     <section
       aria-labelledby="court-title"
-      className={fit ? "no-scrollbar h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2" : "ui-card flex flex-col gap-3 rounded-card bg-card p-4 md:p-5"}
+      className={fit ? "flex h-full min-h-0 flex-col overflow-hidden pb-1" : "ui-card flex flex-col gap-3 rounded-card bg-card p-4 md:p-5"}
       data-testid="court-panel"
     >
-      <div className={fit ? "flex flex-col gap-3" : "contents"}>
+      <div className={fit ? "flex min-h-0 flex-1 flex-col gap-2" : "contents"}>
       {/* En el móvil la pista empieza justo debajo de las pestañas: cuántos hay en pista y ⓘ van en el banquillo, y
           la leyenda y la ayuda, debajo de él. */}
       <div className={fit ? "sr-only" : "flex shrink-0 items-center justify-between gap-3"}>
@@ -536,14 +557,15 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
       {!fit && help}
 
       {/* La pista inclinada, tan grande como quepa (en el móvil, en el hueco que queda), con cada uno de pie en su sitio. */}
-      <div>
+      <div className={fit ? "relative min-h-0 flex-1" : undefined}>
+        {fit && help}
         <div
           ref={courtRef}
           data-testid="court"
           // isolate: el orden de los jugadores solo cuenta dentro de la pista, nunca por encima del menú.
           // force-dark: la pista, el banquillo y las gradas van siempre en oscuro (como la pizarra y el directo).
           className="force-dark relative isolate w-full overflow-x-clip"
-          style={{ height: layout.height }}
+          style={{ height: fit ? "100%" : layout.height }}
         >
           <div
             aria-hidden="true"
@@ -553,7 +575,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
               height: layout.w * LONG,
               left: layout.cx - layout.w / 2,
               top: layout.cy - (layout.w * LONG) / 2,
-              transform: `perspective(${layout.w * DEPTH}px) rotateX(${TILT}rad)`,
+              transform: `perspective(${layout.w * DEPTH}px) rotateX(${layout.tilt}rad)`,
             }}
           >
             <CourtDrawing beach={beach} />
@@ -612,7 +634,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
       </div>
 
       {/* Banquillo: debajo de la pista; en el móvil, una fila que se desliza de lado. */}
-      <div className={cx("force-dark mx-auto w-full shrink-0 rounded-card bg-raised text-ink", fit ? "px-3 pb-1 pt-2" : "max-w-sm p-3")} data-testid="court-bench">
+      <div className={cx("force-dark mx-auto w-full shrink-0 rounded-card bg-raised text-ink", fit ? "px-3 pt-1.5" : "max-w-sm p-3")} data-testid="court-bench">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-baseline gap-1.5 font-title text-sm text-ink">
             Banquillo <span className="font-body text-xs font-semibold text-ink-muted">{onBench.length}</span>
@@ -622,13 +644,13 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
         {onBench.length === 0 ? (
           <p className="mt-1 pb-1 text-sm text-ink-muted">Están todos en la pista.</p>
         ) : (
-          <div className={fit ? "no-scrollbar -mx-3 mt-1 flex gap-1 overflow-x-auto overscroll-contain px-3 pb-6" : "mt-2 flex flex-wrap gap-x-2 gap-y-7 pb-6"}>
+          <div className={fit ? "no-scrollbar -mx-3 flex gap-0.5 overflow-x-auto overscroll-contain px-3 pb-[1.4rem]" : "mt-2 flex flex-wrap gap-x-2 gap-y-7 pb-6"}>
             {onBench.map((player) => (
-              <div key={player.id} className="flex shrink-0 justify-center" style={{ minWidth: sprites[player.id] ? (fit ? 68 : 76) : undefined }}>
+              <div key={player.id} className="flex shrink-0 justify-center" style={{ minWidth: sprites[player.id] ? (fit ? 60 : 76) : undefined }}>
                 <Token
                   player={player}
                   sprite={sprites[player.id]}
-                  size={fit ? 0.72 : 1.2}
+                  size={fit ? 0.58 : 1.2}
                   canEdit={canEdit}
                   hidden={moving?.player.id === player.id}
                   onPointerDown={startDrag}
@@ -643,13 +665,8 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
 
       </div>
 
-      {fit && (
-        <div className="mt-3 space-y-3">
-          <PositionLegend players={players} />
-          {help}
-        </div>
-      )}
-      <div className={fit ? "mt-3" : undefined}><CourtStands family={family} /></div>
+      {/* Las gradas, solo en tableta y ordenador: en el móvil la pantalla no se desplaza. */}
+      {!fit && <CourtStands family={family} />}
 
       {picking && (
         <PositionPicker
@@ -676,7 +693,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
         const frames = steps[moving.player.id];
         const frame = frames ? frames[Math.floor(moving.travel / 14) % WALK_FRAMES] : sprite;
         const point = pointOnCourt(moving.x, moving.y - moving.lift);
-        const scale = point ? projectCourt(point.u, point.v).s : 1;
+        const scale = point ? projectCourt(point.u, point.v, layout.tilt).s : 1;
         return (
           <div
             aria-hidden="true"
