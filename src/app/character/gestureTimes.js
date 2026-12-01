@@ -103,3 +103,21 @@ export function jumpAt(plan, progress) {
   // Una parábola (subida que frena y bajada que acelera, como con gravedad): 4·t·(1−t). `hang` por debajo de 1 aguanta más arriba.
   return height * Math.pow(4 * air * (1 - air), plan.hang ?? 1);
 }
+
+// Cuánto gira el cuerpo entero hacia la derecha (radianes) en cada momento de un gesto, para lo que las posturas no pueden hacer
+// (no giran hombros y caderas por separado). El saque en salto: la cadera y el pecho se abren a la derecha para el arco
+// (brazo izquierdo al balón, derecho armado atrás) y se desenroscan al golpear.
+const BODY_TURNS = {
+  saque: { max: 0.62, keys: [[0.52, 0], [0.64, 0.25], [0.7, 1], [0.745, 1], [0.7772, 0.45], [0.86, 0.1], [0.93, 0]] },
+};
+export function bodyTurn(action, progress) {
+  const turn = BODY_TURNS[action];
+  if (!turn) return 0;
+  const { keys, max } = turn;
+  if (progress <= keys[0][0] || progress >= keys.at(-1)[0]) return 0;
+  const next = keys.findIndex(([at]) => at >= progress);
+  const [t0, v0] = keys[next - 1];
+  const [t1, v1] = keys[next];
+  const f = (progress - t0) / (t1 - t0);
+  return max * (v0 + (v1 - v0) * f * f * (3 - 2 * f));
+}

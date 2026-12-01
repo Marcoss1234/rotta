@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTION_KEYS, gestureDuration, gesturePlan, jumpAt, takeoffFraction } from "@/app/character/gestureTimes.js";
+import { bodyTurn, ACTION_KEYS, gestureDuration, gesturePlan, jumpAt, takeoffFraction } from "@/app/character/gestureTimes.js";
 import { actionDuration, contactTime, takeoffTime } from "@/app/boardRecording.js";
 import { keyPose, posePoints, strideAdvance } from "@/app/character/character3D.js";
 import { clearNet } from "@/app/components/board/Board3D.jsx";
@@ -188,5 +188,13 @@ describe("los pies no patinan en ninguna dirección", () => {
     expect(clearNet({ y0: 0.9, y1: 0.7 }, 47, 0, 3)).toBe(3);
     // Uno que ya pasa de sobra tampoco cambia.
     expect(clearNet({ y0: 0.7, y1: 0.3 }, 60, 60, 120)).toBe(120);
+  });
+
+  it("el saque en salto abre el cuerpo a la derecha en el arco y lo desenrosca al golpear; lo demás no gira", () => {
+    expect(bodyTurn("saque", 0.3)).toBe(0);
+    expect(bodyTurn("saque", 0.72)).toBeGreaterThan(0.5);
+    expect(bodyTurn("saque", 0.7772)).toBeLessThan(bodyTurn("saque", 0.72));
+    expect(bodyTurn("saque", 0.97)).toBe(0);
+    expect(bodyTurn("recepcion", 0.5)).toBe(0);
   });
 });

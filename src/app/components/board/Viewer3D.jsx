@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { BOX_HEIGHT_M, BOX_SIZE, COURT_HEIGHT as H, COURT_WIDTH as W, boxUnder, roundCoord, tokenPosition } from "@/app/boards.js";
 import { actionDuration, actionLabel, contactTime, poseOf, takeoffTime } from "@/app/boardRecording.js";
+import { bodyTurn } from "@/app/character/gestureTimes.js";
 import { playBounce, playFx, playHit, playStep, setSoundEnabled, soundEnabled, unlockSound } from "@/app/components/board/boardSounds.js";
 import { OUTLINE_MATERIAL, UP, canvasTexture, characterModel, createPlayer, labelSprite, posePlayer, strideAdvance, studioLighting, turnTowards } from "@/app/character/character3D.js";
 // Empieza a cargar el personaje modelado; al llegar, los jugadores se rehacen (la versión entra en su clave).
@@ -1227,7 +1228,9 @@ export default function Viewer3D({ elements, rosterById, heights, flashes, actio
         }
         // Giro por tiempo (igual a 30 que a 60 fotogramas por segundo).
         rig.yaw = turnTowards(rig.yaw, wanted, 1 - 0.88 ** (frameMs / (1000 / 60)));
-        rig.group.rotation.y = rig.yaw;
+        // En el saque en salto el cuerpo se abre a la derecha para el arco (bodyTurn); en lo demás, no gira.
+        const turning = current.actions?.get(element.id);
+        rig.group.rotation.y = rig.yaw - (turning ? bodyTurn(poseOf(turning.action), turning.progress) : 0);
         // Hacia dónde va el cuerpo respecto a donde mira (x: derecha, z: atrás), para elegir el tipo de paso.
         if (moving && previous.at) {
           const dx = at.x - previous.at.x;
