@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from accessories import ACCESSORY_CATALOG, ACCESSORY_FIELDS
-from auth import require_people_manager
 from database import get_db
 from honors import balance_of, give_coins
 from players import require_approved
@@ -52,10 +51,6 @@ CATALOG = [
 CATALOG += ACCESSORY_CATALOG
 BY_ID = {item["id"]: item for item in CATALOG}
 
-# Paquetes que el administrador principal puede regalar: la persona los reclama gratis en la tienda (no se le dan
-# directamente). «estrellas»: todo lo que lleva una estrella (accesorios, camiseta y efecto de colocación).
-GIFT_PACKS = {"estrellas": [item["id"] for item in CATALOG if "estrella" in item["id"]]}
-
 router = APIRouter(prefix="/api/shop")
 
 
@@ -63,13 +58,6 @@ class Purchase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     item_id: str = Field(min_length=1, max_length=40)
-
-
-class Gift(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    user_id: str = Field(min_length=1, max_length=64)
-    pack: str = Field(min_length=1, max_length=40)
 
 
 def owned_items(user):
@@ -135,19 +123,3 @@ async def claim(body: Purchase, user=Depends(require_approved), db=Depends(get_d
         raise HTTPException(status_code=404, detail="Ese objeto no es un regalo para ti")
     await db.users.update_one({"id": user["id"]}, {"$addToSet": {"owned_items": item["id"]}, "$pull": {"gift_items": item["id"]}})
     return {"balance": await balance_of(db, user["id"]), "item": {**item, "owned": True, "gift": False}}
-
-
-@router.post("/gifts")
-async def give_gift(body: Gift, admin=Depends(require_people_manager), db=Depends(get_db)):
-    """Un administrador (ahora todos; con GIFTS_ONLY_MAIN_ADMIN=1, solo el principal) deja un paquete de objetos para que una persona los reclame gratis en la tienda."""
-    ids = GIFT_PACKS.get(body.pack)
-    if not ids:
-        raise HTTPException(status_code=422, detail="Ese paquete no existe")
-    target = await db.users.find_one({"id": body.user_id, "status": "approved"})
-    if not target:
-        raise HTTPException(status_code=404, detail="Esa persona no está en el club")
-    # Lo que ya tiene no se regala otra vez.
-    new = [item_id for item_id in ids if item_id not in owned_items(target)]
-    if new:
-        await db.users.update_one({"id": target["id"]}, {"$addToSet": {"gift_items": {"$each": new}}})
-    return {"user_id": target["id"], "name": target["name"], "pack": body.pack, "gifted": len(new), "already_owned": len(ids) - len(new)}

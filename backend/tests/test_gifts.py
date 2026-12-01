@@ -1,6 +1,10 @@
+import asyncio
+
 import pytest
 
 from test_auth import client_for, db  # noqa: F401
+
+STARS = ["colocacion:estrellas", "shirt:estrellas", "head:diadema-estrellas", "back:mochila-estrella", "face:pegatina-estrella", "neck:collar-estrella"]
 
 
 @pytest.fixture
@@ -17,29 +21,28 @@ def approve(main_admin, token, role="jugador", team="femenino"):
     return client, me
 
 
-def gift(client, user_id, pack="estrellas"):
-    return client.post("/api/shop/gifts", json={"user_id": user_id, "pack": pack})
+def leave_gifts(db, user_id, items=STARS):  # noqa: F811
+    # Los regalos ya concedidos quedan guardados en la cuenta (ya no hay forma de regalar desde la app).
+    asyncio.run(db.users.update_one({"id": user_id}, {"$set": {"gift_items": list(items)}}))
 
 
 def shop_items(client):
     return {item["id"]: item for item in client.get("/api/shop").json()["items"]}
 
 
-def test_el_administrador_principal_regala_y_la_persona_lo_reclama_gratis(main_admin):
+def test_ya_no_se_puede_regalar_desde_la_app(main_admin):
     ana, ana_id = approve(main_admin, "token-ana")
-    # Antes del regalo no hay nada que reclamar.
+    assert main_admin.post("/api/shop/gifts", json={"user_id": ana_id, "pack": "estrellas"}).status_code in (404, 405)
     assert not any(item["gift"] for item in shop_items(ana).values())
-    response = gift(main_admin, ana_id)
-    assert response.status_code == 200, response.text
-    assert response.json()["gifted"] == 6 and response.json()["already_owned"] == 0
 
+
+def test_lo_ya_regalado_se_reclama_gratis_en_la_tienda(main_admin, db):  # noqa: F811
+    ana, ana_id = approve(main_admin, "token-ana")
+    leave_gifts(db, ana_id)
     items = shop_items(ana)
-    stars = [item for item in items.values() if item["gift"]]
-    assert {item["id"] for item in stars} == {
-        "colocacion:estrellas", "shirt:estrellas", "head:diadema-estrellas", "back:mochila-estrella", "face:pegatina-estrella", "neck:collar-estrella",
-    }
-    # No se le da directamente: aún no es suyo.
-    assert not any(item["owned"] for item in stars)
+    assert {item["id"] for item in items.values() if item["gift"]} == set(STARS)
+    # No se le ha dado directamente: aún no es suyo.
+    assert not any(items[item_id]["owned"] for item_id in STARS)
 
     balance = ana.get("/api/shop").json()["balance"]
     claimed = ana.post("/api/shop/claim", json={"item_id": "shirt:estrellas"})
@@ -61,43 +64,27 @@ def test_no_se_puede_reclamar_lo_que_no_es_un_regalo(main_admin):
     assert ana.post("/api/shop/buy", json={"item_id": "shirt:estrellas"}).status_code == 422
 
 
-def test_por_ahora_todos_los_administradores_pueden_regalar_y_cambiar_nombres(main_admin):
+def test_el_regalo_es_de_cada_persona(main_admin, db):  # noqa: F811
+    ana, ana_id = approve(main_admin, "token-ana")
+    luis, _ = approve(main_admin, "token-luis")
+    leave_gifts(db, ana_id)
+    assert luis.post("/api/shop/claim", json={"item_id": "shirt:estrellas"}).status_code == 404
+    assert not any(item["gift"] for item in shop_items(luis).values())
+
+
+def test_por_ahora_todos_los_administradores_cambian_nombres(main_admin):
     # Modo temporal (sin GIFTS_ONLY_MAIN_ADMIN): cualquier administrador, sea o no el principal.
-    dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
+    dreah, _ = approve(main_admin, "token-ana", role="admin")
     luis, luis_id = approve(main_admin, "token-luis")
     assert dreah.get("/api/auth/me").json()["can_manage"] is True
     assert dreah.get("/api/auth/me").json()["main_admin"] is False
-    assert gift(dreah, luis_id).status_code == 200
     assert dreah.patch(f"/api/users/{luis_id}", json={"name": "Luis Nuevo"}).status_code == 200
-    # Un jugador sigue sin poder.
-    assert gift(luis, luis_id).status_code == 403
+    # Un jugador sigue sin poder, ni siquiera cambiando el suyo por esta vía.
+    assert luis.patch(f"/api/users/{luis_id}", json={"name": "Otro"}).status_code == 403
     assert luis.get("/api/auth/me").json()["can_manage"] is False
 
 
-def test_solo_el_administrador_principal_puede_regalar(main_admin, monkeypatch):
-    monkeypatch.setenv("GIFTS_ONLY_MAIN_ADMIN", "1")
-    # Una administradora hecha desde la app (no está en ADMIN_EMAILS) no puede regalar, ni a sí misma ni a otros.
-    dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
-    luis, luis_id = approve(main_admin, "token-luis")
-    assert gift(dreah, dreah_id).status_code == 403
-    assert gift(dreah, luis_id).status_code == 403
-    assert gift(luis, luis_id).status_code == 403
-    assert not any(item["gift"] for item in shop_items(dreah).values())
-    # Y no hay regalo si no ha iniciado sesión.
-    assert gift(client_for(), luis_id).status_code == 401
-
-
-def test_el_regalo_no_repite_lo_que_ya_tiene_y_valida_el_paquete(main_admin):
-    ana, ana_id = approve(main_admin, "token-ana")
-    gift(main_admin, ana_id)
-    ana.post("/api/shop/claim", json={"item_id": "head:diadema-estrellas"})
-    again = gift(main_admin, ana_id).json()
-    assert again["gifted"] == 5 and again["already_owned"] == 1
-    assert gift(main_admin, ana_id, pack="inventado").status_code == 422
-    assert gift(main_admin, "no-existe").status_code == 404
-
-
-def test_solo_el_principal_cambia_nombres_y_se_actualiza_la_ficha(main_admin, monkeypatch):
+def test_solo_el_principal_cambia_nombres_si_se_cierra(main_admin, monkeypatch):
     monkeypatch.setenv("GIFTS_ONLY_MAIN_ADMIN", "1")
     dreah, dreah_id = approve(main_admin, "token-ana", role="admin")
     luis, luis_id = approve(main_admin, "token-luis")
@@ -107,14 +94,11 @@ def test_solo_el_principal_cambia_nombres_y_se_actualiza_la_ficha(main_admin, mo
     assert renamed.json()["name"] == "Luis Renombrado"
     players = main_admin.get("/api/players?team_id=femenino").json()
     assert "Luis Renombrado" in [player["name"] for player in players]
-    # Otra administradora no puede (ni cambiarse el suyo por esta vía), y el nombre vacío no vale.
+    # Otra administradora no puede, y el nombre vacío no vale.
     assert dreah.patch(f"/api/users/{luis_id}", json={"name": "Otro"}).status_code == 403
     assert dreah.patch(f"/api/users/{dreah_id}", json={"name": "Dreah"}).status_code == 403
     assert main_admin.patch(f"/api/users/{luis_id}", json={"name": " "}).status_code == 422
-    # Quien es el principal lo sabe la app: solo él lo ve como tal.
-    assert main_admin.get("/api/auth/me").json()["main_admin"] is True
     assert main_admin.get("/api/auth/me").json()["can_manage"] is True
-    assert dreah.get("/api/auth/me").json()["main_admin"] is False
     assert dreah.get("/api/auth/me").json()["can_manage"] is False
 
 

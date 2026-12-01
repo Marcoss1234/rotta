@@ -71,9 +71,9 @@ function TemporaryPassword({ user, onCreate }) {
   );
 }
 
-// `canManage`: quien puede cambiar el nombre y regalar objetos de la tienda (ahora todos los administradores; con
+// `canManage`: quien puede cambiar el nombre de otras personas (ahora todos los administradores; con
 // GIFTS_ONLY_MAIN_ADMIN=1, solo el principal).
-export default function UserDialog({ user, isSelf, teams, onSave, onCreateTemporaryPassword, onClose, canManage = false, onGift }) {
+export default function UserDialog({ user, isSelf, teams, onSave, onCreateTemporaryPassword, onClose, canManage = false }) {
   const dialogRef = useRef(null);
   const [role, setRole] = useState(user.role ?? "");
   const [teamId, setTeamId] = useState(user.team_id ?? "");
@@ -84,7 +84,6 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
   const [error, setError] = useState("");
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [name, setName] = useState(user.name);
-  const [giftState, setGiftState] = useState({ busy: false, message: "", error: "" });
 
   const isApproved = user.status === "approved";
   const isPending = user.status === "pending";
@@ -140,20 +139,6 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
   else if (!wasOnRoster && willBeOnRoster) rosterNote = "Entrará en la plantilla de este equipo, en el banquillo.";
   else if (playsNow && !team) rosterNote = "Sin equipo no aparecerá en ninguna plantilla.";
 
-  const gift = async (pack) => {
-    setGiftState({ busy: true, message: "", error: "" });
-    try {
-      const result = await onGift(pack);
-      setGiftState({
-        busy: false,
-        message: result.gifted > 0 ? `Listo: ${result.gifted} objetos para que ${user.name.split(" ")[0]} los reclame gratis en la tienda.` : "Ya tiene todo lo de este paquete.",
-        error: "",
-      });
-    } catch (giftError) {
-      setGiftState({ busy: false, message: "", error: giftError.message });
-    }
-  };
-
   const statusText = isPending ? "Esperando acceso" : isApproved ? roleLabel(user.role) : "Sin acceso";
 
   return (
@@ -204,24 +189,6 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
             {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
-
-        {!canManage && isApproved && (
-          <p className="text-xs text-zinc-400" data-testid="manage-note">
-            Cambiar nombres y regalar objetos de la tienda solo lo puede hacer el administrador principal (el de la configuración del servidor).
-          </p>
-        )}
-
-        {canManage && isApproved && (
-          <div className="space-y-2 rounded-xl border border-white/10 p-3" data-testid="gifts">
-            <p className="text-sm font-semibold text-zinc-200">Regalos de la tienda</p>
-            <p className="text-xs text-zinc-400">No se le dan directamente: le salen en la tienda con «Reclamar gratis».</p>
-            <button type="button" disabled={giftState.busy || busy} onClick={() => gift("estrellas")} className={secondaryClass + " w-full"}>
-              {giftState.busy ? "Regalando…" : "Regalar todo lo de estrellas"}
-            </button>
-            {giftState.message && <p role="status" className="text-sm font-semibold text-zinc-100">{giftState.message}</p>}
-            {giftState.error && <p role="alert" className="text-sm font-semibold text-red-200">{giftState.error}</p>}
-          </div>
-        )}
 
         {canBeEditor && !isSelf && (
           <label className="flex min-h-11 items-start gap-3 py-1 text-sm text-zinc-200">
