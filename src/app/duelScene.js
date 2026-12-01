@@ -5,6 +5,8 @@ import { SERVE_RELEASE } from "@/app/components/board/Board3D.jsx";
 // Las jugadas del duelo en 3D: cada saque y cada recepción es una jugada corta del motor de la pizarra (el mismo
 // que usa la tienda), con nuestro campo abajo (y de 0,5 a 1) y el del rival arriba. Coordenadas de la pizarra, de 0 a 1.
 export const SERVE_SPOT = { x: 0.6, y: 0.985 }; // donde despega al sacar: justo detrás de nuestro fondo, a la derecha
+// El balón se golpea delante de quien salta (un brazo estirado hacia delante, unos 0,6 m): lo lanza hacia ahí y lo sigue.
+export const SERVE_CONTACT = { x: SERVE_SPOT.x + 0.045, y: SERVE_SPOT.y - 0.03 };
 // De donde sale: unos 2 m más atrás (más allá de 1 vale: el suelo del pabellón llega hasta 13 m y la pizarra hasta 9,5).
 export const SERVE_START = { x: 0.57, y: 1.105 };
 export const HOME = { x: 0.5, y: 0.82 }; // donde espera quien recibe
@@ -61,9 +63,12 @@ export function serveScene(target, names) {
   const takeoff = Math.round(begin + takeoffTime("saque"));
   const release = Math.round(begin + SERVE_RELEASE * actionDuration("saque"));
   const run = { id: "me", points: [[0, SERVE_START.x, SERVE_START.y], [release, SERVE_START.x, SERVE_START.y], [takeoff, SERVE_SPOT.x, SERVE_SPOT.y]] };
+  // El saque sale desde el punto de golpeo, delante de quien salta (no desde su cintura).
+  const ballTrack = base.recording.tracks.find((track) => track.id === "ball");
+  const heldBall = { ...ballTrack, points: ballTrack.points.map((point, index) => (index < 2 ? [point[0], SERVE_CONTACT.x, SERVE_CONTACT.y] : point)) };
   const scene = {
     ...base,
-    recording: { ...base.recording, tracks: [...base.recording.tracks.filter((track) => track.id !== "me"), run] },
+    recording: { ...base.recording, tracks: [heldBall, run] },
     release,
   };
   // La jugada se corta justo antes de que el balón pase la red: lo que pase después depende de si el otro lo recibe.
@@ -109,8 +114,9 @@ export function serveBallSpot(scene, time) {
   };
   if (time >= scene.contact) return null;
   if (time <= scene.release) return hand(time);
+  // Lo lanza hacia delante y arriba: sale rápido hacia el punto de golpeo (se frena al llegar) y quien saca corre detrás de él.
   const from = hand(scene.release);
-  const to = { x: SERVE_SPOT.x + 0.045, y: SERVE_SPOT.y };
   const f = Math.min(1, (time - scene.release) / Math.max(1, scene.contact - scene.release));
-  return { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
+  const ahead = 1 - (1 - f) ** 2.2;
+  return { x: from.x + (SERVE_CONTACT.x - from.x) * ahead, y: from.y + (SERVE_CONTACT.y - from.y) * ahead };
 }

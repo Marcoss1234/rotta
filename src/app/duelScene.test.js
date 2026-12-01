@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME, incomingScene, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
+import { HOME, SERVE_CONTACT, SERVE_SPOT, incomingScene, serveBallSpot, incomingTarget, serveScene, serveTarget, tapToField } from "@/app/duelScene.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
 
@@ -49,5 +49,25 @@ describe("duelScene", () => {
     const good = incomingScene(landing, names, { at: 1500, spot: landing, received: true });
     expect(good.recording.actions.some((item) => item.id === "me" && item.action === "recepcion")).toBe(true);
     expect(good.recording.tracks.find((track) => track.id === "me").points.at(-1).slice(1)).toEqual([landing.x, landing.y]);
+  });
+
+  it("al sacar, el balón va por delante de quien corre (lo lanza hacia delante) y se golpea delante de donde salta", () => {
+    const scene = serveScene(serveTarget({ x: 0.5, depth: 0.8 }), names);
+    const me = scene.recording.tracks.find((track) => track.id === "me").points;
+    const takeoff = me.at(-1);
+    // Quien saca despega en su sitio y el balón se golpea más cerca de la red (y menor), no detrás.
+    expect(SERVE_CONTACT.y).toBeLessThan(SERVE_SPOT.y);
+    // Entre soltarlo y el golpe, el balón siempre va por delante de él (hacia la red) y nunca por detrás.
+    for (let at = scene.release + 150; at < scene.contact; at += 100) {
+      const spot = serveBallSpot(scene, at);
+      const next = me.findIndex((point) => point[0] >= at);
+      const [t0, , y0] = me[Math.max(0, next - 1)];
+      const [t1, , y1] = me[Math.max(1, next)];
+      const bodyY = t1 === t0 ? y1 : y0 + (y1 - y0) * Math.min(1, Math.max(0, (at - t0) / (t1 - t0)));
+      expect(spot.y, `t=${at}`).toBeLessThanOrEqual(bodyY + 0.002);
+    }
+    expect(takeoff[2]).toBeCloseTo(SERVE_SPOT.y, 3);
+    expect(serveBallSpot(scene, scene.contact - 1).y).toBeCloseTo(SERVE_CONTACT.y, 1);
+    expect(serveBallSpot(scene, scene.contact)).toBeNull();
   });
 });
