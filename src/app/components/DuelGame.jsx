@@ -89,6 +89,8 @@ const rosterOf = (person, fallbackId) => ({
 });
 
 export default function DuelGame({ duel, me, onDone, onClose }) {
+  // Una sola vez: cada comprobación abre un contexto 3D y el navegador solo admite unos pocos (los de más matan el del juego).
+  const [canDraw3D] = useState(webglAvailable);
   const receiving = Boolean(duel.todo?.includes("receive"));
   const serving = Boolean(duel.todo?.includes("serve"));
   // mode: "receive" (recibes los saques del otro) o "serve" (sacas tú).
@@ -439,7 +441,7 @@ export default function DuelGame({ duel, me, onDone, onClose }) {
   const counting = Math.min(index + (phase === "landed" ? 0 : 1), SERVES);
   const waiting = phase === "sending" || phase === "done";
 
-  if (!webglAvailable()) {
+  if (!canDraw3D) {
     return (
       <div className="force-dark fixed inset-0 z-[70] flex flex-col items-center justify-center gap-4 bg-canvas p-6 text-ink" role="dialog" aria-modal="true">
         <Notice tone="error">Este móvil no puede dibujar el 3D, así que no se puede jugar el duelo.</Notice>

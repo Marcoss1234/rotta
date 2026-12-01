@@ -57,14 +57,25 @@ function cameraPreset(id, aspect) {
 }
 const fovFor = (aspect) => Math.min(68, Math.max(45, (2 * Math.atan(Math.tan((28 * Math.PI) / 180) / Math.max(0.3, aspect)) * 180) / Math.PI));
 
+// ¿Puede este navegador dibujar en 3D? Se mira UNA vez (cada comprobación abre un contexto de dibujo, y los navegadores solo
+// admiten unos pocos a la vez: abrir uno por fotograma mataba el del juego y dejaba la pantalla en blanco) y se suelta el de prueba.
+let webglChecked = null;
 export function webglAvailable() {
+  if (webglChecked !== null) return webglChecked;
   try {
     const canvas = document.createElement("canvas");
-    return Boolean(window.WebGLRenderingContext && (canvas.getContext("webgl2") || canvas.getContext("webgl")));
+    const gl = window.WebGLRenderingContext ? canvas.getContext("webgl2") || canvas.getContext("webgl") : null;
+    webglChecked = Boolean(gl);
+    gl?.getExtension?.("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    webglChecked = false;
   }
+  return webglChecked;
 }
+// Solo para las pruebas: olvidar el resultado guardado.
+export const resetWebglCheck = () => {
+  webglChecked = null;
+};
 
 const toWorld = (x, y) => new THREE.Vector3((x * W - W / 2) * M, 0, (y * H - H / 2) * M);
 // Al revés: un punto del suelo a coordenadas de la pizarra (de 0 a 1).
