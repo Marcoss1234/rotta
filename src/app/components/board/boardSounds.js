@@ -59,10 +59,48 @@ function soundEvenOnSilentMode() {
 function stopSilentLoop() {
   silentLoop?.pause();
 }
+// El iPhone, al bloquear la pantalla, recibir una llamada o cambiar de app, corta el audio de la web. Al volver, a veces
+// el audio dice "running" pero ya no suena (un fallo conocido de Safari). Por eso, al salir de la app el audio se da por
+// viejo y el siguiente toque crea uno nuevo, en lugar de fiarse del anterior.
+let stale = false;
+const markStale = () => {
+  stale = true;
+};
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") stopSilentLoop();
+    if (document.visibilityState === "hidden") {
+      stopSilentLoop();
+      markStale();
+    }
   });
+  window.addEventListener("pagehide", () => {
+    stopSilentLoop();
+    markStale();
+  });
+  window.addEventListener("pageshow", markStale);
+}
+
+// Comprueba que el audio avanza de verdad: si dice "running" pero su reloj no se mueve, está muerto.
+let lastCheck = null;
+function looksDead() {
+  if (!context || context.state !== "running") return false;
+  const now = typeof performance !== "undefined" ? performance.now() : 0;
+  const dead = Boolean(lastCheck && now - lastCheck.at > 400 && context.currentTime === lastCheck.time);
+  if (!lastCheck || now - lastCheck.at > 400) lastCheck = { at: now, time: context.currentTime };
+  return dead;
+}
+
+function dropContext() {
+  try {
+    context?.close?.().catch?.(() => {});
+  } catch {
+    // Ya estaba cerrado.
+  }
+  context = null;
+  master = null;
+  room = null;
+  noise = null;
+  lastCheck = null;
 }
 
 // El navegador solo deja sonar después de que la persona toque algo: se llama al pulsar.
@@ -71,6 +109,9 @@ export function unlockSound() {
   soundEvenOnSilentMode();
   const Audio = window.AudioContext ?? window.webkitAudioContext;
   if (!Audio) return null;
+  // Audio viejo (se salió de la app) o muerto, o cerrado por el sistema: se tira y se crea uno nuevo con este toque.
+  if (context && (stale || context.state === "closed" || looksDead())) dropContext();
+  stale = false;
   if (!context) {
     context = new Audio();
     master = context.createGain();
@@ -114,6 +155,16 @@ const ready = () => context && context.state === "running" && soundEnabled();
 // El audio ya desbloqueado de la app, para otros sonidos (el de comprar, la voz del personaje). En el iPhone un audio nuevo,
 // creado fuera de un toque (por ejemplo, después de esperar al servidor), nace mudo; este, que se desbloqueó con un toque
 // de verdad, sigue sonando. Devuelve null si aún no hay (nadie ha tocado nada) o si está parado.
+// Igual, pero espera (un instante) a que un audio parado arranque: justo al tocar, el audio tarda un momento en pasar
+// a "running", y sin esperar la voz o el sonido de comprar se perdían.
+export async function soundOutputReady() {
+  if (!context) return null;
+  if (context.state !== "running") {
+    await Promise.race([context.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 600))]);
+  }
+  return context.state === "running" ? { context, master } : null;
+}
+
 export function soundOutput() {
   if (!context) return null;
   if (context.state !== "running") {
@@ -126,7 +177,7 @@ export function soundOutput() {
 // Reproduce un archivo de sonido (WAV) por ese audio, a la velocidad que se pida. Devuelve { stop, ended } o null si el
 // audio no está listo (quien llama lo intenta de otra forma o espera al siguiente toque).
 export async function playVoiceBlob(blob, rate = 1, onStart = () => {}) {
-  const output = soundOutput();
+  const output = await soundOutputReady();
   if (!output || !soundEnabled()) return null;
   const { context: audio, master: out } = output;
   const bytes = await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer());

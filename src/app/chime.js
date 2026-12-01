@@ -1,16 +1,16 @@
 // Un sonido corto y alegre al conseguir algo (sin archivos: se genera). Respeta el interruptor de sonido del personaje.
 // Usa el audio ya desbloqueado de la app (boardSounds): en el iPhone, uno nuevo creado después de esperar al servidor nacería mudo.
-import { soundOutput } from "@/app/components/board/boardSounds.js";
+import { soundOutputReady } from "@/app/components/board/boardSounds.js";
 import { isVoiceOn } from "@/app/speech.js";
 
 // Notas en Hz: un arpegio que sube; si es de estrellas, termina con una nota aguda más.
 const NOTES = [523.25, 659.25, 783.99, 1046.5];
 const STAR_NOTES = [...NOTES, 1318.5];
 
-export function playChime({ star = false } = {}) {
+export async function playChime({ star = false } = {}) {
   if (!isVoiceOn()) return;
   try {
-    const output = soundOutput();
+    const output = await soundOutputReady();
     if (!output) return;
     const { context, master } = output;
     (star ? STAR_NOTES : NOTES).forEach((frequency, index) => {
