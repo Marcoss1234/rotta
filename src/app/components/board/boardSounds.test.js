@@ -22,6 +22,7 @@ class FakeContext {
   createDynamicsCompressor() { return { threshold: {}, knee: {}, ratio: {}, attack: {}, release: {}, connect: (next) => next }; }
   createConvolver() { return { connect: (next) => next }; }
   createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
+  createBufferSource() { return { connect: () => {}, start: () => {} }; }
 }
 
 describe("el audio de la app en el iPhone", () => {

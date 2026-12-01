@@ -65,8 +65,15 @@ function soundEvenOnSilentMode() {
       silentLoop.loop = true;
       silentLoop.setAttribute("x-webkit-airplay", "deny");
       silentLoop.setAttribute("playsinline", "");
+      silentLoop.addEventListener("pause", () => soundLog("audio mudo en bucle: pausado"));
+      silentLoop.addEventListener("error", () => soundLog(`audio mudo en bucle: error ${silentLoop?.error?.code ?? "?"}`));
     }
-    if (silentLoop.paused) silentLoop.play().catch(() => {});
+    if (silentLoop.paused) {
+      silentLoop.play().then(
+        () => soundLog("audio mudo en bucle: sonando"),
+        (error) => soundLog(`audio mudo en bucle rechazado: ${error?.name ?? "error"}`),
+      );
+    }
   } catch {
     // Si no se puede, al menos suena con el móvil sin silencio.
   }
@@ -99,6 +106,7 @@ if (typeof document !== "undefined") {
 // Comprueba que el audio avanza de verdad: si dice "running" pero su reloj no se mueve, está muerto.
 let lastCheck = null;
 let lastResume = 0;
+let lastTap = -1000;
 let resumeTries = 0;
 function looksDead() {
   if (!context || context.state !== "running") return false;
@@ -135,6 +143,10 @@ export function unlockSound() {
   soundEvenOnSilentMode();
   const Audio = window.AudioContext ?? window.webkitAudioContext;
   if (!Audio) return null;
+  // Un toque dispara tres eventos seguidos (touchend, pointerup, click): el audio se despierta una sola vez por toque.
+  const tapAt = typeof performance !== "undefined" ? performance.now() : 0;
+  if (context && context.state !== "closed" && !stale && tapAt - lastTap < 350) return context;
+  lastTap = tapAt;
   // Audio viejo (se salió de la app) o muerto, o cerrado por el sistema: se tira y se crea uno nuevo con este toque.
   // También si en el toque anterior se intentó despertar y sigue sin arrancar (otra app se ha quedado con el audio).
   const now = typeof performance !== "undefined" ? performance.now() : 0;
@@ -155,9 +167,15 @@ export function unlockSound() {
     context = new Audio();
     // Si el sistema lo corta mientras se usa la app (llamada, otra app con audio), el siguiente toque lo rehace.
     soundLog("audio nuevo creado");
+    const born = context;
+    let lastState = context.state;
     context.onstatechange = () => {
-      soundLog(`estado del audio: ${context?.state}`);
-      if (context && context.state !== "running" && typeof document !== "undefined" && document.visibilityState === "visible") markStale();
+      if (born !== context) return;
+      const was = lastState;
+      lastState = born.state;
+      soundLog(`estado del audio: ${was} → ${born.state}`);
+      // Solo cuenta como corte si estaba sonando (un audio recién creado nace parado, y eso no es un corte).
+      if (was === "running" && born.state !== "running" && typeof document !== "undefined" && document.visibilityState === "visible") markStale("el sistema cortó el audio");
     };
     master = context.createGain();
     master.gain.value = 0.8;
@@ -181,8 +199,44 @@ export function unlockSound() {
   }
   // El iPhone deja el sonido "suspended" o "interrupted" (tras una llamada, otra app con audio o volver de
   // segundo plano): con cualquiera de los dos, el siguiente toque lo vuelve a encender.
-  if (context.state !== "running") context.resume().catch(() => {});
+  if (context.state !== "running") {
+    wake(context);
+    // El desbloqueo clásico del iPhone: dentro del toque, se hace sonar un instante de silencio por el audio.
+    try {
+      const source = context.createBufferSource();
+      source.buffer = context.createBuffer(1, 1, 22050);
+      source.connect(context.destination);
+      source.start(0);
+    } catch {
+      // Si no se puede, queda el resume().
+    }
+  }
   return context;
+}
+
+// Despierta un audio parado y lo vigila: si medio segundo después sigue parado, reactiva la sesión de audio del iPhone
+// (bajarla y volverla a poner en "playback") y lo intenta otra vez.
+function wake(audio) {
+  audio.resume().then(
+    () => soundLog(`resume() aceptado → ${audio.state}`),
+    (error) => soundLog(`resume() falló: ${error?.name ?? "error"}`),
+  );
+  setTimeout(() => {
+    if (audio !== context || audio.state === "running" || audio.state === "closed") return;
+    soundLog(`medio segundo después sigue ${audio.state}: se reactiva la sesión de audio`);
+    try {
+      if (navigator.audioSession) {
+        navigator.audioSession.type = "auto";
+        navigator.audioSession.type = "playback";
+      }
+    } catch {
+      // Sin sesión de audio del sistema, solo se reintenta.
+    }
+    audio.resume().then(
+      () => soundLog(`segundo resume() aceptado → ${audio.state}`),
+      (error) => soundLog(`segundo resume() falló: ${error?.name ?? "error"}`),
+    );
+  }, 500);
 }
 
 // Para el botón «¿No suena?»: tira el audio y lo crea de nuevo con este toque.
