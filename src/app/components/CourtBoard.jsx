@@ -326,7 +326,9 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
     if (!element) return undefined;
     const measure = () => {
       const width = element.clientWidth || 320;
-      const height = fit ? element.parentElement?.clientHeight ?? 0 : 0;
+      // Siempre por el ancho: en el iPhone el hueco libre es bajo (barras, muesca, menú) y ajustarla al alto la dejaba
+      // muy pequeña. El banquillo y las gradas quedan debajo, deslizando.
+      const height = 0;
       setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
     };
     measure();
@@ -523,7 +525,7 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
       className={fit ? "no-scrollbar h-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain pb-2" : "ui-card flex flex-col gap-3 rounded-card bg-card p-4 md:p-5"}
       data-testid="court-panel"
     >
-      <div className={fit ? "flex h-full min-h-[26rem] flex-col gap-3" : "contents"}>
+      <div className={fit ? "flex flex-col gap-3" : "contents"}>
       {/* En el móvil la pista empieza justo debajo de las pestañas: cuántos hay en pista y ⓘ van en el banquillo, y
           la leyenda y la ayuda, debajo de él. */}
       <div className={fit ? "sr-only" : "flex shrink-0 items-center justify-between gap-3"}>
@@ -534,14 +536,14 @@ export default function CourtBoard({ players, family = [], canEdit, beach, femal
       {!fit && help}
 
       {/* La pista inclinada, tan grande como quepa (en el móvil, en el hueco que queda), con cada uno de pie en su sitio. */}
-      <div className={fit ? "min-h-[18rem] flex-1" : undefined}>
+      <div>
         <div
           ref={courtRef}
           data-testid="court"
           // isolate: el orden de los jugadores solo cuenta dentro de la pista, nunca por encima del menú.
           // force-dark: la pista, el banquillo y las gradas van siempre en oscuro (como la pizarra y el directo).
           className="force-dark relative isolate w-full overflow-x-clip"
-          style={{ height: fit ? "100%" : layout.height }}
+          style={{ height: layout.height }}
         >
           <div
             aria-hidden="true"
