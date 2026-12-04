@@ -34,7 +34,12 @@ export default function DuelsPage({ onAccessLost }) {
 
   const load = useCallback(async () => {
     try {
-      setData(await listDuels());
+      const data = await listDuels();
+      // TEMP CPU TEST: Añadir CPU a la lista de rivales
+      if (data && data.rivals) {
+        data.rivals.push({ id: "cpu", name: "CPU (Entrenamiento)" });
+      }
+      setData(data);
       setError("");
     } catch (requestError) {
       if (requestError.status === 401) onAccessLost();

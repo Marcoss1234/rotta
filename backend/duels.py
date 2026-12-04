@@ -21,6 +21,7 @@ import asyncio
 import logging
 import math
 import os
+import random
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -70,6 +71,10 @@ RECEPTION_SECONDS = 12  # desde que sale el saque hasta que el que recibe dice d
 READY_SECONDS = 9  # entre puntos: lo que se espera a que los dos digan que están listos
 AWAY_SECONDS = 25  # si alguien se va en mitad del duelo, lo que se le espera antes de darle el duelo al otro
 START_SECONDS = 1.0  # cuando entran los dos, antes del primer punto (la presentación la lleva cada móvil)
+
+# TEMP CPU TEST: rival CPU para probar los duelos en solitario. Quitar antes de abrirlo a todos.
+CPU_ID = "cpu"
+CPU_PERSON = {"id": CPU_ID, "name": "CPU (Entrenamiento)", "team_id": None, "character": None, "height_cm": None, "crown": None}
 
 router = APIRouter(prefix="/api/duelos")
 duel_live_router = APIRouter()  # el directo va aparte: sin el límite de escrituras (que es para peticiones normales)
@@ -279,7 +284,7 @@ async def _people(db, user_ids):
     characters = await characters_by_user(db, user_ids)
     heights = await heights_by_user(db, user_ids)
     crowns = await crowns_by_user(db, user_ids)
-    return {
+    people = {
         person["id"]: {
             "id": person["id"],
             "name": person["name"],
@@ -290,6 +295,9 @@ async def _people(db, user_ids):
         }
         for person in users
     }
+    if CPU_ID in user_ids:  # TEMP CPU TEST
+        people[CPU_ID] = dict(CPU_PERSON)
+    return people
 
 
 # ---------- Coins (con tope diario) ----------
@@ -383,8 +391,9 @@ async def challenge(body: Challenge, user=Depends(require_approved), db=Depends(
     await _ensure_indexes(db)
     if body.rival_id == user["id"]:
         raise HTTPException(status_code=422, detail="No puedes retarte a ti mismo")
-    rival = await db.users.find_one({"id": body.rival_id})
-    if not rival or not _can_play(rival):
+    is_cpu = body.rival_id == CPU_ID  # TEMP CPU TEST
+    rival = {"id": CPU_ID} if is_cpu else await db.users.find_one({"id": body.rival_id})
+    if not rival or (not is_cpu and not _can_play(rival)):
         raise HTTPException(status_code=404, detail="Esa persona no puede jugar duelos")
     people = await _people(db, [user["id"], rival["id"]])
     open_match = await db.duel_matches.find_one({"players": {"$all": [user["id"], rival["id"]]}, "status": {"$in": ["waiting", "playing"]}})
@@ -393,6 +402,7 @@ async def challenge(body: Challenge, user=Depends(require_approved), db=Depends(
         if open_match["status"] in ("waiting", "playing"):
             return _view(open_match, user["id"], people)
     now = _now()
+    # TEMP CPU TEST: contra la CPU el duelo empieza en cuanto entras (Room.join no espera a nadie más).
     match = {
         "id": str(uuid4()),
         "players": [user["id"], rival["id"]],
@@ -403,11 +413,12 @@ async def challenge(body: Challenge, user=Depends(require_approved), db=Depends(
         "score": {user["id"]: 0, rival["id"]: 0},
     }
     await db.duel_matches.insert_one(match)
-    await send_notifications(
-        db, [rival["id"]], "duels",
-        {"title": "¡Te retan a un duelo!", "body": f"{user['name']} te reta a un duelo de saques en directo. Entra ya", "url": f"/app/duelos/jugar/{match['id']}"},
-        topic=f"duel-{match['id'][:20]}",
-    )
+    if not is_cpu:
+        await send_notifications(
+            db, [rival["id"]], "duels",
+            {"title": "¡Te retan a un duelo!", "body": f"{user['name']} te reta a un duelo de saques en directo. Entra ya", "url": f"/app/duelos/jugar/{match['id']}"},
+            topic=f"duel-{match['id'][:20]}",
+        )
     return _view(match, user["id"], people)
 
 
@@ -459,6 +470,7 @@ class Room:
         self.timer = None
         self.away = {}
         self.lock = asyncio.Lock()
+        self.cpu_task = None  # TEMP CPU TEST
         self.expires_at = _aware(match["expires_at"]).isoformat()
 
     # --- envíos ---
@@ -490,6 +502,8 @@ class Room:
     # --- relojes ---
 
     def _cancel_timer(self):
+        if self.cpu_task and not self.cpu_task.done() and self.cpu_task is not asyncio.current_task():  # TEMP CPU TEST
+            self.cpu_task.cancel()
         if self.timer and not self.timer.done() and self.timer is not asyncio.current_task():
             self.timer.cancel()
         self.timer = None
@@ -516,6 +530,47 @@ class Room:
 
     def receiver(self):
         return self.other(self.server_id)
+
+    def humans(self):
+        return len([player for player in self.players if player != CPU_ID])
+
+    # --- TEMP CPU TEST: la CPU saca y recibe sola ---
+
+    def _cpu_later(self, seconds, message):
+        """La CPU manda `message` (como si fuera su móvil) dentro de `seconds`, si sigue siendo el mismo punto."""
+        point = self.point
+
+        async def run():
+            try:
+                await asyncio.sleep(seconds)
+                async with self.lock:
+                    if self.phase != "over" and self.point == point:
+                        await self.handle(CPU_ID, {**message, "n": point})
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.exception("Duelo %s: fallo en la CPU", self.id)
+
+        self.cpu_task = asyncio.create_task(run())
+
+    def _cpu_serve(self):
+        # Línea recta desde el balón hasta el campo rival; casi siempre dentro, a veces al límite o fuera.
+        if random.random() < 0.8:
+            land = {"x": random.uniform(0.15, 0.85), "y": random.uniform(0.08, 0.42)}
+        else:
+            land = {"x": random.uniform(0.02, 0.98), "y": random.uniform(0.0, 0.45)}
+        steps = 8
+        points = [{"x": SERVE_CONTACT["x"] + (land["x"] - SERVE_CONTACT["x"]) * i / steps,
+                   "y": SERVE_CONTACT["y"] + (land["y"] - SERVE_CONTACT["y"]) * i / steps} for i in range(steps + 1)]
+        self._cpu_later(random.uniform(1.5, 3.0), {"type": "serve", "points": points, "speed": round(random.uniform(0.4, 0.9), 3), "ms": random.randint(600, 2500)})
+
+    def _cpu_receive(self):
+        # Se coloca cerca de donde cae (en su campo, en espejo) y acierta el clic la mayoría de las veces.
+        land = self.shot["land"]
+        x = 1 - land["x"] + random.uniform(-0.03, 0.03)
+        y = 1 - land["y"] + random.uniform(-0.015, 0.015)
+        timing = random.choices(["perfect", "good", "late"], weights=[15, 55, 30])[0]
+        self._cpu_later(random.uniform(1.2, 2.0), {"type": "reception", "x": x, "y": y, "timing": timing})
 
     def state(self, user_id):
         return {
@@ -545,7 +600,7 @@ class Room:
             away.cancel()
         await self.send(user_id, self.state(user_id))
         if self.phase == "waiting":
-            if len(self.sockets) == 2:
+            if len(self.sockets) == self.humans():  # TEMP CPU TEST: contra la CPU basta con que entres tú
                 await self.start()
             return
         # Vuelve a mitad de duelo: se le cuenta por dónde va y el otro sabe que ha vuelto.
@@ -611,6 +666,8 @@ class Room:
         self.phase = "serving"
         await self.broadcast(self._point_message())
         self._after(SERVE_SECONDS, self._serve_timeout)
+        if self.server_id == CPU_ID:  # TEMP CPU TEST
+            self._cpu_serve()
 
     async def _serve_timeout(self):
         if self.phase == "serving":
@@ -660,6 +717,8 @@ class Room:
                 await self.resolve(self.shot["verdict"], None)
             else:
                 self._after(RECEPTION_SECONDS, self._reception_timeout)
+                if self.receiver() == CPU_ID:  # TEMP CPU TEST
+                    self._cpu_receive()
         elif kind == "pos" and self.phase == "flying" and user_id == self.receiver():
             spot = clean_spot(message)
             if spot:
@@ -703,7 +762,8 @@ class Room:
         self._cancel_timer()
         loser = self.other(winner)
         name = (self.people.get(loser) or {}).get("name", "tu rival")
-        paid = await _pay(self.db, winner, WIN_COINS, f"Ganas el duelo de saques contra {name}"[:80], f"duel:{self.id}:{winner}")
+        # TEMP CPU TEST: contra la CPU no se ganan coins.
+        paid = 0 if CPU_ID in self.players else await _pay(self.db, winner, WIN_COINS, f"Ganas el duelo de saques contra {name}"[:80], f"duel:{self.id}:{winner}")
         coins = {winner: paid, loser: 0}
         await self.db.duel_matches.update_one(
             {"id": self.id},
@@ -781,7 +841,7 @@ async def live(socket: WebSocket, match_id: str, db=Depends(get_db)):
     await socket.accept()
     async with room.lock:
         await room.join(user["id"], socket)
-        if room.phase == "between" and len(room.sockets) == 2 and room.timer is None:
+        if room.phase == "between" and len(room.sockets) == room.humans() and room.timer is None:
             room._after(START_SECONDS, room.next_point)
     try:
         while True:
