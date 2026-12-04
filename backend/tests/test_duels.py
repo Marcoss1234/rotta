@@ -100,7 +100,10 @@ def test_cuenta_del_saque():
     assert duels.judge(deep, ON_DEEP, timing="perfect") == "perfect"
     assert duels.judge(deep, ON_DEEP, timing="good") == "received"
     assert duels.judge(deep, NEAR_DEEP, timing="good") == "received"  # a 0,4 m: entero dentro
-    assert duels.judge(deep, {"x": 0.755, "y": 0.9}, timing="perfect") == "ace"  # a 0,55 m: los pies asoman del círculo
+    assert duels.judge(deep, {"x": 0.755, "y": 0.9}, timing="perfect") == "perfect"  # a 0,55 m: asoman un poco, pero entra en el margen
+    assert duels.judge(deep, {"x": 0.775, "y": 0.9}, timing="perfect") == "ace"  # a 0,75 m: ya fuera del margen
+    # Con el círculo más pequeño posible sigue habiendo sitio (antes los pies casi no cabían).
+    assert duels.receive_reach(duels.MIN_SCALE * duels.CIRCLE_MIN) > 0.3
     assert duels.judge(deep, {"x": 0.8, "y": 0.9}, timing="perfect") == "ace"  # a 1 m: fuera del círculo
     for timing in ("early", "late", None):
         assert duels.judge(deep, ON_DEEP, timing=timing) == "ace"  # encima, pero sin clic a tiempo: se le va
@@ -110,7 +113,8 @@ def test_cuenta_del_saque():
     assert not duels.is_edge(deep)
     assert duels.is_edge({"x": 0.1, "y": 0.3}) and duels.is_edge({"x": 0.5, "y": 0.05}) and not duels.is_edge({"x": 0.01, "y": 0.3})
     assert duels.receive_scale({"x": 0.1, "y": 0.3}, fire=True) == duels.MIN_SCALE
-    assert duels.judge(deep, NEAR_DEEP, fire=True, timing="good") == "ace"
+    assert duels.judge(deep, {"x": 0.755, "y": 0.9}, timing="good") == "received"
+    assert duels.judge(deep, {"x": 0.755, "y": 0.9}, fire=True, timing="good") == "ace"  # en llamas, a 0,55 m ya no
     assert duels.clean_line([{"x": 0.5, "y": 0.9}]) is None
     assert duels.clean_line([{"x": 0.5, "y": 0.9}, {"x": "a", "y": 0.1}]) is None
     assert duels.clean_line([{"x": 0.5, "y": 0.9}] * (duels.MAX_LINE_POINTS + 1)) is None

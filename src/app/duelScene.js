@@ -147,8 +147,16 @@ export function follow(state, target, ms) {
 export const RECEIVE_RADIUS = 0.85;
 // Hay que tener los pies del jugador ENTEROS dentro del círculo (la marca de los pies, PLAYER_RADIUS m): si asoma un poco, se te va.
 export const PLAYER_RADIUS = 0.35;
-/** ¿Está mi jugador (en `pos`) entero dentro del círculo de `land`? */
-export const insideCircle = (land, pos, scale = 1) => Boolean(pos) && metersBetween(land, pos) + PLAYER_RADIUS <= RECEIVE_RADIUS * scale;
+// Margen (m) para que no se escape una recepción por centímetros (el dedo, el redondeo, un fotograma de retraso). Con el círculo pequeño
+// los pies enteros casi no caben, así que al menos vale tener el centro en la mitad de dentro del círculo. Igual que `receive_reach` (duels.py).
+export const RECEIVE_TOLERANCE = 0.15;
+/** Lo lejos (m) del bote que puede estar el centro de mi jugador para recibir, con el círculo a `scale`. */
+export const receiveReach = (scale = 1) => {
+  const radius = RECEIVE_RADIUS * scale;
+  return Math.max(radius - PLAYER_RADIUS, radius * 0.5) + RECEIVE_TOLERANCE;
+};
+/** ¿Está mi jugador (en `pos`) dentro del círculo de `land` (con el margen)? */
+export const insideCircle = (land, pos, scale = 1) => Boolean(pos) && metersBetween(land, pos) <= receiveReach(scale);
 export const CIRCLE_MS = 700; // el círculo solo sale en los últimos 0,7 s (pedido por Marcos: «demasiado fácil»)
 export const EDGE_SCALE = 0.75;
 export const FIRE_SCALE = 0.75;

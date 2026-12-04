@@ -219,6 +219,16 @@ def receive_scale(land, fire=False, size=1.0):
     return max(MIN_SCALE, scale) * size
 
 
+RECEIVE_TOLERANCE = 0.15  # margen para que no se escape por centímetros (igual que RECEIVE_TOLERANCE en duelScene.js)
+
+
+def receive_reach(scale):
+    """Lo lejos (m) del bote que puede estar el centro del que recibe con el círculo a `scale`: los pies dentro (o, con el círculo
+    pequeño, el centro en la mitad de dentro) más el margen. Igual que `receiveReach` en duelScene.js."""
+    radius = RECEIVE_RADIUS * scale
+    return max(radius - PLAYER_RADIUS, radius * 0.5) + RECEIVE_TOLERANCE
+
+
 RECEIVED_TIMINGS = ("perfect", "good")
 
 
@@ -229,7 +239,7 @@ def judge(land, spot, fire=False, timing="late", size=1.0):
     if not spot:
         return "ace"
     meters = math.hypot((1 - land["x"] - spot["x"]) * 10, (1 - land["y"] - spot["y"]) * 19)
-    if meters + PLAYER_RADIUS > RECEIVE_RADIUS * receive_scale(land, fire, size) or timing not in RECEIVED_TIMINGS:
+    if meters > receive_reach(receive_scale(land, fire, size)) or timing not in RECEIVED_TIMINGS:
         return "ace"
     return "perfect" if timing == "perfect" else "received"
 

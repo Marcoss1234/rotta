@@ -77,7 +77,6 @@ function withReferee(shot, message) {
 // Mi campo en la pizarra (el de abajo): de banda a banda y de la red a mi fondo.
 const OWN_COURT = { left: 0.05, right: 0.95, near: 0.5, back: 1 - 0.5 / 19 };
 // Lo que mide el recorrido del balón por el suelo (m).
-const pathMeters = (shot) => shot.path.reduce((sum, spot, i, all) => (i ? sum + Math.hypot((spot.x - all[i - 1].x) * 10, (spot.y - all[i - 1].y) * 19) : 0), 0);
 const firstName = (person) => (person?.name ?? "").split(" ")[0];
 
 // Lo que dice el cartel de cada punto (desde el punto de vista de quien mira).
@@ -507,6 +506,12 @@ export default function DuelGame({ matchId, onExit, onRematch }) {
   // ---------- Recibir ----------
   // Recibir en dos pasos: te colocas arrastrando el dedo y, cuando llega el balón, SUELTAS el dedo a tiempo (el toque). El aro que se
   // cierra alrededor de tu jugador marca el momento: dorado = a tiempo del todo.
+  // El momento de la jugada en que pasó `event` (no el del último fotograma pintado): el clic se mide al milisegundo, con ratón o dedo.
+  const clockAt = (event) => {
+    const stamp = event?.timeStamp;
+    if (!running || !Number.isFinite(stamp) || stamp <= 0 || Math.abs(stamp - performance.now()) > 1000) return t;
+    return clock.current.t + Math.max(0, stamp - clock.current.last);
+  };
   const decideReception = (timing) => {
     if (ctrl.current.decided || !scene.shot || !point) return;
     ctrl.current.decided = true;
@@ -519,7 +524,7 @@ export default function DuelGame({ matchId, onExit, onRematch }) {
     setFlash({ text: inside ? TIMING_TEXT[timing] : "¡No estabas en el círculo!", at: performance.now(), good: inside && timing === "perfect" });
     ctrl.current.received = received;
     ctrl.current.target = received ? land : pos;
-    setScene(incomingScene(names, scene.shot, { at: t, from: pos, spot: received ? land : pos, received }));
+    setScene(incomingScene(names, scene.shot, { at: clock.current.t, from: pos, spot: received ? land : pos, received }));
   };
   const tapCounts = () => phase === "incoming" && scene.shot?.verdict === "in" && !ctrl.current.decided && t >= scene.arrival - TAP_OPEN_MS;
   // Con teclado (espacio o Intro) también vale el clic.
@@ -528,19 +533,25 @@ export default function DuelGame({ matchId, onExit, onRematch }) {
     const onKeyDown = (event) => {
       if ((event.key === " " || event.key === "Enter") && tapCounts()) {
         event.preventDefault();
-        decideReception(timingOf(t - scene.arrival));
+        decideReception(timingOf(clockAt(event) - scene.arrival));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-  const onFloorPointer = (spot, kind) => {
+  const onFloorPointer = (spot, kind, event) => {
     unlockSound();
     if ((phase !== "incoming" && phase !== "ready") || ctrl.current.decided) return;
     // El golpe es SOLTAR el dedo en el momento justo. Soltar antes de tiempo no cuenta (te quedas quieto y puedes volver a tocar).
     if (kind === "up") {
+      // Donde está el dedo al soltar cuenta ya (sin esperar al siguiente fotograma): el jugador está donde lo ves.
+      if (spot && grab.current) {
+        const { from, start } = grab.current;
+        ctrl.current.target = { x: clamp(start.x + spot.x - from.x, 0.02, 0.98), y: clamp(start.y + spot.y - from.y, 0.5, 0.99) };
+      }
+      if (ctrl.current.target) ctrl.current = { ...ctrl.current, pos: follow(ctrl.current, ctrl.current.target, 16).pos };
       grab.current = null;
-      if (tapCounts()) decideReception(timingOf(t - scene.arrival));
+      if (tapCounts()) decideReception(timingOf(clockAt(event) - scene.arrival));
       return;
     }
     if (!spot) return;
@@ -634,24 +645,10 @@ export default function DuelGame({ matchId, onExit, onRematch }) {
   };
   let landing = null;
   if (stage === "play" && !serving && phase === "incoming" && scene.shot && !ctrl.current.decided && project.current && scene.arrival - t <= CIRCLE_MS) {
+    // El círculo va donde cae el balón de verdad, que es donde se juzga la recepción (aquí y en el servidor). Antes se movía con la curva
+    // (donde caería si siguiera recto) y podías estar dentro del que veías y fuera del que contaba. El efecto se sigue viendo en el balón.
     const land = mirror(scene.shot.land);
-    // Con efecto, el círculo se mueve con la curva: está donde caería el balón si siguiera recto desde donde va ahora, y llega al sitio
-    // de verdad justo cuando cae (así se nota el efecto y hay que leerlo).
-    let centre = land;
-    const here = flightSpot(scene, t);
-    const ahead = flightSpot(scene, t + 30);
-    if (here && ahead) {
-      const dx = (ahead.x - here.x) * 10;
-      const dy = (ahead.y - here.y) * 19;
-      const step = Math.hypot(dx, dy);
-      if (step > 1e-6) {
-        const remaining = (1 - here.f) * pathMeters(scene.shot);
-        centre = { x: here.x + ((dx / step) * remaining) / 10, y: here.y + ((dy / step) * remaining) / 19 };
-      }
-    }
-    // El círculo guía nunca sale de tu campo: si el balón va por fuera por el efecto, el círculo sigue la línea (pedido por Marcos: si no,
-    // el saque que sale por fuera y vuelve a entrar sería imposible de leer). Mi campo es la mitad de abajo de la pizarra.
-    centre = { x: clamp(centre.x, OWN_COURT.left, OWN_COURT.right), y: clamp(centre.y, OWN_COURT.near, OWN_COURT.back) };
+    const centre = { x: clamp(land.x, OWN_COURT.left, OWN_COURT.right), y: clamp(land.y, OWN_COURT.near, OWN_COURT.back) };
     const radius = RECEIVE_RADIUS * receiveScale(scene.shot);
     const left = scene.arrival - t;
     const closing = clamp(left / CIRCLE_MS, 0, 1);

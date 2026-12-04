@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeReception, receiveScale, timingOf, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, PLAYER_RADIUS, RECEIVE_RADIUS, SERVE_CONTACT, SERVE_SPOT, flightSpot, follow, incomingScene, serveBallSpot, serveScene } from "@/app/duelScene.js";
+import { judgeReception, receiveReach, receiveScale, timingOf, FAR_CONTACT, FAR_START, FAR_TAKEOFF, HOME, PLAYER_RADIUS, RECEIVE_RADIUS, SERVE_CONTACT, SERVE_SPOT, flightSpot, follow, incomingScene, serveBallSpot, serveScene } from "@/app/duelScene.js";
 import { lineShot, mirror } from "@/app/serveLine.js";
 
 const names = { me: "Ana Pérez", rival: "Luis Gil" };
@@ -82,8 +82,12 @@ describe("duelScene", () => {
 
   it("recibir: dentro del círculo y con el clic a tiempo; perfecta solo con el clic perfecto", () => {
     const land = { x: 0.5, y: 0.8 };
-    const inside = { x: 0.5 + (RECEIVE_RADIUS - PLAYER_RADIUS - 0.02) / 10, y: 0.8 }; // los pies, justo dentro
-    const outside = { x: 0.5 + (RECEIVE_RADIUS - PLAYER_RADIUS + 0.02) / 10, y: 0.8 }; // asoman 2 cm: se va
+    const inside = { x: 0.5 + (receiveReach(1) - 0.02) / 10, y: 0.8 }; // justo dentro (con el margen)
+    const outside = { x: 0.5 + (receiveReach(1) + 0.02) / 10, y: 0.8 }; // 2 cm más allá del margen: se va
+    // El margen: los pies pueden asomar un poco (RECEIVE_TOLERANCE) y aún cuenta.
+    expect(judgeReception(land, { x: 0.5 + (RECEIVE_RADIUS - PLAYER_RADIUS + 0.1) / 10, y: 0.8 }, 1, "good")).toBe("received");
+    // Con el círculo más pequeño (al límite, en llamas y saque rápido) sigue habiendo sitio: el centro cerca del bote vale.
+    expect(judgeReception(land, { x: 0.5 + 0.25 / 10, y: 0.8 }, 0.6 * 0.75, "good")).toBe("received");
     expect(judgeReception(land, land, 1, "perfect")).toBe("perfect");
     expect(judgeReception(land, inside, 1, "good")).toBe("received");
     expect(judgeReception(land, inside, 1, "early")).toBe("ace");
