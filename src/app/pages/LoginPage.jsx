@@ -321,6 +321,12 @@ export default function LoginPage({ onSignedIn }) {
           </div>
         )}
       </AuthCard>
+      {!DEMO && (
+        <p className="mt-4 text-center text-sm text-ink-muted">
+          ¿Eres entrenador y quieres crear tu club?{" "}
+          <a href="/app/crear-club" className="font-semibold text-ink underline underline-offset-2 hover:text-club-text">Crear un club</a>
+        </p>
+      )}
     </AuthShell>
   );
 }

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { ChevronRight, Plus, Swords, Trash2, Trophy, Users } from "lucide-react";
 import { getClubStructure, saveClubStructure } from "@/app/api.js";
 import { CardTitle } from "@/app/components/RankingVisuals.jsx";
+import { TEMPLATES, team, uniqueId, withIds } from "@/app/clubTemplates.js";
 import { CATEGORIES, GENDERS, WEEKDAY_SHORT, daysLabel, loadClubStructure, suggestedTeamName } from "@/app/teams.js";
 import { Button, ChipGroup, Dialog, Field, Input, Notice, PageHeader, Select } from "@/app/ui/index.js";
 
 // Equipos del club (D25): el responsable pone los suyos (categoría, sexo, letra, playa, horario) y los grupos del
 // ranking con lo que ven los compañeros. Se guarda todo junto con «Guardar cambios» (PUT /api/club/structure).
 
-const RESERVED = new Set(["general", "familia"]);
 const VISIBILITY = [
   ["nada", "Nada: cada uno solo lo suyo"],
   ["podio", "Podio: los tres primeros, sin nota"],
@@ -16,44 +16,6 @@ const VISIBILITY = [
   ["nota", "Nota: la lista con la nota global"],
 ];
 const LETTERS = ["", "A", "B", "C", "D"];
-
-const slug = (text) =>
-  text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "equipo";
-
-function uniqueId(base, taken) {
-  let id = slug(base);
-  if (RESERVED.has(id)) id = `${id}-equipo`;
-  let candidate = id;
-  for (let n = 2; taken.has(candidate); n += 1) candidate = `${id}-${n}`.slice(0, 40);
-  return candidate;
-}
-
-const team = (category, gender, extra = {}) => ({ category, gender, letter: null, beach: false, best_of: 5, schedule: [{ days: [1, 3], start: null, end: null }], ...extra });
-
-// Modelos para empezar rápido: luego se cambia lo que haga falta.
-const TEMPLATES = [
-  {
-    id: "cantera",
-    name: "Club de cantera",
-    detail: "Escuela, alevín, infantil, cadete, juvenil y sénior",
-    teams: [
-      team("escuela", "mixto", { best_of: 3 }),
-      ...["alevin", "infantil", "cadete", "juvenil", "senior"].flatMap((category) => [team(category, "femenino"), team(category, "masculino")]),
-    ],
-  },
-  { id: "senior", name: "Solo sénior", detail: "Sénior femenino y masculino", teams: [team("senior", "femenino"), team("senior", "masculino")] },
-  { id: "playa", name: "Vóley playa", detail: "Sénior femenino y masculino de playa", teams: [team("senior", "femenino", { beach: true }), team("senior", "masculino", { beach: true })] },
-];
-
-function withIds(newTeams, existing) {
-  const taken = new Set(existing.map((item) => item.id));
-  return newTeams.map((item) => {
-    const name = item.name || suggestedTeamName(item);
-    const id = uniqueId(name, taken);
-    taken.add(id);
-    return { match_phrase: null, ...item, id, name };
-  });
-}
 
 function TeamDialog({ initial, onSave, onDelete, onClose }) {
   const id = useId();

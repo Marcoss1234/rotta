@@ -35,6 +35,10 @@ export const getClubStructure = () => request("/club/structure");
 export const sendRequestedTeam = (teamId) => request("/auth/requested-team", { method: "PUT", body: { team_id: teamId } });
 export const saveClubStructure = (structure) => request("/club/structure", { method: "PUT", body: structure });
 export const getMe = () => request("/auth/me");
+// Alta de un club con código de invitación (pública) y por dónde va su asistente (pasos 3 y 4, solo administradores).
+export const registerClub = (data) => request("/clubs/register", { method: "POST", body: data });
+export const getOnboarding = () => request("/club/onboarding");
+export const saveOnboarding = (step, done = false) => request("/club/onboarding", { method: "PUT", body: { step, done } });
 export const loginWithGoogle = (credential) =>
   request("/auth/google", { method: "POST", body: { credential } });
 export const registerAccount = (account) => request("/auth/register", { method: "POST", body: account });

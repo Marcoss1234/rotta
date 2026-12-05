@@ -62,15 +62,31 @@ export function ClubBrand({ as: Tag = "p", compact = false }) {
   );
 }
 
+/** Rotta sola, sin el club: para el alta de un club nuevo (todavía no hay club, y el móvil puede recordar otro). */
+export function RottaBrand({ as: Tag = "p", compact = false }) {
+  return (
+    <div className={cx("flex flex-col items-center text-center lg:items-start lg:text-left", compact ? "gap-2" : "gap-3")}>
+      <RotationMark className={compact ? "h-14 w-14 text-rotta-text lg:h-20 lg:w-20" : "h-16 w-16 text-rotta-text sm:h-20 sm:w-20 lg:h-24 lg:w-24"} />
+      <div className="space-y-2">
+        <Tag className={cx("font-display font-extrabold leading-[1.05] tracking-tight text-ink", compact ? "text-2xl sm:text-3xl lg:text-5xl" : "text-[2rem] sm:text-4xl lg:text-5xl")}>
+          Rotta
+        </Tag>
+        <span aria-hidden="true" className="mx-auto block h-1 w-10 rounded-full bg-club lg:mx-0" />
+        <p className="text-sm text-ink-muted sm:text-base">Crea el espacio de tu club</p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * El marco de las pantallas de entrada.
  * brandAs: "h1" si el título de la pantalla es el propio club (entrar); si no, el título va en la tarjeta.
  * compact: franja más baja en el móvil (pantallas con más contenido, como los permisos).
  */
-export function AuthShell({ children, brandAs = "p", compact = false }) {
+export function AuthShell({ children, brandAs = "p", compact = false, neutral = false }) {
   const club = useClubIdentity();
   // Si el club no tiene nombre ni escudo propios, ya sale Rotta arriba: la firma sobra.
-  const ownBrand = Boolean(club.custom?.name || club.custom?.crest);
+  const ownBrand = !neutral && Boolean(club.custom?.name || club.custom?.crest);
   return (
     <div className="flex min-h-dvh flex-col bg-canvas font-body text-ink lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <aside
@@ -85,7 +101,7 @@ export function AuthShell({ children, brandAs = "p", compact = false }) {
       >
         <CourtLines />
         <div className="mx-auto w-full max-w-md lg:mx-0 lg:mt-[8vh]">
-          <ClubBrand as={brandAs} compact={compact} />
+          {neutral ? <RottaBrand as={brandAs} compact={compact} /> : <ClubBrand as={brandAs} compact={compact} />}
           <ul className="mt-12 hidden max-w-sm space-y-5 lg:block" aria-label="Qué puedes hacer en la app">
             {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
               <li key={title} className="flex items-start gap-3">

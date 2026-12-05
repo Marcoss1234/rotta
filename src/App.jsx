@@ -10,6 +10,8 @@ const ThemeLabPage = lazy(() => import("@/app/pages/ThemeLabPage.jsx"));
 const UiCatalogPage = import.meta.env.DEV ? lazy(() => import("@/app/ui/UiCatalogPage.jsx")) : null;
 // La política de privacidad se ve sin iniciar sesión.
 const PrivacyPage = lazy(() => import("@/app/pages/PrivacyPage.jsx"));
+// Crear un club nuevo (con el código de invitación): también se abre sin tener cuenta.
+const CreateClubPage = lazy(() => import("@/app/pages/CreateClubPage.jsx"));
 
 // De momento Rotta es solo la app; la web de presentación vendrá más adelante.
 export default function App() {
@@ -23,6 +25,14 @@ export default function App() {
               element={
                 <Suspense fallback={<div className="min-h-screen bg-void" />}>
                   <PrivacyPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/app/crear-club"
+              element={
+                <Suspense fallback={<div className="min-h-screen bg-void" />}>
+                  <CreateClubPage />
                 </Suspense>
               }
             />

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { getMe } from "@/app/api.js";
+import { getMe, getOnboarding } from "@/app/api.js";
 import AppLayout from "@/app/components/AppLayout.jsx";
 import { AuthError, AuthLoading } from "@/app/components/auth/AuthShell.jsx";
 import AccessRequestsPage from "@/app/pages/AccessRequestsPage.jsx";
@@ -9,6 +9,7 @@ import ShopPage from "@/app/pages/ShopPage.jsx";
 import AccessStatusPage from "@/app/pages/AccessStatusPage.jsx";
 import ChangePasswordPage from "@/app/pages/ChangePasswordPage.jsx";
 import ChatPage from "@/app/pages/ChatPage.jsx";
+import ClubSetupWizard from "@/app/pages/ClubSetupWizard.jsx";
 import ConsentPage from "@/app/pages/ConsentPage.jsx";
 import { consentIsCurrent } from "@/app/privacy.js";
 import { loadClubStructure } from "@/app/teams.js";
@@ -37,7 +38,7 @@ const boardLoading = <p role="status" className="text-zinc-300">Cargando la piza
 import useAppViewport from "@/app/useAppViewport.js";
 
 export default function PrivateApp() {
-  const [session, setSession] = useState({ state: "loading", user: null });
+  const [session, setSession] = useState({ state: "loading", user: null, onboarding: null });
   useAppViewport();
   const club = useClubIdentity();
 
@@ -46,9 +47,12 @@ export default function PrivateApp() {
       // Los equipos del club, a la vez que la sesión: así ninguna pantalla se pinta con los de serie.
       const [user] = await Promise.all([getMe(), loadClubStructure(), loadClubIdentity()]);
       rememberInvitedTeam(user);
-      setSession({ state: "ready", user });
+      // Un club recién creado sigue en el asistente de alta (equipos e invitaciones) hasta terminarlo.
+      // Si no se puede saber, no se bloquea la app.
+      const onboarding = user.role === "admin" && user.status === "approved" ? await getOnboarding().catch(() => null) : null;
+      setSession({ state: "ready", user, onboarding });
     } catch (error) {
-      setSession({ state: error.status === 401 ? "anonymous" : "error", user: null });
+      setSession({ state: error.status === 401 ? "anonymous" : "error", user: null, onboarding: null });
     }
   }, []);
 
@@ -66,12 +70,17 @@ export default function PrivateApp() {
     if (userId) syncPushSubscription().catch(() => {});
   }, [userId]);
 
-  const signedOut = useCallback(() => setSession({ state: "anonymous", user: null }), []);
+  const signedOut = useCallback(() => setSession({ state: "anonymous", user: null, onboarding: null }), []);
   const signedIn = useCallback((user) => {
     // Recién creada la cuenta: si vino por el enlace de un equipo, se apunta en su solicitud.
     rememberInvitedTeam(user);
-    setSession({ state: "ready", user });
+    setSession((current) => ({ state: "ready", user, onboarding: current.onboarding }));
+    // Al entrar como administrador se mira por dónde va el asistente de alta (si lo hay).
+    if (user.role === "admin" && user.status === "approved") {
+      getOnboarding().then((onboarding) => setSession((current) => ({ ...current, onboarding }))).catch(() => {});
+    }
   }, []);
+  const onboardingProgress = useCallback((onboarding) => setSession((current) => ({ ...current, onboarding })), []);
 
   if (session.state === "loading") return <AuthLoading />;
   if (session.state === "error") return <AuthError onRetry={refresh} />;
@@ -87,6 +96,10 @@ export default function PrivateApp() {
   }
   if (session.user.status !== "approved") {
     return <AccessStatusPage user={session.user} onSignedOut={signedOut} onRefresh={refresh} />;
+  }
+
+  if (session.user.role === "admin" && session.onboarding && !session.onboarding.done) {
+    return <ClubSetupWizard onboarding={session.onboarding} onProgress={onboardingProgress} onAccessLost={refresh} />;
   }
 
   const isAdmin = session.user.role === "admin";

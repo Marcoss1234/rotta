@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 // Las puertas de la app: qué pantalla sale según la sesión. Las pantallas de dentro se sustituyen por un texto.
 vi.mock("@/app/api.js", () => ({
   getMe: vi.fn(),
+  getOnboarding: vi.fn(),
   logout: vi.fn().mockResolvedValue(null),
   getAuthConfig: vi.fn().mockResolvedValue({ google_client_id: "" }),
   loginWithGoogle: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("@/app/clubIdentity.js", () => ({
 vi.mock("@/app/notifications.js", () => ({ syncPushSubscription: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/app/useAppViewport.js", () => ({ default: () => {} }));
 vi.mock("@/app/components/AppLayout.jsx", () => ({ default: ({ children }) => <div data-testid="app-layout">{children}</div> }));
+vi.mock("@/app/pages/ClubSetupWizard.jsx", () => ({ default: ({ onboarding }) => <p>Asistente de alta, paso {onboarding.step}</p> }));
 vi.mock("@/app/pages/HomePage.jsx", () => ({ default: () => <p>Pantalla de Inicio</p> }));
 vi.mock("@/app/pages/AccessRequestsPage.jsx", () => ({ default: () => <p>Solicitudes</p> }));
 vi.mock("@/app/pages/LiveMatchPage.jsx", () => ({ default: () => <p>Directo</p> }));
@@ -123,5 +125,40 @@ describe("PrivateApp: puertas de entrada", () => {
     api.getMe.mockResolvedValue(user({ role: "entrenador" }));
     await renderApp("/app/solicitudes");
     expect(screen.getByText("Solicitudes")).toBeTruthy();
+  });
+
+  it("un administrador de un club recién creado ve el asistente de alta, en el paso donde lo dejó", async () => {
+    api.getMe.mockResolvedValue(user({ role: "admin" }));
+    api.getOnboarding.mockResolvedValue({ step: 4, done: false });
+    await renderApp();
+    expect(screen.getByText("Asistente de alta, paso 4")).toBeTruthy();
+    expect(screen.queryByText("Pantalla de Inicio")).toBeNull();
+  });
+
+  it("el asistente va después de los permisos de privacidad", async () => {
+    api.getMe.mockResolvedValue(user({ role: "admin", consent: null }));
+    api.getOnboarding.mockResolvedValue({ step: 3, done: false });
+    await renderApp();
+    expect(screen.queryByText(/Asistente de alta/)).toBeNull();
+  });
+
+  it("con el asistente terminado (o un club de siempre), el administrador ve la app", async () => {
+    api.getMe.mockResolvedValue(user({ role: "admin" }));
+    api.getOnboarding.mockResolvedValue({ step: 4, done: true });
+    await renderApp();
+    expect(screen.getByText("Pantalla de Inicio")).toBeTruthy();
+  });
+
+  it("si no se puede saber por dónde va el asistente, no se bloquea la app", async () => {
+    api.getMe.mockResolvedValue(user({ role: "admin" }));
+    api.getOnboarding.mockRejectedValue(apiError("fallo", 500));
+    await renderApp();
+    expect(screen.getByText("Pantalla de Inicio")).toBeTruthy();
+  });
+
+  it("los demás no ven nunca el asistente ni lo piden", async () => {
+    api.getMe.mockResolvedValue(user({ role: "entrenador" }));
+    await renderApp();
+    expect(api.getOnboarding).not.toHaveBeenCalled();
   });
 });
