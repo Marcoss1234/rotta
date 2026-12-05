@@ -11,18 +11,10 @@ from test_auth import client_for, db  # noqa: F401
 from test_ranking import ALL_EIGHT, COACHED, add_player, member, publish_ok, rate_ok, set_coached, week
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(ranking, "_indexes_ready", False)
-    monkeypatch.setattr(attendance, "_indexes_ready", False)
-    monkeypatch.setattr(honors, "_indexes_ready", False)
-
-
 @pytest.fixture
 def admin(db, monkeypatch):  # noqa: F811
     # Los índices de fichas se crean antes de meter jugadores: si no, al pasar este archivo solo,
     # el índice de dorsales chocaba con los que ya había.
-    monkeypatch.setattr(players, "_indexes_ready", False)
     asyncio.run(players._ensure_indexes(db))
     client = client_for("token-admin")
     set_coached(client, COACHED)

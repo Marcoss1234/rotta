@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 from honors import crowns_by_user
 from auth import characters_by_user, current_user, heights_by_user, picture_of, pictures_by_user, reject_if_password_must_change
 from database import get_db
+from indexing import once_per_database
 from teams import TeamId, teams
 
 Position = Literal["Sin definir", "Líbero", "Colocador", "Receptor", "Central", "Opuesto"]
@@ -22,7 +23,6 @@ NUMBER_TAKEN = "Ese dorsal ya está en uso en este equipo"
 LINKED_PLAYER = "Este jugador tiene cuenta: su equipo se cambia desde Usuarios"
 
 router = APIRouter(prefix="/api")
-_indexes_ready = False
 
 
 class CourtSpot(BaseModel):
@@ -104,10 +104,8 @@ def _public_player(player, include_contact, picture="", character=None, height_c
     return data
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.players.create_index("id", unique=True)
     await db.players.create_index("team_id")
     await db.players.create_index(
@@ -115,7 +113,6 @@ async def _ensure_indexes(db):
         unique=True,
         partialFilterExpression={"number": {"$type": "int"}},
     )
-    _indexes_ready = True
 
 
 async def _check_number_free(db, team_id, number, ignore_id=None):

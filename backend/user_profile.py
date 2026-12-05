@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 from auth import _public_user, picture_of
 from database import get_db
+from indexing import once_per_database
 from limits import allow_or_429
 from players import (
     NUMBER_TAKEN,
@@ -33,7 +34,6 @@ STATS_DAYS = 30
 NO_PLAYER = "Esto solo se puede cambiar si estás en una plantilla"
 
 router = APIRouter(prefix="/api")
-_indexes_ready = False
 
 
 class ProfileUpdate(BaseModel):
@@ -63,12 +63,9 @@ class ProfileUpdate(BaseModel):
         return self
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.avatars.create_index("user_id", unique=True)
-    _indexes_ready = True
 
 
 def _image_type(data):

@@ -15,6 +15,7 @@ from pymongo import ASCENDING
 
 from auth import characters_by_user, heights_by_user, pictures_by_user
 from database import get_db
+from indexing import once_per_database
 from limits import allow_or_429
 from notifications import send_notifications, team_member_ids
 from players import _is_staff, require_approved
@@ -28,7 +29,6 @@ VISIBLE_DAYS = 7
 # A cada persona le salen como mucho estos de golpe (los más antiguos primero).
 MAX_PENDING = 5
 SENT_LIST = 20
-_indexes_ready = False
 
 
 def _now():
@@ -52,13 +52,10 @@ class AnnouncementCreate(BaseModel):
         return value
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.announcements.create_index([("id", ASCENDING)], unique=True)
     await db.announcements.create_index([("team_id", ASCENDING), ("created_at", ASCENDING)])
-    _indexes_ready = True
 
 
 def _sendable_teams(user):

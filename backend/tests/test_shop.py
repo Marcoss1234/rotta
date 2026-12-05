@@ -16,14 +16,12 @@ def give(db, client, amount):  # noqa: F811
 
 
 def test_la_tienda_lista_lo_que_hay_y_lo_que_tienes(db):  # noqa: F811
-    honors._indexes_ready = False
     ana = member(client_for("token-admin"))
     shop = ana.get("/api/shop").json()
     assert shop["balance"] == 0 and len(shop["items"]) > 5 and not any(item["owned"] for item in shop["items"])
 
 
 def test_comprar_cobra_una_vez_y_se_puede_llevar(db):  # noqa: F811
-    honors._indexes_ready = False
     ana = member(client_for("token-admin"))
     # Sin comprar, no se puede llevar.
     assert save(ana, hair_color="oro").status_code == 403
@@ -44,7 +42,6 @@ def test_comprar_cobra_una_vez_y_se_puede_llevar(db):  # noqa: F811
 def test_los_accesorios_son_baratos_y_hay_que_comprarlos_para_llevarlos(db):  # noqa: F811
     from accessories import ACCESSORY_CATALOG
 
-    honors._indexes_ready = False
     assert len(ACCESSORY_CATALOG) >= 30 and all(30 <= item["price"] <= 150 for item in ACCESSORY_CATALOG)
     assert len({item["id"] for item in ACCESSORY_CATALOG}) == len(ACCESSORY_CATALOG)
     ana = member(client_for("token-admin"))

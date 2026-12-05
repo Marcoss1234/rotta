@@ -12,6 +12,7 @@ from pymongo.errors import DuplicateKeyError
 from auth import pictures_by_user
 from clubs import with_club
 from database import get_db
+from indexing import once_per_database
 from limits import allow_or_429
 from help_requests import help_cards, remove_help
 from notifications import send_notifications
@@ -37,7 +38,6 @@ NOTIFICATION_LENGTH = 140
 NEWEST_FIRST = [("created_at", DESCENDING), ("id", DESCENDING)]
 
 router = APIRouter(prefix="/api/chat")
-_indexes_ready = False
 
 
 class NewMessage(BaseModel):
@@ -122,10 +122,8 @@ def _public_message(message, user, seen_until=None, pictures=None, help_cards=No
     }
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.chat_messages.create_index("id", unique=True)
     await db.chat_images.create_index("id", unique=True)
     await db.chat_messages.create_index(
@@ -138,7 +136,6 @@ async def _ensure_indexes(db):
     await db.chat_typing.create_index("at", expireAfterSeconds=60)
     await db.chat_presence.create_index([("channel", ASCENDING), ("at", DESCENDING)])
     await db.chat_presence.create_index("at", expireAfterSeconds=300)
-    _indexes_ready = True
 
 
 async def _latest_message(db, channel_id):

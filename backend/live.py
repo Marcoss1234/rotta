@@ -14,6 +14,7 @@ from pymongo import ASCENDING, DESCENDING
 
 from attendance import answer_lists
 from database import get_db
+from indexing import once_per_database
 from honors import give_coins, give_honor
 from matches import _today, can_manage_matches
 from notifications import send_notifications, team_member_ids
@@ -35,7 +36,6 @@ Opponent = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 PERFECT_SKILLS = {"recepcion", "colocacion", "defensa"}
 
 router = APIRouter(prefix="/api/live")
-_indexes_ready = False
 
 
 class LiveCreate(BaseModel):
@@ -89,13 +89,10 @@ class LiveEvent(BaseModel):
         return self
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.live_matches.create_index([("id", ASCENDING)], unique=True)
     await db.live_matches.create_index([("team_id", ASCENDING), ("created_at", DESCENDING)])
-    _indexes_ready = True
 
 
 def _other(side):

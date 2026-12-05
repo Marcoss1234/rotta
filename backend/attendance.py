@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError
 
 from auth import picture_of
 from database import get_db
+from indexing import once_per_database
 from honors import set_coins
 from notifications import send_notifications
 from players import require_approved
@@ -33,7 +34,6 @@ def _club_now():
     return datetime.now(CLUB_TIME)
 
 router = APIRouter(prefix="/api")
-_indexes_ready = False
 
 
 class AttendanceAnswer(BaseModel):
@@ -132,15 +132,12 @@ async def answer_lists(db, team_ids, status_by_user):
     return names
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.attendance.create_index(
         [("team_id", ASCENDING), ("date", ASCENDING), ("user_id", ASCENDING)],
         unique=True,
     )
-    _indexes_ready = True
 
 
 @router.get("/attendance")

@@ -2,7 +2,7 @@ import asyncio
 
 import privacy
 from test_auth import client_for, db  # noqa: F401
-from test_profile import JPEG, admin, member, reset_indexes, upload  # noqa: F401
+from test_profile import JPEG, admin, member, upload  # noqa: F401
 
 ADULT = {"accepted": True, "adult": True, "photos": True}
 

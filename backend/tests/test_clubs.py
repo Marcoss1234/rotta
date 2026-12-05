@@ -28,8 +28,6 @@ def mongo(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "admin@club.es")
     monkeypatch.setenv("COOKIE_SECURE", "false")
     monkeypatch.setattr(auth, "verify_google_token", fake_verify)
-    for module, flag in ((auth, "_indexes_ready"), (players, "_indexes_ready"), (roster_sync, "_index_ready")):
-        monkeypatch.setattr(module, flag, False)
     app.dependency_overrides.clear()
     clubs.forget_cache()
     asyncio.run(clubs.create_club(client, "tnt", "C.V. TNT Almería"))
@@ -43,8 +41,6 @@ def admin_of(club):
     response = client.post("/api/auth/google", json={"credential": "token-admin"})
     assert response.status_code == 200, response.text
     # Los índices de fichas, antes de meter datos (la base simulada falla si no).
-    for module, flag in ((players, "_indexes_ready"), (roster_sync, "_index_ready")):
-        setattr(module, flag, False)
     return client
 
 

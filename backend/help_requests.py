@@ -15,6 +15,7 @@ from pymongo.errors import DuplicateKeyError
 from attendance import _can_respond, _check_training_date, answer_lists
 from auth import pictures_by_user
 from database import get_db
+from indexing import once_per_database
 from honors import set_coins
 from players import require_approved
 from schedules import team_schedule
@@ -28,7 +29,6 @@ WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "do
 MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
 router = APIRouter(prefix="/api/attendance/help")
-_indexes_ready = False
 
 
 class HelpAsk(BaseModel):
@@ -38,13 +38,10 @@ class HelpAsk(BaseModel):
     date: date
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.help_requests.create_index([("team_id", ASCENDING), ("date", ASCENDING)], unique=True)
     await db.help_requests.create_index([("id", ASCENDING)], unique=True)
-    _indexes_ready = True
 
 
 def _today():

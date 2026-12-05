@@ -25,8 +25,6 @@ def configured(monkeypatch):
     monkeypatch.setenv("VAPID_PUBLIC_KEY", "clave-publica")
     monkeypatch.setenv("VAPID_PRIVATE_KEY", "clave-privada")
     monkeypatch.setenv("VAPID_SUBJECT", "https://club.test")
-    for module in (notifications, chat, matches, ranking):
-        monkeypatch.setattr(module, "_indexes_ready", False)
 
 
 @pytest.fixture

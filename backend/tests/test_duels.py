@@ -22,8 +22,6 @@ FAR_FROM_DEEP = {"x": 0.2, "y": 0.6}
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
-    monkeypatch.setattr(duels, "_indexes_ready", False)
-    monkeypatch.setattr(honors, "_indexes_ready", False, raising=False)
     monkeypatch.setattr(duels, "START_SECONDS", 0.01)
     monkeypatch.setattr(duels, "READY_SECONDS", 5)
     extra = {f"token-{name}": {"sub": f"g-{name}", "email": f"{name}@gmail.com", "email_verified": True, "name": name.capitalize()} for name in ("eva", "rosa")}

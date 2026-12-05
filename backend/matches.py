@@ -10,6 +10,7 @@ from pymongo.errors import DuplicateKeyError
 
 from attendance import _can_respond, answer_lists
 from database import get_db
+from indexing import once_per_database
 from honors import set_coins
 from notifications import send_notifications, team_member_ids
 from players import _is_staff, require_approved
@@ -49,7 +50,6 @@ async def require_match_manager(user=Depends(require_approved)):
     if not can_manage_matches(user):
         raise HTTPException(status_code=403, detail="Solo entrenadores, administradores y editores gestionan partidos")
     return user
-_indexes_ready = False
 
 
 def _today():
@@ -147,14 +147,11 @@ class MatchAnswer(BaseModel):
     status: Literal["going", "not_going"]
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.matches.create_index("id", unique=True)
     await db.matches.create_index([("team_id", ASCENDING), ("date", ASCENDING)])
     await db.match_answers.create_index([("match_id", ASCENDING), ("user_id", ASCENDING)], unique=True)
-    _indexes_ready = True
 
 
 async def _public_match(db, match, user):

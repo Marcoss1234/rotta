@@ -6,11 +6,6 @@ import matches
 from test_auth import client_for, db  # noqa: F401
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(matches, "_indexes_ready", False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     return client_for("token-admin")

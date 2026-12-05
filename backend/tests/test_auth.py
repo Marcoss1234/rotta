@@ -33,7 +33,6 @@ def db(monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "admin@club.es")
     monkeypatch.setenv("COOKIE_SECURE", "false")
     monkeypatch.setattr(auth, "verify_google_token", fake_verify)
-    monkeypatch.setattr(auth, "_indexes_ready", False)
     app.dependency_overrides[get_db] = lambda: database
     yield database
     app.dependency_overrides.clear()

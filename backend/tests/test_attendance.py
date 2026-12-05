@@ -26,11 +26,6 @@ def rest_day(team="femenino"):
     return day.isoformat()
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(attendance, "_indexes_ready", False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     return client_for("token-admin")

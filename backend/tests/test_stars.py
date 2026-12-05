@@ -16,8 +16,6 @@ LATE = datetime.now(attendance.CLUB_TIME).replace(hour=23, minute=59, second=0, 
 
 @pytest.fixture(autouse=True)
 def reset_indexes(monkeypatch):
-    monkeypatch.setattr(attendance, "_indexes_ready", False)
-    monkeypatch.setattr(honors, "_indexes_ready", False)
     monkeypatch.setattr(attendance, "_club_now", lambda: LATE)
     monkeypatch.setattr(attendance, "STARS_FROM", LATE.date() - timedelta(days=30))
 

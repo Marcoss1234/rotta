@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError
 
 from auth import characters_by_user, heights_by_user, pictures_by_user
 from database import get_db
+from indexing import once_per_database
 from honors import crowns_by_user, give_honor
 from notifications import send_notifications, team_member_ids
 from players import Position, require_approved
@@ -50,7 +51,6 @@ Score = Annotated[float, Field(ge=1, le=10, multiple_of=0.5)]
 Comment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 router = APIRouter(prefix="/api")
-_indexes_ready = False
 
 
 class RatingSave(BaseModel):
@@ -136,16 +136,13 @@ def _require_rate(user, group_id):
         raise HTTPException(status_code=403, detail="Solo el entrenador de este equipo pone notas")
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.ratings.create_index(
         [("group_id", ASCENDING), ("week", ASCENDING), ("player_id", ASCENDING)],
         unique=True,
     )
     await db.rating_weeks.create_index([("group_id", ASCENDING), ("week", ASCENDING)], unique=True)
-    _indexes_ready = True
 
 
 async def _roster(db, group_id):

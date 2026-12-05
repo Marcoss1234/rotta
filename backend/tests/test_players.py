@@ -15,11 +15,6 @@ NEW_PLAYER = {
 }
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(players, "_indexes_ready", False)
-
-
 def as_role(admin, token, role):
     client = client_for(token)
     user_id = client.get("/api/auth/me").json()["id"]

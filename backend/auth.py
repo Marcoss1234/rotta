@@ -14,6 +14,7 @@ from pymongo import ASCENDING, ReturnDocument
 
 from clubs import session_cookie, with_club
 from database import get_db
+from indexing import once_per_database
 from limits import allow_or_429, client_ip
 from roster_sync import sync_player_with_user
 from teams import TeamId
@@ -23,7 +24,6 @@ SESSION_DAYS = 30
 Role = Literal["admin", "entrenador", "jugador", "familia"]
 
 router = APIRouter(prefix="/api")
-_indexes_ready = False
 
 
 class GoogleLogin(BaseModel):
@@ -186,10 +186,8 @@ def verify_google_token(credential):
     )
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.users.create_index("id", unique=True)
     await db.users.create_index("google_sub", unique=True)
     await db.users.create_index(
@@ -201,7 +199,6 @@ async def _ensure_indexes(db):
     await db.sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
     await db.login_attempts.create_index("key", unique=True)
     await db.login_attempts.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
-    _indexes_ready = True
 
 
 async def start_session(db, user, response):

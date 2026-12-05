@@ -2,23 +2,20 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from pymongo.errors import DuplicateKeyError
+from indexing import once_per_database
 
 from teams import team_ids
 
 
-_index_ready = False
 
 
+@once_per_database
 async def ensure_user_index(db):
-    global _index_ready
-    if _index_ready:
-        return
     await db.players.create_index(
         "user_id",
         unique=True,
         partialFilterExpression={"user_id": {"$type": "string"}},
     )
-    _index_ready = True
 
 
 def plays_for_team(user):

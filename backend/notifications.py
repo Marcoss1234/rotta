@@ -13,12 +13,12 @@ from pymongo.errors import DuplicateKeyError
 from pywebpush import WebPushException, webpush
 
 from database import get_db
+from indexing import once_per_database
 from players import require_approved
 from roster_sync import plays_for_team
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/notifications")
-_indexes_ready = False
 
 KINDS = ("chat", "matches", "ranking", "duels")
 MAX_SUBSCRIPTIONS_PER_USER = 8
@@ -89,13 +89,10 @@ def _preferences(user):
     return {kind: saved.get(kind, True) for kind in KINDS}
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.push_subscriptions.create_index("endpoint", unique=True)
     await db.push_subscriptions.create_index([("user_id", ASCENDING), ("updated_at", ASCENDING)])
-    _indexes_ready = True
 
 
 def _send_one(subscription, data, ttl, topic):

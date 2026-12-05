@@ -10,12 +10,6 @@ from teams import default_weekdays
 from test_auth import client_for, db  # noqa: F401
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    for module, flag in ((players, "_indexes_ready"), (roster_sync, "_index_ready"), (attendance, "_indexes_ready"), (chat, "_indexes_ready")):
-        monkeypatch.setattr(module, flag, False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     return client_for("token-admin")

@@ -13,12 +13,6 @@ JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
 WEBP = b"RIFF\x00\x00\x00\x00WEBP" + b"0" * 200
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    for module, flag in ((players, "_indexes_ready"), (roster_sync, "_index_ready"), (chat, "_indexes_ready"), (user_profile, "_indexes_ready")):
-        monkeypatch.setattr(module, flag, False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     # La base simulada falla si estos índices se crean con datos dentro; la real, no.

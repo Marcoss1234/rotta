@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_seri
 from pymongo import ASCENDING
 
 from database import get_db
+from indexing import once_per_database
 from players import Position, require_approved
 from teams import TeamId
 
@@ -27,7 +28,6 @@ ElementId = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Coord = Annotated[float, Field(ge=0, le=1)]
 
 router = APIRouter(prefix="/api/boards")
-_indexes_ready = False
 
 
 class _Element(BaseModel):
@@ -285,13 +285,10 @@ def _public(board, user):
     }
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.boards.create_index("id", unique=True)
     await db.boards.create_index([("team_id", ASCENDING), ("updated_at", ASCENDING)])
-    _indexes_ready = True
 
 
 async def _find_visible(db, board_id, user):

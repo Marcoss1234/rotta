@@ -33,6 +33,7 @@ from pymongo import ASCENDING, DESCENDING
 
 from auth import characters_by_user, current_user, heights_by_user
 from database import get_db
+from indexing import once_per_database
 from honors import crowns_by_user, give_coins
 from notifications import send_notifications
 from players import require_approved
@@ -78,7 +79,6 @@ CPU_PERSON = {"id": CPU_ID, "name": "CPU (Entrenamiento)", "team_id": None, "cha
 
 router = APIRouter(prefix="/api/duelos")
 duel_live_router = APIRouter()  # el directo va aparte: sin el límite de escrituras (que es para peticiones normales)
-_indexes_ready = False
 
 
 class Challenge(BaseModel):
@@ -87,13 +87,10 @@ class Challenge(BaseModel):
     rival_id: str = Field(min_length=1, max_length=64)
 
 
+@once_per_database
 async def _ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     await db.duel_matches.create_index([("id", ASCENDING)], unique=True)
     await db.duel_matches.create_index([("players", ASCENDING), ("created_at", DESCENDING)])
-    _indexes_ready = True
 
 
 def _now():

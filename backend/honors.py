@@ -8,17 +8,15 @@ from uuid import uuid4
 
 from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
+from indexing import once_per_database
 
 # Corona que lleva el personaje: la del jugador del mes manda sobre la de la semana.
 CROWN_BY_PLACE = {1: "gold", 2: "silver", 3: "bronze"}
 
-_indexes_ready = False
 
 
+@once_per_database
 async def ensure_indexes(db):
-    global _indexes_ready
-    if _indexes_ready:
-        return
     # `ref` dice de dónde salen los coins: con él, el mismo premio nunca se da dos veces.
     await db.coin_entries.create_index([("ref", ASCENDING)], unique=True)
     await db.coin_entries.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
@@ -26,7 +24,6 @@ async def ensure_indexes(db):
         [("group_id", ASCENDING), ("kind", ASCENDING), ("period", ASCENDING), ("player_id", ASCENDING)],
         unique=True,
     )
-    _indexes_ready = True
 
 
 async def give_coins(db, user_id, amount, kind, label, ref):

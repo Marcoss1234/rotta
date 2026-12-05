@@ -7,12 +7,6 @@ from test_matches import create as create_match
 from test_matches import member
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(live, "_indexes_ready", False)
-    monkeypatch.setattr(matches, "_indexes_ready", False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     return client_for("token-admin")

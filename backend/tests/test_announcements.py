@@ -17,7 +17,6 @@ EXTRA_ACCOUNTS = {
 
 @pytest.fixture(autouse=True)
 def reset_indexes(monkeypatch):
-    monkeypatch.setattr(announcements, "_indexes_ready", False)
     for token, account in EXTRA_ACCOUNTS.items():
         monkeypatch.setitem(test_auth.GOOGLE_ACCOUNTS, token, account)
 

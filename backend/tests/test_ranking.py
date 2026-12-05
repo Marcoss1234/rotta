@@ -7,11 +7,6 @@ import ranking
 from test_auth import client_for, db  # noqa: F401
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(ranking, "_indexes_ready", False)
-
-
 COACHED = ["masculino", "femenino", "escuela-lm", "escuela-mj"]
 
 
@@ -530,7 +525,6 @@ def test_ser_administrador_no_da_permisos_sobre_las_notas(admin):
 def test_el_admin_da_los_premios_de_una_semana_pasada_que_se_quedo_sin_ellos(admin, db, monkeypatch):  # noqa: F811
     import honors
 
-    monkeypatch.setattr(honors, "_indexes_ready", False)  # Base nueva: que cree sus índices (un premio, una vez).
     ana = member(admin)
     me = ana.get("/api/auth/me").json()["id"]
     mine = asyncio.run(db.players.find_one({"user_id": me}))["id"]

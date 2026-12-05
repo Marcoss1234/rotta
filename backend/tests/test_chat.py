@@ -6,11 +6,6 @@ from test_auth import client_for, db  # noqa: F401
 ALL_CHANNELS = ["general", "masculino", "femenino", "escuela-lm", "escuela-mj", "playa", "familia"]
 
 
-@pytest.fixture(autouse=True)
-def reset_indexes(monkeypatch):
-    monkeypatch.setattr(chat, "_indexes_ready", False)
-
-
 @pytest.fixture
 def admin(db):  # noqa: F811
     return client_for("token-admin")
