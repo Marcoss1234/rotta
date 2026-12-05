@@ -17,23 +17,37 @@ def created(mongo):  # noqa: F811
 
 def test_el_club_nuevo_empieza_en_el_paso_3(mongo):  # noqa: F811
     client, headers, _ = created(mongo)
-    assert client.get("/api/club/onboarding", headers=headers).json() == {"step": 3, "done": False}
+    assert client.get("/api/club/onboarding", headers=headers).json() == {"step": 3, "done": False, "invite_shared": False, "checklist_closed": False}
 
 
 def test_se_guarda_el_avance_y_no_se_retrocede(mongo):  # noqa: F811
     client, headers, _ = created(mongo)
-    assert client.put("/api/club/onboarding", json={"step": 4}, headers=headers).json() == {"step": 4, "done": False}
-    assert client.put("/api/club/onboarding", json={"step": 3}, headers=headers).json() == {"step": 4, "done": False}
-    assert client.put("/api/club/onboarding", json={"step": 4, "done": True}, headers=headers).json() == {"step": 4, "done": True}
+    assert client.put("/api/club/onboarding", json={"step": 4}, headers=headers).json() == {"step": 4, "done": False, "invite_shared": False, "checklist_closed": False}
+    assert client.put("/api/club/onboarding", json={"step": 3}, headers=headers).json() == {"step": 4, "done": False, "invite_shared": False, "checklist_closed": False}
+    assert client.put("/api/club/onboarding", json={"step": 4, "done": True}, headers=headers).json() == {"step": 4, "done": True, "invite_shared": False, "checklist_closed": False}
     # Terminado no se reabre.
-    assert client.put("/api/club/onboarding", json={"step": 3, "done": False}, headers=headers).json()["done"] is True
+    assert client.put("/api/club/onboarding", json={"step": 3, "done": False, "invite_shared": False, "checklist_closed": False}, headers=headers).json()["done"] is True
     assert client.get("/api/club/onboarding", headers=headers).json()["done"] is True
 
 
 def test_datos_no_validos(mongo):  # noqa: F811
     client, headers, _ = created(mongo)
-    for data in ({"step": 2}, {"step": 5}, {"step": 3, "extra": 1}, {"done": True}):
+    for data in ({"step": 2}, {"step": 5}, {"step": 3, "extra": 1}):
         assert client.put("/api/club/onboarding", json=data, headers=headers).status_code == 422
+
+
+def test_la_lista_de_inicio_guarda_enlaces_compartidos_y_cierre_sin_tocar_el_asistente(mongo):  # noqa: F811
+    client, headers, _ = created(mongo)
+    # Se puede mandar solo lo de la lista (sin paso).
+    state = client.put("/api/club/onboarding", json={"invite_shared": True}, headers=headers).json()
+    assert state == {"step": 3, "done": False, "invite_shared": True, "checklist_closed": False}
+    state = client.put("/api/club/onboarding", json={"step": 4, "done": True}, headers=headers).json()
+    assert state["done"] and state["invite_shared"] and not state["checklist_closed"]
+    state = client.put("/api/club/onboarding", json={"checklist_closed": True}, headers=headers).json()
+    assert state == {"step": 4, "done": True, "invite_shared": True, "checklist_closed": True}
+    # Nada se deshace.
+    state = client.put("/api/club/onboarding", json={"step": 3}, headers=headers).json()
+    assert state["invite_shared"] and state["checklist_closed"] and state["done"]
 
 
 def test_un_club_que_ya_existia_no_tiene_asistente(mongo):  # noqa: F811
