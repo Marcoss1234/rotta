@@ -122,7 +122,7 @@ export default function PrivateApp() {
         element={
     <AppLayout isAdmin={isAdmin} user={session.user}>
       <Routes>
-        <Route index element={<HomePage user={session.user} onAccessLost={refresh} />} />
+        <Route index element={<HomePage user={session.user} onAccessLost={refresh} onboarding={session.onboarding} onOnboardingChange={onboardingProgress} />} />
         <Route path="partidos/jugados" element={<PlayedMatchesPage user={session.user} onAccessLost={refresh} />} />
         <Route path="eventos" element={<EventsPage onAccessLost={refresh} />} />
         <Route path="plantillas" element={<RosterPage user={session.user} onAccessLost={refresh} />} />

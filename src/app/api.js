@@ -38,7 +38,8 @@ export const getMe = () => request("/auth/me");
 // Alta de un club con código de invitación (pública) y por dónde va su asistente (pasos 3 y 4, solo administradores).
 export const registerClub = (data) => request("/clubs/register", { method: "POST", body: data });
 export const getOnboarding = () => request("/club/onboarding");
-export const saveOnboarding = (step, done = false) => request("/club/onboarding", { method: "PUT", body: { step, done } });
+// changes: { step, done, invite_shared, checklist_closed } (solo lo que cambia; nada retrocede en el servidor).
+export const saveOnboarding = (changes) => request("/club/onboarding", { method: "PUT", body: changes });
 export const loginWithGoogle = (credential) =>
   request("/auth/google", { method: "POST", body: { credential } });
 export const registerAccount = (account) => request("/auth/register", { method: "POST", body: account });

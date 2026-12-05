@@ -53,6 +53,13 @@ export async function loadClubStructure() {
   }
 }
 
+// Un club sin configurar tiene un solo equipo neutro («Primer equipo», sin categoría): todavía no ha elegido sus equipos.
+export const isNeutralStructure = (data = structure) =>
+  data.teams.length === 1 && data.teams[0].id === "equipo" && !data.teams[0].category;
+
+// El nombre de un equipo del club (o null si ya no existe).
+export const teamNameOf = (id) => structure.teams.find((team) => team.id === id)?.name ?? null;
+
 export const isTeamId = (id) => structure.teams.some((team) => team.id === id);
 
 // El equipo que se enseña si la persona no tiene uno (o el suyo ya no existe).

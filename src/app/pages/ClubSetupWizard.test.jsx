@@ -20,7 +20,7 @@ async function setup(step = 3, structure = NEUTRAL) {
     current = body;
     return body;
   });
-  api.saveOnboarding.mockImplementation(async (next, done = false) => ({ step: next, done }));
+  api.saveOnboarding.mockImplementation(async ({ step = 3, done = false }) => ({ step, done }));
   const onProgress = vi.fn();
   const onAccessLost = vi.fn();
   await act(async () => {
@@ -63,7 +63,7 @@ describe("Asistente de alta: equipos e invitaciones", () => {
     const saved = api.saveClubStructure.mock.calls[0][0];
     expect(saved.teams.map((item) => item.id)).toEqual(["senior-femenino", "senior-masculino"]);
     expect(saved.teams[0].schedule[0]).toMatchObject({ start: "19:00", end: "20:30" });
-    expect(api.saveOnboarding).toHaveBeenCalledWith(4);
+    expect(api.saveOnboarding).toHaveBeenCalledWith({ step: 4 });
     expect(onProgress).toHaveBeenCalledWith({ step: 4, done: false });
     expect(screen.getByText("Paso 4 de 4", { exact: false })).toBeTruthy();
     expect(screen.getByTestId("invite-link-senior-femenino").textContent).toContain("equipo=senior-femenino");
@@ -126,7 +126,7 @@ describe("Asistente de alta: equipos e invitaciones", () => {
     expect(screen.getByText("Cadete Femenino")).toBeTruthy();
     expect(screen.getByTestId("invite-link-cadete-femenino")).toBeTruthy();
     await click("Terminar");
-    expect(api.saveOnboarding).toHaveBeenCalledWith(4, true);
+    expect(api.saveOnboarding).toHaveBeenCalledWith({ step: 4, done: true });
     expect(onProgress).toHaveBeenCalledWith({ step: 4, done: true });
   });
 
@@ -137,6 +137,8 @@ describe("Asistente de alta: equipos e invitaciones", () => {
     await click("Copiar enlace de Sénior");
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("equipo=senior"));
     expect(screen.getByRole("button", { name: "Copiar enlace de Sénior" }).textContent).toContain("Copiado");
+    // Apunta en el servidor que ya se ha compartido un enlace (para la lista de inicio).
+    expect(api.saveOnboarding).toHaveBeenCalledWith({ invite_shared: true });
     await click("Atrás");
     expect(screen.getByText("Paso 3 de 4", { exact: false })).toBeTruthy();
   });

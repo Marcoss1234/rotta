@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getAuthConfig, loginWithGoogle, loginWithPassword, registerAccount } from "@/app/api.js";
 import { AuthCard, AuthShell } from "@/app/components/auth/AuthShell.jsx";
+import { useClubIdentity } from "@/app/clubIdentity.js";
+import { invitedTeamId } from "@/app/invite.js";
+import { loadClubStructure, teamNameOf } from "@/app/teams.js";
 import { Badge, Button, Field, Input, Notice, PasswordInput, TabPanel, Tabs, cx } from "@/app/ui/index.js";
 
 const GOOGLE_SCRIPT = "https://accounts.google.com/gsi/client";
@@ -162,11 +165,33 @@ function AccessForm({ registering, onSignedIn, onSwitch }) {
   );
 }
 
+// Quien llega por el enlace de un equipo es nuevo: se le abre «Crear cuenta» y se le dice a qué equipo y club le invitan.
+function InviteBanner({ teamId }) {
+  const club = useClubIdentity();
+  const [, setLoaded] = useState(false);
+  useEffect(() => {
+    // Los equipos del club se cargan a la vez que la sesión: aquí se espera a tener el nombre del equipo.
+    loadClubStructure().then(() => setLoaded(true));
+  }, []);
+  const team = teamNameOf(teamId);
+  return (
+    <p data-testid="invite-banner" className="rounded-card bg-club-soft p-3.5 text-sm text-ink">
+      {team ? (
+        <>Te han invitado a <strong>{team}</strong> de <strong>{club.name}</strong>. Crea tu cuenta y el club te dará acceso.</>
+      ) : (
+        <>Te han invitado a <strong>{club.name}</strong>. Crea tu cuenta y el club te dará acceso.</>
+      )}
+    </p>
+  );
+}
+
 function PasswordAccess({ onSignedIn }) {
   const tabsId = useId();
-  const [mode, setMode] = useState("login");
+  const invited = useRef(invitedTeamId()).current;
+  const [mode, setMode] = useState(invited ? "register" : "login");
   return (
     <div className="space-y-5">
+      {invited && <InviteBanner teamId={invited} />}
       <Tabs
         id={tabsId}
         label="Tengo cuenta o soy nuevo"

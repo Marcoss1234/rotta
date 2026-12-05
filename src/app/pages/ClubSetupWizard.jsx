@@ -1,10 +1,10 @@
 import { useEffect, useId, useState } from "react";
-import { Copy, Plus, Share2, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { getClubStructure, saveClubStructure, saveOnboarding } from "@/app/api.js";
 import { AuthCard, AuthShell } from "@/app/components/auth/AuthShell.jsx";
 import WizardSteps from "@/app/components/auth/WizardSteps.jsx";
 import { TEMPLATES, team, withIds } from "@/app/clubTemplates.js";
-import { inviteLink } from "@/app/invite.js";
+import InviteRow from "@/app/components/InviteRow.jsx";
 import { WEEKDAY_SHORT, loadClubStructure } from "@/app/teams.js";
 import { Button, ChipGroup, Field, Input, Notice, cx } from "@/app/ui/index.js";
 
@@ -108,7 +108,7 @@ function TeamsStep({ onSaved, onAccessLost }) {
         shared_matches: structure.shared_matches.map((together) => together.filter((id) => kept.has(id))).filter((together) => together.length > 1),
       });
       await loadClubStructure();
-      const progress = await saveOnboarding(4);
+      const progress = await saveOnboarding({ step: 4 });
       onSaved(saved, progress);
     } catch (requestError) {
       setBusy(false);
@@ -166,31 +166,6 @@ function TeamsStep({ onSaved, onAccessLost }) {
   );
 }
 
-function InviteRow({ item }) {
-  const link = inviteLink(item.id);
-  const [copied, setCopied] = useState(false);
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
-  const share = () => navigator.share({ title: `Únete a ${item.name}`, text: `Entra en la app del club con este enlace (${item.name}):`, url: link }).catch(() => {});
-  return (
-    <li className="space-y-2 rounded-inner bg-raised p-3.5">
-      <p className="font-semibold text-ink">{item.name}</p>
-      <p className="break-all text-xs text-ink-muted" data-testid={`invite-link-${item.id}`}>{link}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" icon={Copy} onClick={copy} aria-label={`Copiar enlace de ${item.name}`}>{copied ? "Copiado" : "Copiar enlace"}</Button>
-        {canShare && <Button size="sm" icon={Share2} onClick={share} aria-label={`Compartir enlace de ${item.name}`}>Compartir</Button>}
-      </div>
-    </li>
-  );
-}
-
 function InviteStep({ onBack, onFinished, onAccessLost }) {
   const [teams, setTeams] = useState(null);
   const [error, setError] = useState("");
@@ -206,7 +181,7 @@ function InviteStep({ onBack, onFinished, onAccessLost }) {
     setBusy(true);
     setError("");
     try {
-      onFinished(await saveOnboarding(4, true));
+      onFinished(await saveOnboarding({ step: 4, done: true }));
     } catch (requestError) {
       setBusy(false);
       if (requestError.status === 401) onAccessLost();
@@ -225,7 +200,7 @@ function InviteStep({ onBack, onFinished, onAccessLost }) {
       </header>
       {error && <Notice tone="error">{error}</Notice>}
       {!teams && !error && <p role="status" className="text-ink-muted">Cargando…</p>}
-      {teams && <ul className="space-y-3">{teams.map((item) => <InviteRow key={item.id} item={item} />)}</ul>}
+      {teams && <ul className="space-y-3">{teams.map((item) => <InviteRow key={item.id} item={item} onShared={() => saveOnboarding({ invite_shared: true }).catch(() => {})} />)}</ul>}
       <div className="flex gap-2">
         <Button variant="secondary" size="lg" disabled={busy} onClick={onBack}>Atrás</Button>
         <Button size="lg" className="flex-1" busy={busy} busyLabel="Terminando…" disabled={!teams} onClick={finish}>Terminar</Button>

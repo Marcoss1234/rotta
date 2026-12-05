@@ -13,6 +13,7 @@ vi.mock("@/app/clubIdentity.js", () => ({
 }));
 import * as api from "@/app/api.js";
 import LoginPage, { accessProblems } from "./LoginPage.jsx";
+import { applyStructure } from "@/app/teams.js";
 
 const apiError = (message, status) => Object.assign(new Error(message), { status });
 const setup = () => {
@@ -166,6 +167,36 @@ describe("LoginPage", () => {
     type("Contraseña", "secreta-123");
     await submit("Crear cuenta");
     expect(screen.getByRole("alert").textContent).toMatch(/ya está en uso/);
+  });
+});
+
+describe("Entrada por el enlace de un equipo", () => {
+  const STRUCTURE = { teams: [{ id: "cadete-femenino", name: "Cadete Femenino", match_phrase: null, beach: false, best_of: 5, category: "cadete", gender: "femenino", letter: null, schedule: [{ days: [1], start: null, end: null }] }], shared_matches: [], groups: [] };
+  beforeEach(() => {
+    applyStructure(STRUCTURE);
+    window.localStorage.clear();
+  });
+
+  it("abre «Crear cuenta» y dice a qué equipo y club le invitan", async () => {
+    window.localStorage.setItem("rotta-equipo-pedido", "cadete-femenino");
+    await act(async () => setup());
+    expect(screen.getByTestId("invite-banner").textContent).toContain("Cadete Femenino");
+    expect(screen.getByTestId("invite-banner").textContent).toContain("Club Prueba");
+    expect(mode("Crear cuenta").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText("Nombre y apellidos")).toBeTruthy();
+  });
+
+  it("con un equipo que ya no existe, solo dice el club (y sigue abriendo Crear cuenta)", async () => {
+    window.localStorage.setItem("rotta-equipo-pedido", "otro-equipo");
+    await act(async () => setup());
+    expect(screen.getByTestId("invite-banner").textContent).toContain("Club Prueba");
+    expect(screen.getByTestId("invite-banner").textContent).not.toContain("Cadete");
+  });
+
+  it("sin enlace, no hay aviso y se abre «Entrar» como siempre", async () => {
+    await act(async () => setup());
+    expect(screen.queryByTestId("invite-banner")).toBeNull();
+    expect(mode("Entrar").getAttribute("aria-selected")).toBe("true");
   });
 });
 

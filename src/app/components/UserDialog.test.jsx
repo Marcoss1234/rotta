@@ -26,3 +26,29 @@ describe("UserDialog: nombre", () => {
     expect(onSave).toHaveBeenCalledWith({ name: "Dreah" });
   });
 });
+
+describe("UserDialog: entrenador sin equipos", () => {
+  const coach = { ...USER, role: "entrenador" };
+  it("avisa de que un entrenador sin equipos no podrá poner notas ni ver el chat, y el aviso se va al marcar uno", () => {
+    setup({ user: coach });
+    expect(screen.getByText(/no tiene ningún equipo asignado/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Senior Femenino" }));
+    expect(screen.queryByText(/no tiene ningún equipo asignado/)).toBeNull();
+  });
+
+  it("no avisa si ya entrena a un equipo, ni a un administrador, ni a un jugador", () => {
+    const { unmount } = render(<UserDialog user={{ ...coach, coached_team_ids: ["femenino"] }} isSelf={false} teams={TEAMS} onSave={vi.fn()} onCreateTemporaryPassword={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByText(/no tiene ningún equipo asignado/)).toBeNull();
+    unmount();
+    setup({ user: USER });
+    expect(screen.queryByText(/no tiene ningún equipo asignado/)).toBeNull();
+  });
+
+  it("cambiar el rol a entrenador en el diálogo también avisa, pero no impide guardar", async () => {
+    const { onSave } = setup();
+    fireEvent.change(screen.getByLabelText("Rol"), { target: { value: "entrenador" } });
+    expect(screen.getByText(/no tiene ningún equipo asignado/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Guardar" })));
+    expect(onSave).toHaveBeenCalledWith({ role: "entrenador" });
+  });
+});

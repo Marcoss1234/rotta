@@ -13,6 +13,15 @@ try {
   // Sin almacenamiento: el enlace vale solo si entra en esta misma visita.
 }
 
+/** El equipo del enlace de invitación con el que se ha abierto la app (o null): sirve para decírselo antes de crear la cuenta. */
+export function invitedTeamId() {
+  try {
+    return window.localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
 /** Si quien espera acceso llegó por un enlace de equipo, lo apunta en su solicitud (una vez). */
 export async function rememberInvitedTeam(user) {
   let team = null;

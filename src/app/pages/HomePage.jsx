@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { greeting, publishCoins } from "@/app/coins.js";
-import { BarChart3, CalendarDays, Megaphone, Volume2, VolumeX, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
+import { BarChart3, CalendarDays, Megaphone, Volume2, VolumeX, Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, Coins, Crown, Dumbbell, LifeBuoy, ListChecks, History, Pencil, Plus, Trophy, UserPlus, Users, X, Zap } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   answerAttendance,
@@ -40,8 +40,8 @@ import ScheduleDialog from "@/app/components/ScheduleDialog.jsx";
 import { GroupPicker } from "@/app/components/RankingVisuals.jsx";
 import { localToday, matchDayLabel, matchKindLabel, placeInfo } from "@/app/matches.js";
 import { nextTraining, trainingAfter } from "@/app/nextTraining.js";
-import { TEAM_SCHEDULES, WEEKDAY_NAMES, WEEKDAY_SHORT, defaultTeamId, isBeachTeam, isFemaleTeam, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
-import { TRAINING_VENUE_ADDRESS, TRAINING_VENUE_URL } from "../../../data/groups.js";
+import { TEAM_SCHEDULES, WEEKDAY_NAMES, WEEKDAY_SHORT, defaultTeamId, isBeachTeam, isFemaleTeam, isNeutralStructure, isTeamId, sessionsToSchedules, shareMatches } from "@/app/teams.js";
+import StartChecklist from "@/app/components/StartChecklist.jsx";
 import { Button, EmptyState, Notice, Stage, StatTile, TeamSelect } from "@/app/ui/index.js";
 import { useMediaQuery } from "@/app/useMediaQuery.js";
 import ClubCrest from "@/app/components/ClubCrest.jsx";
@@ -518,7 +518,6 @@ function TrainingCard({
 }) {
   if (!training) return null;
   const helpButton = <HelpButton attendance={attendance} onAsk={onAskHelp} />;
-  const hasVenue = !isBeachTeam(teamId);
   // El entrenador del equipo (y los administradores) cambian aquí el horario.
   const editButton = onEditSchedule && (
     <button
@@ -532,11 +531,8 @@ function TrainingCard({
     </button>
   );
   // El sitio, en una línea debajo de la hora (antes era un bloque al final del escenario).
-  const place = hasVenue ? (
-    <EventPlace compact place={TRAINING_VENUE_ADDRESS} url={TRAINING_VENUE_URL} />
-  ) : (
-    <p className="mt-1 text-sm text-ink-muted">Consulta el lugar y las plazas con el club antes de ir.</p>
-  );
+  // El club no tiene aún un campo para dónde entrena: no se inventa un sitio (antes salía «Pabellón municipal» en todos los clubs).
+  const place = isBeachTeam(teamId) ? <p className="mt-1 text-sm text-ink-muted">Consulta el lugar y las plazas con el club antes de ir.</p> : null;
   const when = training.known ? (
     <EventWhen
       place={place}
@@ -591,6 +587,23 @@ function TrainingCard({
         )}
       </div>
     </Stage>
+  );
+}
+
+// Un club que aún no ha elegido sus equipos no tiene entrenos: se explica en vez de enseñar un horario inventado.
+function NotConfigured({ isAdmin }) {
+  return (
+    <article data-testid="not-configured" className="space-y-2 rounded-3xl bg-card p-5 ring-1 ring-line">
+      <h3 className="font-display text-lg font-extrabold text-ink">Aún no hay entrenamientos</h3>
+      {isAdmin ? (
+        <>
+          <p className="text-sm text-ink-muted">Elige los equipos de tu club y cuándo entrenan: así aparecerán aquí los entrenos y la gente podrá decir si va.</p>
+          <Link to="/app/equipos" className="inline-flex min-h-11 items-center rounded-full bg-club px-5 text-sm font-bold text-on-club transition-ui hover:brightness-110">Configurar equipos y horarios</Link>
+        </>
+      ) : (
+        <p className="text-sm text-ink-muted">El club está preparando los equipos y los horarios. Cuando estén, verás aquí los entrenos.</p>
+      )}
+    </article>
   );
 }
 
@@ -1241,7 +1254,7 @@ function NextMatchPeek({ match, onOpen }) {
   );
 }
 
-export default function HomePage({ user, onAccessLost }) {
+export default function HomePage({ user, onAccessLost, onboarding = null, onOnboardingChange = () => {} }) {
   const teams = useTeams(onAccessLost);
   const [searchParams] = useSearchParams();
   const [teamId, setTeamId] = useTeamChoice(user, searchParams.get("equipo"));
@@ -1351,7 +1364,13 @@ export default function HomePage({ user, onAccessLost }) {
   const heroReady = waited || (matches !== null && (!training?.known || attendance !== null));
   const nextMatch = (matches ?? []).find((item) => matchStart(item) > Date.now() - MATCH_LENGTH_MS) ?? null;
   // La columna de resumen solo existe si tiene algo: tus números (si tienes ficha) o el próximo partido.
-  const sessions = schedules?.[teamId]?.sessions ?? [];
+  // Sin equipos elegidos todavía, no hay horario que enseñar (el de serie es un marcador de posición).
+  const unconfigured = isNeutralStructure();
+  const sessions = unconfigured ? [] : schedules?.[teamId]?.sessions ?? [];
+  const canUseChecklist = isAdmin && Boolean(onboarding?.done);
+  // La lista de inicio sale sola mientras no se cierre o complete; después, el administrador la abre desde el botón de la lista.
+  const [checklistReopened, setChecklistReopened] = useState(false);
+  const showChecklist = canUseChecklist && (!onboarding.checklist_closed || checklistReopened);
 
   // Contestar al entreno de después, o a los dos a la vez («Voy a los dos»).
   const answerDays = async (answers) => {
@@ -1440,6 +1459,17 @@ export default function HomePage({ user, onAccessLost }) {
       {!phone && <TeamPicker teams={teams} teamId={teamId} onChange={setTeamId} />}
 
       <div className="-mx-gutter min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-gutter pb-2 md:mx-0 md:space-y-6 md:overflow-visible md:px-0" data-testid="home-scroll">
+      {showChecklist && (
+        <StartChecklist
+          userId={user.id}
+          onboarding={onboarding}
+          onChange={onOnboardingChange}
+          onAccessLost={onAccessLost}
+          reopened={checklistReopened}
+          onDismiss={() => setChecklistReopened(false)}
+        />
+      )}
+
       {pendingCount > 0 && (
         // Aviso para entrenadores y administradores: una tarjeta del tema, con el número y a dónde lleva.
         <Link
@@ -1465,25 +1495,42 @@ export default function HomePage({ user, onAccessLost }) {
           va y Partidos, en ese orden. Escritorio: «Esta semana» y «Tus números» en la columna de la derecha. */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0 space-y-6">
-          <PlayerHero user={user} numbers={numbers} ready={heroReady} quiet={Boolean(announcement)} crown={coins?.crown ?? null} training={training} trainingMine={attendance?.mine ?? null} match={nextMatch} matchMine={nextMatch?.mine ?? null} reaction={reaction} />
-          {canAnnounce && (
-            <button
-              type="button"
-              onClick={() => setComposing(true)}
-              data-testid="announce-button"
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-club-soft px-5 text-sm font-bold text-club-ui transition-ui hover:bg-raised"
-            >
-              <Megaphone aria-hidden="true" className="h-5 w-5" />
-              Mensaje al equipo
-            </button>
+          <PlayerHero user={user} numbers={numbers} ready={heroReady} quiet={Boolean(announcement)} crown={coins?.crown ?? null} training={unconfigured ? null : training} trainingMine={attendance?.mine ?? null} match={nextMatch} matchMine={nextMatch?.mine ?? null} reaction={reaction} />
+          {(canAnnounce || (canUseChecklist && !showChecklist)) && (
+            <div className="flex gap-2">
+              {canAnnounce && (
+                <button
+                  type="button"
+                  onClick={() => setComposing(true)}
+                  data-testid="announce-button"
+                  className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-club-soft px-5 text-sm font-bold text-club-ui transition-ui hover:bg-raised"
+                >
+                  <Megaphone aria-hidden="true" className="h-5 w-5" />
+                  Mensaje al equipo
+                </button>
+              )}
+              {canUseChecklist && !showChecklist && (
+                <button
+                  type="button"
+                  onClick={() => setChecklistReopened(true)}
+                  data-testid="open-checklist"
+                  aria-label="Abrir la lista de inicio"
+                  title="Lista de inicio"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-club-soft text-club-ui transition-ui hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rotta-text"
+                >
+                  <ListChecks aria-hidden="true" className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           )}
 
           <HomeSection id="next-title" title="Lo próximo" icon={Zap} action={phone && <TeamSelect teams={teams} value={teamId} onChange={setTeamId} />}>
             <div className="stagger-in space-y-3">
-              {!training && <p role="status" className="text-ink-muted">Cargando…</p>}
+              {unconfigured && <NotConfigured isAdmin={isAdmin} />}
+              {!training && !unconfigured && <p role="status" className="text-ink-muted">Cargando…</p>}
               <TrainingCard
                 teamId={teamId}
-                training={training}
+                training={unconfigured ? null : training}
                 attendance={attendance}
                 currentUserId={user.id}
                 answerBusy={answerBusy}
@@ -1512,7 +1559,7 @@ export default function HomePage({ user, onAccessLost }) {
             </HomeSection>
           )}
 
-          {training && (
+          {training && !unconfigured && (
             <HomeSection id="going-title" title="Quién va al entreno" icon={Users}>
               <div className="force-dark space-y-3 rounded-card bg-raised p-3 ring-1 ring-line">
                 <GoingCourt teamId={teamId} people={attendance?.going ?? []} currentUserId={user.id} />

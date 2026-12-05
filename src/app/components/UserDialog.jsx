@@ -237,6 +237,11 @@ export default function UserDialog({ user, isSelf, teams, onSave, onCreateTempor
                 </label>
               ))}
             </div>
+            {role === "entrenador" && coached.length === 0 && (
+              <Notice tone="warning" size="sm" className="mt-2">
+                Este entrenador no tiene ningún equipo asignado: no podrá poner notas ni verá el chat de ningún equipo. Marca al menos uno.
+              </Notice>
+            )}
           </fieldset>
         )}
 

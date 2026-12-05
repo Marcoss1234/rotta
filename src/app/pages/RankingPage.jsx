@@ -339,7 +339,22 @@ export default function RankingPage({ user, onAccessLost }) {
 
       {error && <Notice tone="error">{error}</Notice>}
       {!error && (!groups || (groupId && !ranking)) && <p role="status" className="text-ink-muted">Cargando…</p>}
-      {groups?.length === 0 && <EmptyMessage>Tu equipo todavía no tiene ranking.</EmptyMessage>}
+      {groups?.length === 0 && (
+        <EmptyMessage>
+          {user.role === "admin" ? (
+            <span className="block space-y-3" data-testid="ranking-empty-admin">
+              <span className="block">
+                Todavía no hay ningún ranking que mostrar. Cada ranking junta los equipos que se puntúan y se clasifican juntos, y se crea en «Equipos del club».
+              </span>
+              <Link to="/app/equipos" className="inline-flex min-h-11 items-center rounded-full bg-club px-5 text-sm font-bold text-on-club transition-ui hover:brightness-110">
+                Añadir un ranking
+              </Link>
+            </span>
+          ) : (
+            "Tu equipo todavía no tiene ranking. Cuando el club lo prepare, aparecerá aquí."
+          )}
+        </EmptyMessage>
+      )}
 
       {ranking && !ranking.week && (
         <EmptyMessage>

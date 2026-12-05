@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { ChevronRight, Plus, Swords, Trash2, Trophy, Users } from "lucide-react";
 import { getClubStructure, saveClubStructure } from "@/app/api.js";
+import ConfirmDialog from "@/app/components/board/ConfirmDialog.jsx";
 import { CardTitle } from "@/app/components/RankingVisuals.jsx";
+import useUnsavedGuard from "@/app/useUnsavedGuard.js";
 import { TEMPLATES, team, uniqueId, withIds } from "@/app/clubTemplates.js";
 import { CATEGORIES, GENDERS, WEEKDAY_SHORT, daysLabel, loadClubStructure, suggestedTeamName } from "@/app/teams.js";
 import { Button, ChipGroup, Dialog, Field, Input, Notice, PageHeader, Select } from "@/app/ui/index.js";
@@ -149,6 +151,8 @@ export default function ClubTeamsPage({ onAccessLost }) {
   }, [handleError]);
 
   const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+  // Al salir con cambios sin guardar, se pregunta (se perderían).
+  const guard = useUnsavedGuard(dirty);
   // Un club sin configurar tiene un solo equipo neutro («Primer equipo»): se le ofrecen los modelos.
   const fresh = draft && draft.teams.length === 1 && draft.teams[0].id === "equipo" && !draft.teams[0].category;
 
@@ -303,6 +307,15 @@ export default function ClubTeamsPage({ onAccessLost }) {
         <div className="fixed inset-x-0 bottom-20 z-30 flex justify-center px-gutter md:bottom-6">
           <Button busy={busy} busyLabel="Guardando…" onClick={save} className="shadow-card">Guardar cambios</Button>
         </div>
+      )}
+
+      {guard.leaving && (
+        <ConfirmDialog
+          message="Tienes cambios sin guardar en los equipos del club. Si sales ahora, se pierden."
+          confirmLabel="Salir sin guardar"
+          onConfirm={guard.leave}
+          onCancel={guard.stay}
+        />
       )}
 
       {editing && (
