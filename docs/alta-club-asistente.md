@@ -133,3 +133,29 @@ Del informe de recorrido (los marcados con * son los que impiden que el asistent
 - `ADMIN_EMAILS` sigue usando `email`, por eso el correo de contacto nunca se copia ahí.
 - No se ha probado crear-indices contra la base de producción real.
 - **Pendiente antes de desplegar:** revisar el rol `readWriteAnyDatabase` del usuario de Atlas y confirmar su capacidad real (ver `docs/PROGRESO_ROTTA.md`).
+
+---
+
+# Fase 2: asistente web de cuatro pasos (05-12-2026, sin commit)
+
+**Qué hace.** `/app/crear-club?codigo=XXXX` (pública, con la marca de Rotta sola aunque el móvil recuerde otro club):
+1. **Tu cuenta:** código (viene puesto si va en el enlace), nombre, usuario, contraseña y correo de contacto (el texto dice que por ahora no se envían correos ni sirve para recuperar la cuenta).
+2. **Tu club:** nombre, dirección opcional (no se deduce del nombre) y aceptar las condiciones (borrador) y la privacidad. Al crear: el servidor deja la sesión iniciada, el móvil recuerda el club y la app se recarga en `/app?club=…`.
+   Después sale la pantalla de permisos de privacidad de siempre y, tras ella, el asistente:
+3. **Tus equipos:** modelos (cantera, solo sénior, playa, un solo equipo; ahora en `src/app/clubTemplates.js`, compartidos con «Equipos del club»), nombre, días y hora de cada equipo (horas opcionales: las dos o ninguna), añadir y quitar. Guarda con `PUT /api/club/structure`.
+4. **Invita a tu gente:** enlace de cada equipo con Copiar y Compartir; Terminar (o saltar).
+
+**Interrupciones.** El servidor guarda el paso (`club_settings.onboarding`, `backend/club_onboarding.py`, `GET/PUT /api/club/onboarding`, solo administradores, nunca retrocede ni se reabre). Al volver a entrar como administrador sigue en el paso 3 o 4. Los pasos 1 y 2 guardan lo escrito en la pestaña (nunca la contraseña). Los clubs que ya existían no tienen ese dato y no ven el asistente.
+
+**Errores comprensibles:** cada campo avisa antes de enviar; código malo → vuelve al paso 1 con el aviso en el código; dirección ocupada → aviso en la dirección; sin conexión, límites o fallos → mensaje y se puede reintentar; sesión caducada → pide entrar de nuevo.
+
+**Archivos:** `CreateClubPage.jsx`, `ClubSetupWizard.jsx`, `components/auth/WizardSteps.jsx`, `clubTemplates.js`; tocados con cambios mínimos: `App.jsx` (ruta), `PrivateApp.jsx` (puerta del asistente), `api.js`, `AuthShell.jsx` (prop `neutral`), `LoginPage.jsx` (enlace «Crear un club»), `ClubTeamsPage.jsx` (solo importa los modelos movidos), `club_signup.py` y `server.py`.
+
+**Comprobado:** 757 tests del servidor (+5 de onboarding), 370 de la web (+23: reglas de campos, pasos, errores, reanudación, puerta en `PrivateApp`), build correcto. Recorrido real con navegador (servidor simulado) en móvil 390 px y escritorio 1280 px: crear club con código → permisos → modelo → horas → recarga a medias en los pasos 3 y 4 (sigue donde estaba) → invitaciones → Terminar → Inicio; tras terminar y recargar no vuelve el asistente.
+
+**No hecho / pendiente:** el **pabellón** de cada equipo (el servidor no tiene ese campo; haría falta ampliar la estructura); lista de inicio y arreglos del informe (fase 3); rediseño (fases 4-5); aviso de no guardar los datos de la pestaña si se cierra a mitad del paso 3 (se vuelve a elegir modelo); modelo de cantera genera 11 equipos y la lista es larga en móvil; sin probar en Atlas ni en un móvil real; el asistente no pide el escudo (sigue en Perfil > Apariencia).
+
+## Revisión final de contraseñas y errores 422 (05-12-2026, sin commit)
+- **Almacenamiento (comprobado, sin cambios):** las contraseñas se guardan con **argon2id** (`argon2-cffi`, `PasswordHasher()` con sus parámetros por defecto: memoria 64 MiB, 3 pasadas, 4 hilos, sal aleatoria de 16 bytes). Es un hash de un solo sentido, no un cifrado reversible. Verificación con `hasher.verify`, con hash de relleno para no delatar usuarios inexistentes. La contraseña temporal solo se enseña una vez y se guarda con el mismo hash. La copia de seguridad excluye `password_hash`. Hay un único sitio donde se hace el hash (`_hash_password`), que usan el registro, el cambio, la temporal, el alta de club y el restablecer.
+- **Fallo encontrado y corregido:** FastAPI devolvía en cada error 422 el campo `input` con lo enviado (contraseña, código de invitación, correo), y también `ctx` y `url`. `server.py` tiene ahora un manejador de `RequestValidationError` que devuelve solo `type`, `loc` y `msg`. La web no cambia (solo usa los mensajes de texto y, si el detalle es una lista, el mensaje genérico). Tests: `backend/tests/test_error_responses.py` (8: registro, entrada, Google, alta de club, JSON roto, contraseña que contiene el usuario). Antes del arreglo, 6 de ellos fallaban.
+- **Sigue igual:** los errores 401/403/409 no devuelven datos enviados; los registros del servidor no incluyen cuerpos de peticiones.

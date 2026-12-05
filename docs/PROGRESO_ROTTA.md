@@ -375,3 +375,8 @@ Los 7 tests de `WelcomeCard.test.jsx` ya fallaban antes de esta tarea (sin mirar
 - `tests/test_mongo_real.py` (3, MongoDB real con `ROTTA_TEST_MONGO`): pasan. Batería: 752 pasan, 3 saltadas.
 - Detalle y riesgos pendientes: final de `docs/alta-club-asistente.md`. Siguiente: fase 2 (asistente web) cuando Marcos lo autorice. Nada subido ni desplegado.
 - **Pendiente antes de desplegar el alta de clubs:** revisar que el usuario de Atlas tiene el rol `readWriteAnyDatabase` (cada club es una base nueva) y confirmar la capacidad real de Atlas (plan gratis: 500 colecciones, unos 32 por club ≈ 15 clubs; poner `MAX_CLUBS`; comprobar que permite `drop_database` en el deshacer del alta). No se ha tocado Atlas ni producción; `tools/crear-indices.py` no se ha ejecutado contra producción.
+
+## Alta de club, fase 2: asistente web (05-12-2026, sin commit)
+- `/app/crear-club` (pasos 1-2) + asistente de equipos e invitaciones (pasos 3-4) con avance guardado en el servidor (`backend/club_onboarding.py`). Modelos de equipos movidos a `src/app/clubTemplates.js`.
+- 757 tests de servidor, 370 de web, build correcto, recorrido real en móvil y escritorio. Detalle y pendientes (pabellón, lista de inicio, rediseño) al final de `docs/alta-club-asistente.md`. Sin lista de inicio ni rediseño.
+- Revisión final (05-12-2026, sin commit): contraseñas con argon2id (sin cambios) y manejador de errores 422 que ya no devuelve lo enviado (`server.py`, `tests/test_error_responses.py`). 765 tests de servidor, 370 de web.
