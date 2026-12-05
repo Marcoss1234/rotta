@@ -105,6 +105,10 @@ def _check_week(week):
 def _rated_teams(user):
     """Los equipos cuyas notas ve y pone esta persona: los que entrena. Ser administrador no da permisos sobre las
     notas (decisión de Marcos, 30-11-2026): un administrador que entrena un equipo lo puntúa como su entrenador."""
+    # El rol se mira SIEMPRE en el servidor: solo el personal puede puntuar. Los equipos entrenados de una cuenta que no es
+    # de administrador ni de entrenador (jugador, familia, sin rol) no dan ningún permiso, estén como estén guardados.
+    if user.get("role") not in ("admin", "entrenador"):
+        return set()
     coached = set(user.get("coached_team_ids", []))
     if user.get("role") == "entrenador" and user.get("team_id"):
         coached.add(user["team_id"])

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 
 from auth import require_admin
+from ranking import _rated_teams
 from clubs import current_club
 from database import get_db
 
@@ -31,6 +32,11 @@ COLLECTIONS = [
     "chat_reads",
     "inscripciones",
 ]
+# Las notas y comentarios de los jugadores son privados (D24): en la copia solo salen las de los equipos que entrena quien
+# la descarga. Un administrador que no entrena ningún equipo no se lleva ninguna nota; los administradores no tienen acceso
+# automático. (La copia completa de todo el club, para restaurar, es la de GitHub: `tools/backup-db.sh`, que no pasa por aquí.)
+PRIVATE_NOTES = "ratings"
+
 # Nunca salen de la base de datos, ni en la copia.
 SECRET_FIELDS = {"password_hash", "temporary_password", "temporary_password_expires_at"}
 MAX_PER_COLLECTION = 50_000
@@ -43,7 +49,13 @@ async def download_backup(user=Depends(require_admin), db=Depends(get_db)):
     now = datetime.now(timezone.utc)
     data = {}
     for name in COLLECTIONS:
-        documents = await db[name].find({}, {"_id": 0}).to_list(MAX_PER_COLLECTION)
+        if name == PRIVATE_NOTES:
+            rated = _rated_teams(user)
+            player_ids = [player["id"] async for player in db.players.find({"team_id": {"$in": list(rated)}}, {"id": 1})] if rated else []
+            query = {"player_id": {"$in": player_ids}}
+        else:
+            query = {}
+        documents = await db[name].find(query, {"_id": 0}).to_list(MAX_PER_COLLECTION)
         if name == "users":
             documents = [{key: value for key, value in document.items() if key not in SECRET_FIELDS} for document in documents]
         data[name] = documents
@@ -51,6 +63,7 @@ async def download_backup(user=Depends(require_admin), db=Depends(get_db)):
         "app": "Rotta",
         "created_at": now,
         "created_by": user["id"],
+        "notes_scope": "Solo las notas de los equipos que entrena quien descarga la copia",
         "counts": {name: len(documents) for name, documents in data.items()},
         "collections": data,
     }

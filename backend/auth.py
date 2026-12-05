@@ -414,6 +414,9 @@ async def update_user(
 
     # Cambiar solo los equipos no toca el acceso: vale para cualquiera, también para uno mismo.
     if body.status is None and body.role is None:
+        # Los equipos entrenados solo existen para administradores y entrenadores.
+        if "coached_team_ids" in team_change and target.get("role") not in ("admin", "entrenador"):
+            team_change["coached_team_ids"] = []
         updated = await db.users.find_one_and_update(
             {"id": user_id},
             {"$set": {**team_change, **reviewed}},
@@ -437,6 +440,8 @@ async def update_user(
     else:
         raise HTTPException(status_code=422, detail="Primero aprueba el acceso")
 
+    if role not in ("admin", "entrenador"):
+        team_change["coached_team_ids"] = []  # quien deja de ser personal (o no lo es) no conserva equipos entrenados
     updated = await db.users.find_one_and_update(
         {"id": user_id},
         {"$set": {"status": status, "role": role, **team_change, **reviewed}},

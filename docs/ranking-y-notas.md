@@ -46,7 +46,7 @@ punto de color y la marca de Rotta va en su color propio.
   posición (`PositionFilter`), podio de 3, el resto en filas, «Aún sin puesto» y al final **Tu ficha** (solo si el
   usuario tiene jugador en ese grupo y hay semana publicada).
 - **Ficha de un jugador** (diálogo `PlayerDialog` al tocar a alguien): personaje 3D, nota de la última semana, radar,
-  barras por habilidad y evolución. El comentario solo sale si es suyo o lo ve un entrenador o administrador.
+  barras por habilidad y evolución. El comentario solo sale si es suyo o lo ve un entrenador de su equipo (un administrador que no entrena ese equipo no lo ve; D24).
 - **Notas** (`src/app/pages/RatingSheetPage.jsx` + `components/RatingDialog.jsx`): hoja del entrenador por semana,
   borradores y publicar.
 - **Visuales compartidos** (`components/RankingVisuals.jsx`, `components/PlayerRatingHistory.jsx`).
@@ -109,7 +109,7 @@ punto de color y la marca de Rotta va en su color propio.
 La política (`src/app/pages/PrivacyPage.jsx:98-99`) dice:
 
 > Tus compañeros ven tu nombre, foto, posición, si vas a entrenar y tu **nota media** del ranking.
-> Los comentarios de las notas solo los ves tú, tus entrenadores y los administradores del club.
+> Los comentarios de las notas solo los ves tú y los entrenadores de tu equipo.
 
 Lo que hace hoy el servidor (`backend/ranking.py`):
 
