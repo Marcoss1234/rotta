@@ -108,7 +108,11 @@ def test_pasada_una_semana_ya_no_sale(admin, db):  # noqa: F811
     ana = member(admin, "token-ana", "femenino")
     message_id = send(coach).json()["id"]
     old = announcements._now() - timedelta(days=announcements.VISIBLE_DAYS + 1)
-    asyncio.get_event_loop().run_until_complete(db.announcements.update_one({"id": message_id}, {"$set": {"created_at": old}}))
+    loop = asyncio.new_event_loop()  # propio: no depende de que otra prueba haya dejado uno actual
+    try:
+        loop.run_until_complete(db.announcements.update_one({"id": message_id}, {"$set": {"created_at": old}}))
+    finally:
+        loop.close()
     assert ana.get("/api/announcements/pending").json() == []
 
 

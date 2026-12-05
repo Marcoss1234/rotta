@@ -404,7 +404,7 @@ Auditoría de roles (informe en el chat del 05-12-2026): un administrador puede 
 - **Pruebas:** `backend/tests/test_boards_privacidad.py` (11; 10 fallan sin el arreglo y el otro comprueba que la app no cambia): copia sin privadas para un administrador y para el principal, borradores, publicadas y alineaciones presentes, alcance en la cabecera, privada del propio autor conservada, pizarras de la app iguales (404 para administradores), borrado de cuenta (solo sus privadas, no las del equipo ni las de otros) y fallo simulado al principio y al final del borrado. Servidor: 795 pasan, 3 saltadas. Web: 395 pasan (el 397 que ponían estos documentos para la fase 3 era un error de recuento), build correcto.
 - **Pendiente:** la fase 3 del administrador-entrenador (pizarra, perfil, pantalla de notas); las copias cifradas de GitHub conservan 30 días lo que se borre (ya lo dice la política); limpieza opcional de privadas huérfanas de cuentas antiguas (toca datos, no hecha).
 
-## Administrador-entrenador, fase 3: perfil, pizarra, pantalla de notas y borrado de cuenta (05-12-2026, sin commit)
+## Administrador-entrenador, fase 3: perfil, pizarra, pantalla de notas y borrado de cuenta (05-12-2026, commit local `64a3b0d`)
 - **Pizarra:** `GET /api/coaches` (`backend/players.py`, `list_coaches`) incluye a los administradores que entrenan equipos (`coached_team_ids` no vacío), con el mismo formato que un entrenador; un administrador sin equipos no sale. Para entrenadores no cambia nada y no se duplica a nadie.
 - **Perfil:** `coached_team_names` (`backend/user_profile.py`) solo se rellena para administrador y entrenador (un jugador con ids antiguos ya no muestra «Entrena:»).
 - **Pantalla de notas vacía:** en vez de redirigir sin explicar, `RatingSheetPage.jsx` enseña `NoRatingGroups`: por qué no puede poner notas (ser administrador no da permiso), con enlace a Usuarios (solo administradores) y a Ranking.
@@ -415,7 +415,7 @@ Auditoría de roles (informe en el chat del 05-12-2026): un administrador puede 
 - **Revisión en navegador (05-12-2026, demo local, móvil 390 y escritorio 1280, tres perfiles):** menús, «Entrena:», pantalla de notas, pizarra (Entrenadores sin duplicados) y textos del borrado (500, red, 401 y 409, simulados en el navegador) correctos. Defecto encontrado y corregido: tras un error de borrado, «Cancelar» y volver a abrir dejaba el aviso antiguo y el botón «Reintentar»/«Entrar de nuevo»; ahora `Cancelar` limpia `error` y `problem` (3 pruebas de regresión: 500, 401 y 409; fallan sin la corrección). No revisado: tableta.
 - **Hallazgos pendientes (no tocados):** `duel_matches` (resuelto en el apartado «Duelos y privacidad»; lo anterior al arreglo no se ha limpiado); al borrar una cuenta, su id queda como autor en contenido de equipos (chat, pizarras publicadas…).
 
-## Duelos y privacidad: `duel_matches` al borrar la cuenta (05-12-2026, sin commit)
+## Duelos y privacidad: `duel_matches` al borrar la cuenta (05-12-2026, commit local `84fdf2f`)
 - **Problema (auditoría del mismo día):** al borrar una cuenta, `duel_matches` seguía con su id (`players`, `challenger_id`, `winner_id`, claves de `score`, `coins` y `stats`), y el texto de los coins del ganador llevaba el nombre del perdedor («Ganas el duelo de saques contra Ana»).
 - **Arreglo:** `anonymize_user_duels` (`backend/duels.py`), llamada desde el borrado de cuenta (`backend/privacy.py`, justo después de las jugadas privadas y antes de las colecciones personales).
   - El id de quien se va pasa al marcador `DELETED_ID = "deleted-user"` (no es un uuid ni `"cpu"`; nadie puede retarlo). En un duelo nunca hay dos marcadores: si el otro participante ya es el marcador o la CPU, el duelo se borra.
@@ -428,3 +428,51 @@ Auditoría de roles (informe en el chat del 05-12-2026): un administrador puede 
 - **No incluido (por decisión):** colección antigua `duels` y la CPU de prueba (tareas aparte).
 - **Limitaciones:** (1) no se ha limpiado lo anterior: duelos de cuentas ya borradas siguen con su id y sus textos de coins con nombre (haría falta una limpieza aparte y autorizada); (2) las copias de GitHub guardan 30 días lo anterior al borrado; (3) la prueba del directo se quedaría esperando (no fallaría) si se rompiera el cierre de la sala; (4) un duelo `playing` tras un reinicio del servidor sigue sin cerrarse solo si nadie borra la cuenta (no verificado, ya existía).
 
+## Cierre del bloque «administrador que entrena + privacidad» (05-12-2026) — PUNTO DE REANUDACIÓN
+**Git (verificado el 05-12-2026):** rama `claude/vigilant-hawking-gphobq`, HEAD `84fdf2f`. Origin está en `17cad0b`: **5 commits locales sin subir** (nada publicado, nada desplegado). `main` (lo que publica Render) sigue en `e962c88` y va por detrás de esta rama.
+
+| Commit | Contenido |
+|---|---|
+| `a65a7fc` | Copia descargable solo con las notas de los equipos que entrena quien la pide; los equipos entrenados no dan permisos de notas a cuentas que no son admin ni entrenador. `test_notas_permisos.py`. |
+| `737a98f` | Avisos al móvil: el administrador que entrena recibe los de sus equipos (`team_member_ids`). 7 pruebas. |
+| `52282ff` | Jugadas privadas: fuera de la copia descargable y se borran con la cuenta. `test_boards_privacidad.py` (11). |
+| `64a3b0d` | Fase 3 de UI: pizarra (`list_coaches`), perfil, pantalla de notas, menús, aviso al jugador que abre notas a mano, UX del borrado de cuenta. |
+| `84fdf2f` | Privacidad de `duel_matches` al borrar la cuenta (marcador `deleted-user`, duelos abiertos cancelados, coins genéricos). `test_duelos_privacidad.py` (58). |
+
+**Última verificación:** servidor 859 pasan (3 saltadas), web 417, build correcto. En este contenedor el venv del proyecto no existía; se usó uno de sesión.
+**Sin seguimiento y fuera de todo commit (a propósito):** `docs/voz-azure.md`, `docs/mudanza-hetzner.md`, `docs/auditoria-produccion.md`, `docs/atlas-verificacion.md`. No tocar sin orden.
+
+**Incidente de producción (05-12-2026, resuelto por Marcos):** la app mostraba «No se ha podido conectar con el servidor». Causa: la lista de IPs de Atlas solo tenía la del ordenador de pruebas, así que Render no llegaba a la base (`/api/` responde sin base y por eso el health check seguía en verde; el resto daba 500). Arreglo: Marcos añadió `0.0.0.0/0` en Atlas; `/api/club/structure` vuelve a dar datos y la app carga. Diagnóstico sin tocar nada desde aquí. Consecuencias: la copia nocturna de GitHub también necesita esa entrada; abrir a cualquier IP exige contraseña de Atlas larga y única (no comprobado) y más adelante restringir (IP de salida de Render o plan de pago con IP fija/red privada).
+
+**Pendiente técnico (sin empezar, sin autorización de ampliar):**
+1. Mensaje de error de la app (`AuthError`): distinguir «servidor arrancando», «error del servidor» y «sin conexión» (hoy cualquier fallo no 401 dice «no se ha podido conectar»).
+2. Limpieza de duelos anteriores al arreglo (migración aparte, con autorización): ids reales y textos de coins con nombre de cuentas ya borradas.
+3. Colección antigua `duels` y código de CPU de prueba («TEMP CPU TEST», `CPU_ID`): decidir si se quitan.
+4. Limpieza opcional de jugadas privadas huérfanas de cuentas antiguas.
+5. Al borrar una cuenta su id sigue como autor en contenido de equipos (chat, pizarras publicadas…): decidir criterio.
+6. `test_announcements` depende de que haya un bucle de eventos; otras pruebas con `asyncio.run` antes podrían romperla.
+7. Tableta sin revisar del todo (burbuja del saludo cortada en Inicio a 768 px, sin verificar). Botón «atrás» sin aviso en Equipos con cambios. Lugar del entreno por equipo. QR de invitación (librería sin autorizar). Limpieza de estilos antiguos pantalla a pantalla.
+
+**Pendiente de privacidad y legal:**
+- Revisión legal de la política (párrafo de duelos redactado por desarrollo) y decisión sobre subir `POLICY_VERSION` (obliga a re-aceptar). No se ha subido.
+- La política dice que el alojamiento es Vercel; es Render (corregir tras decidir el hosting definitivo). Fecha de la política desactualizada.
+- Condiciones de uso reales (hoy solo `borrador-2026-12`), contrato de encargado de tratamiento (RGPD art. 28), lista de subencargados y región de Atlas, menores de 14 (¿basta la casilla con nombre del tutor?, ¿EIPD?), derecho de acceso/portabilidad por persona, plazos de conservación, procedimiento de brecha (72 h), datos legales de Rotta y forma jurídica.
+- `ADMIN_EMAILS` global: decidir quitarla en producción o documentarla (contrato y política) con verificación en dos pasos y registro de accesos en `club_audit`.
+
+**Pendiente de Atlas y producción (detalle en `docs/auditoria-produccion.md` y `docs/atlas-verificacion.md`, sin seguir en Git):**
+- Verificar en un Atlas de pruebas: rol `readWriteAnyDatabase`, si permite `dropDatabase` (alta fallida deja bases huérfanas), región UE, copias incluidas, límite de 500 colecciones (~15 clubs); poner `MAX_CLUBS`.
+- Producción para clubs externos aparte: servicio nuevo, base central separada, sin base «de serie» (`DB_NAME`/`DEFAULT_CLUB` vacíos), dominio con subdominios (`ROOT_DOMAIN`), `GOOGLE_CLIENT_ID`; hosting de pago (Render gratis se duerme y tiene 512 MB). Publicar `main` cuando se decida.
+- Copias: ensayar una restauración completa y por club, alerta si la copia falla, frase de cifrado fuera de GitHub, RPO/RTO. Monitorización y alertas.
+
+**Pendiente comercial:** facturación (manual al principio), planes y límites en servidor, web de presentación y marca definitiva, baja del club con exportación y borrado de datos, correo (verificación y recuperación), panel interno, ensayo completo con club de prueba (A8). Voz con Azure: decidida, sin programar (`voz-azure.md`).
+
+**Orden recomendado para la siguiente etapa:**
+1. Revisar y decidir qué subir: push de los 5 commits y publicación de `main` (orden expresa de Marcos).
+2. Atlas: contraseña fuerte comprobada, ensayo en cluster de pruebas, decisión de IPs.
+3. Mejora del mensaje de error de la app (pequeña, evita confusión como la del incidente).
+4. Decisión de soporte (`ADMIN_EMAILS`) y corrección de la política (Vercel→Render).
+5. Ensayo de restauración y alerta de copia fallida.
+6. Producción nueva separada (hosting de pago, dominio, `MAX_CLUBS`).
+7. Baja de club y exportación personal; migración de duelos antiguos si se decide.
+8. Abogado de protección de datos (política, condiciones, contrato) en paralelo desde el paso 2.
+9. Ensayo con club de prueba y primer club real solo cuando 1–8 estén. Después: facturación, web de presentación, correo, monitorización.
