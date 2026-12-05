@@ -91,6 +91,7 @@ export default function PrivacyPage() {
             <li>Las notas del ranking que pone el entrenador, con sus comentarios, y los premios y coins.</li>
             <li>Los mensajes e imágenes que envías por el chat.</li>
             <li>Tu personaje de la app y lo que compras en la tienda con coins (no hay dinero real).</li>
+            <li>Tus duelos de saques: contra quién, el marcador, quién gana y tus estadísticas de esa partida.</li>
             <li>Si los activas, los datos técnicos para mandarte avisos al móvil.</li>
           </ul>
         </Section>
@@ -129,8 +130,20 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
+        {/*
+          REVISIÓN LEGAL PENDIENTE (antes del lanzamiento comercial): el párrafo de los duelos de este apartado (anonimización
+          en lugar de borrado del historial del rival) lo ha redactado el desarrollo, no un jurista. No se ha subido POLICY_VERSION
+          (backend/privacy.py): decidir con quien revise si este cambio obliga a pedir otra vez la aceptación.
+          Mismo aviso en docs/PROGRESO_ROTTA.md.
+        */}
         <Section title="Cuánto tiempo">
           <p>Mientras tengas cuenta. Si la borras, se borran tus datos en el momento (las copias de seguridad se renuevan en pocas semanas).</p>
+          <p>
+            Los duelos de saques son de dos personas. Si borras tu cuenta, tus duelos dejan de llevar tu identidad: tu rival conserva su
+            historial, sus resultados y sus estadísticas, y tú apareces como «alguien que ya no está», sin nombre ni dato que te
+            identifique. Los duelos abiertos se cancelan y los que no tienen a nadie más (contra la CPU, o cuando los dos habéis
+            borrado la cuenta) se eliminan.
+          </p>
         </Section>
 
         <Section title="Tus derechos">

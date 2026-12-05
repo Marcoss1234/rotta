@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from auth import _public_user, current_user, is_main_admin_account
 from clubs import session_cookie
 from database import get_db
+from duels import anonymize_user_duels
 
 router = APIRouter(prefix="/api")
 
@@ -90,6 +91,8 @@ async def delete_account(body: DeleteAccount, response: Response, user=Depends(c
     # Va lo primero: si algo falla, la cuenta y su sesión siguen como estaban y se puede repetir. Lo demás va por orden y la
     # cuenta se borra la última: un fallo a medias deja la cuenta (se puede volver a entrar y repetir; cada paso se puede repetir).
     await db.boards.delete_many({"private": True, "created_by": user_id})
+    # Sus duelos de saques: se cancelan los abiertos y lo que queda deja de llevar su id (antes que sus coins, que se borran abajo).
+    await anonymize_user_duels(db, user_id)
     for name in PERSONAL_COLLECTIONS:
         await db[name].delete_many({"user_id": user_id})
 

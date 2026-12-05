@@ -19,4 +19,11 @@ describe("PrivacyPage", () => {
     expect(screen.getByRole("link", { name: "www.aepd.es" }).getAttribute("href")).toBe("https://www.aepd.es");
     expect(sectionId("Menores de 14 años")).toBe("menores-de-14-anos");
   });
+
+  it("explica qué pasa con los duelos de saques al borrar la cuenta", () => {
+    render(<PrivacyPage />);
+    expect(screen.getByText(/Tus duelos de saques: contra quién/)).toBeTruthy();
+    expect(screen.getByText(/tus duelos dejan de llevar tu identidad/)).toBeTruthy();
+    expect(screen.getByText(/alguien que ya no está/)).toBeTruthy();
+  });
 });

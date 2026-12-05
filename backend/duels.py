@@ -75,6 +75,10 @@ START_SECONDS = 1.0  # cuando entran los dos, antes del primer punto (la present
 
 # TEMP CPU TEST: rival CPU para probar los duelos en solitario. Quitar antes de abrirlo a todos.
 CPU_ID = "cpu"
+# Quien borra su cuenta deja de salir en los duelos: su id pasa a este marcador (no es un uuid, que es lo que tienen los usuarios
+# de verdad, ni "cpu"). En un mismo duelo nunca hay dos: si los dos participantes se han ido, el duelo se borra.
+DELETED_ID = "deleted-user"
+GENERIC_WIN_LABEL = "Ganas un duelo de saques"
 CPU_PERSON = {"id": CPU_ID, "name": "CPU (Entrenamiento)", "team_id": None, "character": None, "height_cm": None, "crown": None}
 
 router = APIRouter(prefix="/api/duelos")
@@ -478,6 +482,7 @@ class Room:
         self.away = {}
         self.lock = asyncio.Lock()
         self.cpu_task = None  # TEMP CPU TEST
+        self.closed = False  # cerrado desde fuera (se ha borrado una cuenta): no sigue ni cobra nada
         self.expires_at = _aware(match["expires_at"]).isoformat()
 
     # --- envíos ---
@@ -522,6 +527,8 @@ class Room:
             try:
                 await asyncio.sleep(seconds)
                 async with self.lock:
+                    if self.closed:
+                        return
                     await action()
             except asyncio.CancelledError:
                 pass
@@ -689,7 +696,7 @@ class Room:
             await self.next_point()
 
     async def handle(self, user_id, message):
-        if not isinstance(message, dict):
+        if self.closed or not isinstance(message, dict):
             return
         kind = message.get("type")
         if kind == "ping":
@@ -768,9 +775,9 @@ class Room:
         self.phase = "over"
         self._cancel_timer()
         loser = self.other(winner)
-        name = (self.people.get(loser) or {}).get("name", "tu rival")
-        # TEMP CPU TEST: contra la CPU no se ganan coins.
-        paid = 0 if CPU_ID in self.players else await _pay(self.db, winner, WIN_COINS, f"Ganas el duelo de saques contra {name}"[:80], f"duel:{self.id}:{winner}")
+        # TEMP CPU TEST: contra la CPU no se ganan coins. El texto no lleva el nombre del rival: se queda en los coins del ganador
+        # aunque el rival borre su cuenta.
+        paid = 0 if CPU_ID in self.players else await _pay(self.db, winner, WIN_COINS, GENERIC_WIN_LABEL, f"duel:{self.id}:{winner}")
         coins = {winner: paid, loser: 0}
         await self.db.duel_matches.update_one(
             {"id": self.id},
@@ -872,6 +879,56 @@ def room_expired(room):
         await room.close_all({"type": "expired"})
 
     return expire
+
+
+async def _close_room(db, match_id):
+    """Cierra la sala en memoria de un duelo (si la hay) y la deja sin poder continuar ni cobrar."""
+    room = ROOMS.get(_room_key(db, match_id))
+    if room is None:
+        return
+    async with room.lock:
+        room.closed = True
+        room.phase = "over"
+        await room.close_all({"type": "cancelled"})
+
+
+def _without(mapping, user_id):
+    """El mismo diccionario con la clave de esta persona cambiada por el marcador anónimo."""
+    return {(DELETED_ID if key == user_id else key): value for key, value in mapping.items()}
+
+
+async def anonymize_user_duels(db, user_id):
+    """Al borrar una cuenta: sus duelos dejan de identificarla. Se puede repetir las veces que haga falta (cada duelo se
+    arregla de una vez y, ya sin su id, no vuelve a salir).
+
+    - Abiertos (esperando o jugándose): se cancelan y se cierra su sala.
+    - Contra la CPU o contra alguien que ya se fue: se borran (no queda nadie a quien le sirvan).
+    - Los demás se conservan para el rival: su historial y sus estadísticas no cambian; solo el id de quien se va pasa al marcador.
+    - Los textos de coins del rival sobre ese duelo no llevan nombres nuevos; los viejos se pasan a un texto genérico.
+    """
+    matches = await db.duel_matches.find({"players": user_id}).to_list(None)
+    for match in matches:
+        others = [player for player in match["players"] if player != user_id]
+        open_duel = match["status"] in ("waiting", "playing")
+        if open_duel:
+            await _close_room(db, match["id"])
+        for other in others:
+            await db.coin_entries.update_many({"kind": "duel", "ref": f"duel:{match['id']}:{other}"}, {"$set": {"label": GENERIC_WIN_LABEL}})
+        if all(other in (DELETED_ID, CPU_ID) for other in others):
+            await db.duel_matches.delete_one({"id": match["id"]})
+            continue
+        changes = {
+            "players": [DELETED_ID if player == user_id else player for player in match["players"]],
+            "challenger_id": DELETED_ID if match.get("challenger_id") == user_id else match.get("challenger_id"),
+        }
+        for field in ("score", "coins", "stats"):
+            if isinstance(match.get(field), dict):
+                changes[field] = _without(match[field], user_id)
+        if match.get("winner_id") == user_id:
+            changes["winner_id"] = DELETED_ID
+        if open_duel:
+            changes.update({"status": "cancelled" if match["status"] == "waiting" else "abandoned", "finished_at": _now()})
+        await db.duel_matches.update_one({"id": match["id"]}, {"$set": changes})
 
 
 def _reset_rooms():

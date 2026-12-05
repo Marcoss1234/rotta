@@ -84,7 +84,7 @@ quitado: Marcos probó la línea de la fase B y «no te hace mucho caso».
   móvil → `serve`, `pos`, `reception`, `ready`, `ping`.
 - **Ojo**: las salas viven en la memoria del proceso (`ROOMS`). Hace falta **un solo servidor** (como ahora en Render). Con varios
   procesos habría que pasarlas a algo compartido.
-- Guardado en `duel_matches` (estado, marcador, ganador, coins). Los duelos por turnos viejos (`duels`) se borran con
+- Guardado en `duel_matches` (estado, marcador, ganador, coins). Al borrar su cuenta, quien se va pasa a un marcador anónimo (`DELETED_ID`) y su rival conserva el historial; ver `anonymize_user_duels` y `docs/PROGRESO_ROTTA.md`. Los duelos por turnos viejos (`duels`) se borran con
   `python tools/borrar-duelos-viejos.py --si` (sin `--si` solo los cuenta); los coins ya ganados no se tocan.
 - Proxy: `vite.config.js` (`ws: true`) y `docker/nginx.conf` (cabeceras `Upgrade`) dejan pasar el WebSocket.
 
