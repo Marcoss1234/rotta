@@ -127,7 +127,49 @@ function TeamChips({ groups, groupId, onChange }) {
   return <ChipGroup label="Elegir equipo" value={groupId} onChange={onChange} options={groups.map((group) => ({ value: group.id, label: group.name.replace(/^Club (Senior )?/, "") }))} />;
 }
 
-export default function RatingSheetPage({ onAccessLost }) {
+// Quien no puede puntuar ningún grupo no se queda en una pantalla vacía ni se le devuelve al ranking sin decirle nada.
+// Puntuar es de los entrenadores de cada equipo: ser administrador no da ese permiso (D24).
+export function NoRatingGroups({ isAdmin }) {
+  return (
+    <div className="mx-auto max-w-xl space-y-4 rounded-card bg-card p-5 ring-1 ring-line md:mt-6" data-testid="no-rating-groups">
+      <h1 className="font-display text-2xl font-extrabold text-ink">No puedes poner notas todavía</h1>
+      {isAdmin ? (
+        <>
+          <p className="text-[15px] leading-relaxed text-ink">
+            Las notas las ponen los entrenadores de cada equipo, y ahora mismo no entrenas ningún equipo. Ser administrador no da permiso
+            para puntuar a los jugadores.
+          </p>
+          <p className="text-[15px] leading-relaxed text-ink-muted">Si tú también entrenas, márcate tus equipos en Usuarios, en tu propia ficha.</p>
+        </>
+      ) : (
+        <p className="text-[15px] leading-relaxed text-ink">No hay ningún ranking con notas que puedas poner. Cuando el club prepare tu equipo, aparecerá aquí.</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isAdmin && (
+          <Link to="/app/usuarios" className="inline-flex min-h-11 items-center rounded-full bg-club px-5 text-sm font-bold text-on-club transition-ui hover:brightness-110">
+            Ir a Usuarios
+          </Link>
+        )}
+        <Link to="/app/ranking" className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold text-ink ring-1 ring-line transition-ui hover:bg-raised">
+          Volver al ranking
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// Las notas son del personal del club. Quien no lo es (jugador, familia) y llega a mano a la dirección vuelve al ranking con un aviso,
+// sin pedir los equipos ni enseñar la pantalla.
+export const NOTES_ONLY_FOR_COACHES = "La sección de notas del ranking está reservada al personal entrenador y administrador del club.";
+
+export default function RatingSheetPage({ onAccessLost, user }) {
+  if (user && user.role !== "admin" && user.role !== "entrenador") {
+    return <Navigate to="/app/ranking" replace state={{ notesNotice: NOTES_ONLY_FOR_COACHES }} />;
+  }
+  return <RatingSheet onAccessLost={onAccessLost} user={user} />;
+}
+
+function RatingSheet({ onAccessLost, user }) {
   const phone = useMediaQuery("(max-width: 767px)");
   const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState(null);
@@ -205,7 +247,7 @@ export default function RatingSheetPage({ onAccessLost }) {
     }
   };
 
-  if (groups?.length === 0) return <Navigate to="/app/ranking" replace />;
+  if (groups?.length === 0) return <NoRatingGroups isAdmin={user?.role === "admin"} />;
 
   const rated = sheet?.rows.filter((row) => row.rating).length ?? 0;
   const missing = (sheet?.rows.length ?? 0) - rated;

@@ -143,8 +143,10 @@ COACHES_TEAM = "entrenadores"
 
 @router.get("/coaches")
 async def list_coaches(_user=Depends(require_approved), db=Depends(get_db)):
-    """Los entrenadores del club, para meterlos en la pizarra con su personaje (como un jugador más)."""
-    coaches = await db.users.find({"status": "approved", "role": "entrenador"}).to_list(100)
+    """Los entrenadores del club, para meterlos en la pizarra con su personaje (como un jugador más). Un administrador que
+    entrena algún equipo cuenta como entrenador; uno que no entrena ninguno, no."""
+    staff = await db.users.find({"status": "approved", "role": {"$in": ["entrenador", "admin"]}}).to_list(500)
+    coaches = [person for person in staff if person["role"] == "entrenador" or person.get("coached_team_ids")]
     coaches.sort(key=lambda person: person["name"].casefold())
     ids = [person["id"] for person in coaches]
     characters = await characters_by_user(db, ids)

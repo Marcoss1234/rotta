@@ -92,7 +92,7 @@ async def _profile_response(db, user):
         "team_name": names.get(user.get("team_id")),
         "coached_team_names": [
             names[team_id] for team_id in user.get("coached_team_ids", []) if team_id in names
-        ] if user.get("role") == "entrenador" else [],
+        ] if user.get("role") in ("entrenador", "admin") else [],
         "player": player and {
             "id": player["id"],
             "number": player.get("number"),

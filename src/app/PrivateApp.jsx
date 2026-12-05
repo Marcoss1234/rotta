@@ -130,7 +130,7 @@ export default function PrivateApp() {
         <Route path="plantillas/pizarra/:boardId" element={<Suspense fallback={boardLoading}><BoardEditorPage onAccessLost={refresh} /></Suspense>} />
         <Route path="ranking" element={<RankingPage user={session.user} onAccessLost={refresh} />} />
         <Route path="ranking/recompensas" element={<RewardsPage user={session.user} onAccessLost={refresh} />} />
-        <Route path="ranking/notas" element={<RatingSheetPage onAccessLost={refresh} />} />
+        <Route path="ranking/notas" element={<RatingSheetPage onAccessLost={refresh} user={session.user} />} />
         <Route
           path="solicitudes"
           element={isAdmin || session.user.role === "entrenador" ? <AccessRequestsPage onAccessLost={refresh} /> : <Navigate to="/app" replace />}

@@ -12,17 +12,23 @@ export default function PrivacyCard({ user, onUserChanged, onSignedOut }) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Si el servidor falla a medias, el borrado puede haber quitado parte de los datos pero la cuenta sigue: se explica y se puede
+  // reintentar (el servidor lo permite). "incomplete": sigue con sesión; "expired": la sesión ya se cerró y hay que entrar de nuevo.
+  const [problem, setProblem] = useState("");
   const consent = user.consent ?? {};
 
   const remove = async () => {
     setBusy(true);
     setError("");
+    setProblem("");
     try {
       await deleteAccount();
       onSignedOut();
     } catch (deleteError) {
-      setError(deleteError.message);
       setBusy(false);
+      if (deleteError.status === 401) setProblem("expired");
+      else if (deleteError.status === 0 || deleteError.status >= 500) setProblem("incomplete");
+      else setError(deleteError.message);
     }
   };
 
@@ -76,25 +82,45 @@ export default function PrivacyCard({ user, onUserChanged, onSignedOut }) {
               />
             </label>
             {error && <Notice tone="error" inline>{error}</Notice>}
+            {problem === "incomplete" && (
+              <Notice tone="error" inline>
+                El borrado no se ha completado. Puede que parte de tus datos ya se haya borrado, pero tu cuenta sigue existiendo. Pulsa
+                «Reintentar el borrado» para terminarlo; si la app te pide entrar otra vez, entra y repite desde Perfil.
+              </Notice>
+            )}
+            {problem === "expired" && (
+              <Notice tone="error" inline>
+                El borrado quedó a medias y tu sesión se ha cerrado, pero tu cuenta sigue existiendo. Entra otra vez y vuelve a pulsar
+                «Borrar mi cuenta» en Perfil para terminarlo.
+              </Notice>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setDeleting(false);
                   setTyped("");
+                  setError("");
+                  setProblem("");
                 }}
                 className="min-h-11 rounded-full text-sm font-bold text-zinc-200 ring-1 ring-white/15"
               >
                 Cancelar
               </button>
-              <button
-                type="button"
-                disabled={typed.trim().toUpperCase() !== "BORRAR" || busy}
-                onClick={remove}
-                className="min-h-11 rounded-full bg-red-600 text-sm font-bold text-snow disabled:opacity-40"
-              >
-                {busy ? "Borrando…" : "Borrar para siempre"}
-              </button>
+              {problem === "expired" ? (
+                <button type="button" onClick={onSignedOut} className="min-h-11 rounded-full bg-red-600 text-sm font-bold text-snow">
+                  Entrar de nuevo
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={typed.trim().toUpperCase() !== "BORRAR" || busy}
+                  onClick={remove}
+                  className="min-h-11 rounded-full bg-red-600 text-sm font-bold text-snow disabled:opacity-40"
+                >
+                  {busy ? "Borrando…" : problem === "incomplete" ? "Reintentar el borrado" : "Borrar para siempre"}
+                </button>
+              )}
             </div>
           </div>
         )}

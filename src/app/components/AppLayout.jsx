@@ -34,6 +34,11 @@ function navItems(isAdmin, user, pathname) {
 // En el móvil, abajo solo van estas; el resto (y lo que se vaya añadiendo) está en el menú lateral.
 const BOTTOM_PATHS = ["/app", "/app/plantillas", "/app/ranking", "/app/chat"];
 
+// Poner notas es de quien entrena: los entrenadores y los administradores que tienen equipos entrenados. Un administrador
+// sin equipos no ve la entrada (si llega por enlace, la pantalla se lo explica).
+export const canRateNotes = (user) =>
+  user.role === "entrenador" || (user.role === "admin" && (user.coached_team_ids ?? []).length > 0);
+
 function menuGroups(items, user) {
   const staff = user.role === "admin" || user.role === "entrenador";
   const more = [
@@ -41,7 +46,7 @@ function menuGroups(items, user) {
     ...(user.role === "familia" ? [] : [{ to: "/app/duelos", label: "Duelos de saques", icon: Swords }]),
     ...(user.role === "familia" ? [] : [{ to: "/app/plantillas/pizarra", label: "Pizarra", icon: Presentation }]),
     { to: "/app/partidos/jugados", label: "Partidos jugados", icon: History },
-    ...(staff ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
+    ...(canRateNotes(user) ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
     ...(staff ? [{ to: "/app/solicitudes", label: "Solicitudes de acceso", icon: UserPlus }] : []),
     ...(user.role === "admin" ? [{ to: "/app/equipos", label: "Equipos del club", icon: Shirt }] : []),
   ];
@@ -64,7 +69,7 @@ function desktopGroups(items, user) {
     { to: "/app/partidos/jugados", label: "Partidos jugados", icon: History },
   ].filter(Boolean);
   const manage = [
-    ...(staff ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
+    ...(canRateNotes(user) ? [{ to: "/app/ranking/notas", label: "Notas del ranking", icon: ClipboardList }] : []),
     ...(staff ? [{ to: "/app/solicitudes", label: "Solicitudes de acceso", icon: UserPlus }] : []),
     find("/app/usuarios"),
     ...(user.role === "admin" ? [{ to: "/app/equipos", label: "Equipos del club", icon: Shirt }] : []),

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronRight, Crown, Filter, PenLine, UserRound } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { getPlayerProfile, getPlayerRatings, getRanking, getRankingHonors, listRankingGroups } from "@/app/api.js";
 import HonorsBanner from "@/app/components/HonorsBanner.jsx";
 import Avatar from "@/app/components/Avatar.jsx";
@@ -188,6 +188,13 @@ function PlayerDialog({ player, groupId, history: given = null, onClose, onError
 
 export default function RankingPage({ user, onAccessLost }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Aviso que trae quien llega aquí rebotado de otra pantalla (p. ej. un jugador que abre las notas a mano): se enseña una vez.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [notice] = useState(location.state?.notesNotice ?? "");
+  useEffect(() => {
+    if (location.state?.notesNotice) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
   const [honors, setHonors] = useState(null);
   const [groups, setGroups] = useState(null);
   const [ranking, setRanking] = useState(null);
@@ -337,6 +344,7 @@ export default function RankingPage({ user, onAccessLost }) {
         </button>
       )}
 
+      {notice && <Notice tone="info">{notice}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {!error && (!groups || (groupId && !ranking)) && <p role="status" className="text-ink-muted">Cargando…</p>}
       {groups?.length === 0 && (
