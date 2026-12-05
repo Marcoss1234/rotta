@@ -5,7 +5,9 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from limits import write_limit
@@ -24,6 +26,7 @@ from live import router as live_router
 from shop import router as shop_router
 from chat import router as chat_router
 from club_settings import router as club_settings_router
+from club_onboarding import router as club_onboarding_router
 from club_signup import router as club_signup_router
 from spa import SinglePageApp
 from database import close_db, get_db
@@ -41,6 +44,14 @@ from user_profile import router as profile_router
 # Para verla en local: ENABLE_API_DOCS=true.
 _DOCS = os.environ.get("ENABLE_API_DOCS", "").lower() == "true"
 app = FastAPI(title="Rotta API", docs_url="/docs" if _DOCS else None, redoc_url="/redoc" if _DOCS else None, openapi_url="/openapi.json" if _DOCS else None)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, error: RequestValidationError):
+    """Los errores 422 dicen qué campo está mal y por qué, pero NO devuelven lo que se envió: FastAPI lo incluye de serie
+    (`input`) y ahí van contraseñas, códigos de invitación y correos. Tampoco `ctx` ni `url`, que no hacen falta."""
+    errors = [{key: value for key, value in item.items() if key in ("type", "loc", "msg")} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 api_router = APIRouter(prefix="/api")
 
 
@@ -127,6 +138,7 @@ app.include_router(attendance_router, dependencies=WRITE_LIMIT)
 app.include_router(announcements_router, dependencies=WRITE_LIMIT)
 app.include_router(chat_router, dependencies=WRITE_LIMIT)
 app.include_router(club_settings_router, dependencies=WRITE_LIMIT)
+app.include_router(club_onboarding_router, dependencies=WRITE_LIMIT)
 # El alta de un club no tiene club todavía (no puede usar get_db): lleva sus propios límites en la base central.
 app.include_router(club_signup_router)
 app.include_router(matches_router, dependencies=WRITE_LIMIT)

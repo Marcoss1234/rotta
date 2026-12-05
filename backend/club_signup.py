@@ -31,6 +31,7 @@ from pymongo.errors import DuplicateKeyError
 from auth import _public_user, start_session
 from clubs import central_db, clean_slug, create_club, current_club
 from database import get_client
+from club_onboarding import initial_state
 from indexing import ensure_all
 from limits import allow, client_ip
 from password_auth import FullName, Password, RESERVED_USERNAMES, Username, _hash_password, _reject_weak_password
@@ -283,6 +284,8 @@ async def register_club(body: ClubSignup, request: Request, response: Response):
 
         db = client[club["db_name"]]
         await _prepare_database(db)
+        # El asistente de alta sigue en los pasos 3 y 4 (equipos e invitaciones) hasta que se termine.
+        await db.club_settings.update_one({"id": "club"}, {"$set": {"onboarding": initial_state()}}, upsert=True)
         now = _now()
         user_id = str(uuid4())
         user = {
