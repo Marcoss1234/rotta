@@ -392,3 +392,8 @@ Auditoría de roles (informe en el chat del 05-12-2026): un administrador puede 
 - Pruebas: `backend/tests/test_notas_permisos.py` (11; 8 fallaban antes del arreglo). Servidor: 777 pasan, 3 saltadas.
 - Pendiente (fases 2 y 3): avisos al móvil del administrador-entrenador; pizarra, perfil y pantalla de notas para el administrador sin equipos. Documentación: `docs/ranking-y-notas.md` corregida (los administradores ya no ven comentarios).
 
+## Administrador-entrenador, fase 2: avisos al móvil (05-12-2026, sin commit)
+- `team_member_ids` (`backend/notifications.py`, lo usan avisos de entrenadores, partidos nuevos o cambiados, partido en directo y publicar el ranking): un administrador recibe ahora los avisos de los equipos que entrena (`coached_team_ids`), aunque no juegue en ellos. Para el administrador solo cuentan esos equipos, no su `team_id`; un administrador sin equipos entrenados no recibe nada nuevo (sigue recibiendo el chat de todos los canales, como antes). El entrenador y quien juega no cambian.
+- Pruebas en `backend/tests/test_notifications.py` (+7): administrador-entrenador (partido, mensaje del entrenador, ranking, solo sus equipos, entrena y juega = un solo aviso), administrador sin equipos (nada de equipo, chat igual), administrador con equipo propio sin entrenar ni jugar (nada) y entrenador normal (igual que antes). Sin el arreglo fallan 2 (las de recibir); las otras 5 comprueban que lo demás no cambia. Servidor: 784 pasan, 3 saltadas.
+- Pendiente: fase 3 (pizarra, perfil y pantalla de notas para un administrador sin equipos) y la fase aparte de `boards` en la copia descargable.
+

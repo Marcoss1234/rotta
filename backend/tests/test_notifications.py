@@ -340,3 +340,73 @@ def test_apuntar_el_resultado_no_avisa(admin, sent):
     sent.clear()
     assert admin.patch(f"/api/matches/{match_id}", json={"sets": [{"us": 25, "them": 20}]}).status_code == 200
     assert sent == []
+
+
+# --- Administrador que también entrena, administrador sin equipos y entrenador normal ---
+
+def boss(admin, token, coached):
+    """Un administrador que no juega en ningún equipo; `coached` son los equipos que entrena."""
+    return member(admin, token, role="admin", team=None, coached_team_ids=coached)
+
+
+def test_el_admin_que_entrena_recibe_el_partido_de_su_equipo(admin, sent):
+    coach_admin = boss(admin, "token-ana", ["masculino"])
+    subscribe(coach_admin, "jefa")
+    create_match(admin)
+    assert [device for device, _ in sent] == ["jefa"]
+    assert sent[0][1]["title"] == "Partido nuevo"
+
+
+def test_el_admin_que_entrena_recibe_el_aviso_del_entrenador_y_el_ranking(admin, sent):
+    coach_admin = boss(admin, "token-ana", ["masculino"])
+    subscribe(coach_admin, "jefa")
+    assert admin.post("/api/announcements", json={"team_id": "masculino", "text": "Mañana a las 19:00"}).status_code == 201
+    assert [payload["title"] for _, payload in sent] == [f"Mensaje de {admin.get('/api/auth/me').json()['name']}"]
+    sent.clear()
+    week = ranking._current_monday().isoformat()
+    add_rating(admin, week)
+    assert admin.post("/api/ranking/publish", json={"group_id": "masculino", "week": week}).status_code == 200
+    assert [device for device, _ in sent] == ["jefa"]
+    assert sent[0][1]["url"] == "/app/ranking?grupo=masculino"
+
+
+def test_el_admin_que_entrena_solo_recibe_los_equipos_que_entrena(admin, sent):
+    coach_admin = boss(admin, "token-ana", ["femenino"])
+    subscribe(coach_admin, "jefa")
+    create_match(admin)  # del masculino
+    assert sent == []
+
+
+def test_el_admin_que_entrena_y_juega_recibe_un_solo_aviso(admin, sent):
+    both = member(admin, "token-ana", role="admin", team="masculino", also_plays=True, coached_team_ids=["masculino"])
+    subscribe(both, "jefa")
+    create_match(admin)
+    assert [device for device, _ in sent] == ["jefa"]
+
+
+def test_el_admin_sin_equipos_no_recibe_avisos_de_equipo_pero_sigue_con_el_chat(admin, sent):
+    free_admin = boss(admin, "token-ana", [])
+    ana = member(admin, "token-luis")
+    subscribe(free_admin, "jefa")
+    subscribe(ana, "ana")
+    create_match(admin)
+    assert [device for device, _ in sent] == ["ana"]  # el administrador sin equipos no recibe el partido
+    sent.clear()
+    say(ana, text="Hola")  # el chat llega a los administradores como hasta ahora
+    assert [device for device, _ in sent] == ["jefa"]
+
+
+def test_el_admin_con_equipo_propio_sin_entrenarlo_ni_jugarlo_no_recibe_avisos_de_equipo(admin, sent):
+    owner = member(admin, "token-ana", role="admin", team="masculino", coached_team_ids=[])
+    subscribe(owner, "jefa")
+    create_match(admin)
+    assert sent == []
+
+
+def test_el_entrenador_normal_sigue_igual(admin, sent):
+    own_team = member(admin, "token-ana", role="entrenador", team="masculino")
+    other_team = member(admin, "token-luis", role="entrenador", team="femenino", coached_team_ids=[])
+    subscribe(own_team, "propio")
+    subscribe(other_team, "otro")
+    create_match(admin)
+    assert [device for device, _ in sent] == ["propio"]

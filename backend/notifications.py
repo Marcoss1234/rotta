@@ -145,6 +145,10 @@ async def team_member_ids(db, team_ids, exclude_id):
     def belongs(user):
         if plays_for_team(user) and user.get("team_id") in teams:
             return True
+        # Un administrador que entrena equipos los recibe como su entrenador, aunque no juegue en ellos. Solo cuentan los
+        # equipos que entrena (no su equipo de jugador): un administrador sin equipos entrenados no recibe nada de esto.
+        if user.get("role") == "admin":
+            return bool(set(user.get("coached_team_ids", [])) & teams)
         coached = {user.get("team_id"), *user.get("coached_team_ids", [])}
         return user.get("role") == "entrenador" and bool(coached & teams)
 
