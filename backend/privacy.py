@@ -86,6 +86,10 @@ async def delete_account(body: DeleteAccount, response: Response, user=Depends(c
     if is_main_admin_account(user):
         raise HTTPException(status_code=409, detail="El administrador principal no se puede borrar desde la app")
     user_id = user["id"]
+    # Sus jugadas privadas de la pizarra (solo las privadas: las del equipo son del club, aunque las haya creado esta persona).
+    # Va lo primero: si algo falla, la cuenta y su sesión siguen como estaban y se puede repetir. Lo demás va por orden y la
+    # cuenta se borra la última: un fallo a medias deja la cuenta (se puede volver a entrar y repetir; cada paso se puede repetir).
+    await db.boards.delete_many({"private": True, "created_by": user_id})
     for name in PERSONAL_COLLECTIONS:
         await db[name].delete_many({"user_id": user_id})
 

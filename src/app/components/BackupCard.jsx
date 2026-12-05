@@ -65,8 +65,9 @@ export default function BackupCard() {
         <div className="min-w-0 flex-1">
           <h2 id="backup-title" className="text-sm font-bold">Copia de seguridad</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Descarga un archivo con todo lo del club: usuarios, plantillas, asistencia, partidos, eventos, notas, horarios, jugadas y chat.
-            Guárdalo en tu ordenador o en Google Drive. Las fotos y las contraseñas no van en la copia.
+            Descarga un archivo con lo del club: usuarios, plantillas, asistencia, partidos, eventos, horarios, jugadas del equipo y chat,
+            y las notas de los equipos que entrenas. Guárdalo en tu ordenador o en Google Drive. No van las fotos, las contraseñas,
+            las jugadas privadas de los jugadores ni las notas de equipos que no entrenas.
           </p>
           <p className={`mt-2 text-xs font-semibold ${old ? "text-amber-300" : "text-zinc-400"}`}>
             {lastLabel(last)}
