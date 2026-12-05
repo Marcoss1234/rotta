@@ -24,6 +24,7 @@ from live import router as live_router
 from shop import router as shop_router
 from chat import router as chat_router
 from club_settings import router as club_settings_router
+from club_signup import router as club_signup_router
 from spa import SinglePageApp
 from database import close_db, get_db
 from events import router as events_router
@@ -126,6 +127,8 @@ app.include_router(attendance_router, dependencies=WRITE_LIMIT)
 app.include_router(announcements_router, dependencies=WRITE_LIMIT)
 app.include_router(chat_router, dependencies=WRITE_LIMIT)
 app.include_router(club_settings_router, dependencies=WRITE_LIMIT)
+# El alta de un club no tiene club todavía (no puede usar get_db): lleva sus propios límites en la base central.
+app.include_router(club_signup_router)
 app.include_router(matches_router, dependencies=WRITE_LIMIT)
 app.include_router(events_router, dependencies=WRITE_LIMIT)
 app.include_router(ranking_router, dependencies=WRITE_LIMIT)

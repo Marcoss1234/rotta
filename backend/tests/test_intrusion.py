@@ -15,6 +15,8 @@ PUBLIC = {
     ("POST", "/api/auth/register"), ("POST", "/api/auth/login"),
     ("GET", "/api/club/structure"), ("GET", "/api/club/identity"), ("GET", "/api/club/manifest.webmanifest"),
     ("GET", "/api/club/crest"), ("GET", "/api/club/theme"), ("GET", "/api/privacy"),
+    # El alta de un club con código de invitación (lleva sus propios límites y no usa la base de ningún club).
+    ("POST", "/api/clubs/register"),
     # La comprobación de salud de Render (no devuelve datos).
     ("GET", "/api/"),
 }
